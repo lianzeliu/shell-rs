@@ -446,6 +446,14 @@ fn row_wraps(term: &AlacrittyTerm, line: i32) -> bool {
 /// log output is made of; identical rows are told apart by their order.
 fn row_fingerprint(term: &AlacrittyTerm, line: i32) -> u64 {
     let row = &term.grid()[Line(line)];
+    if row.is_clear() {
+        // A blank row matches every other blank row, which tells the
+        // alignment nothing and lets a stamp settle on the wrong one:
+        // 0 is the no-match sentinel `align_stamps` honors. (The anchor
+        // search compares whole spans including blanks in place, where
+        // 0 still compares equal to 0.)
+        return 0;
+    }
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let mut last = 0;
     for (column, cell) in row.into_iter().enumerate() {
@@ -477,19 +485,23 @@ fn align_stamps(
     let mut best = vec![vec![0usize; after + 1]; before + 1];
     for i in (0..before).rev() {
         for j in (0..after).rev() {
-            best[i][j] = if before_fingerprints[i] == after_fingerprints[j] {
-                (1 + best[i + 1][j + 1])
-                    .max(best[i + 1][j])
-                    .max(best[i][j + 1])
-            } else {
-                best[i + 1][j].max(best[i][j + 1])
-            };
+            best[i][j] =
+                if before_fingerprints[i] != 0 && before_fingerprints[i] == after_fingerprints[j] {
+                    (1 + best[i + 1][j + 1])
+                        .max(best[i + 1][j])
+                        .max(best[i][j + 1])
+                } else {
+                    best[i + 1][j].max(best[i][j + 1])
+                };
         }
     }
     let mut stamps = vec![RowStamp::Unstamped; after];
     let (mut i, mut j) = (0, 0);
     while i < before && j < after {
-        if before_fingerprints[i] == after_fingerprints[j] && best[i][j] == 1 + best[i + 1][j + 1] {
+        if before_fingerprints[i] != 0
+            && before_fingerprints[i] == after_fingerprints[j]
+            && best[i][j] == 1 + best[i + 1][j + 1]
+        {
             stamps[j] = before_stamps.get(i).cloned().unwrap_or(RowStamp::Unstamped);
             i += 1;
             j += 1;
@@ -4429,12 +4441,15 @@ mod tests {
         );
 
         // Narrower: it wraps over three rows, stamped on the first,
-        // which has scrolled into the history.
+        // which has scrolled into the history. The reflow keeps a
+        // trailing blank row below the cursor's line, unstamped.
         term.resize(TerminalSize::new(5, 4, 8, 16));
         gutter.on_resize(&term);
+        assert_eq!(line_text(&term, 0), "abc");
+        assert_eq!(line_text(&term, 1), "next");
         assert_eq!(
             stamp_numbers(&term, &gutter),
-            [None, None, Some(2), Some(3)]
+            [None, Some(2), Some(3), None]
         );
         let numbers: Vec<Option<u64>> = gutter
             .rows
@@ -4444,7 +4459,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(numbers, [Some(1), None, None, Some(2), Some(3)]);
+        assert_eq!(numbers, [Some(1), None, None, Some(2), Some(3), None]);
     }
 
     #[test]
