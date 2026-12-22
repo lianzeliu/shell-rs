@@ -1216,7 +1216,7 @@ impl Render for FilePane {
             // the sidebar, where the path label opens 打开目录 instead.
             .when(!self.compact, |row| {
                 row.child(
-                    div().w(rems(10.)).min_w_0().child(
+                    div().w(rems(6.)).min_w_0().child(
                         Select::new(&self.path_select)
                             .id("path-select")
                             .menu_width(rems(18.))
