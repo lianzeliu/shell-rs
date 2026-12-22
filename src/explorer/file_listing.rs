@@ -155,9 +155,12 @@ impl FileListing {
     pub(super) fn set_compact(&mut self) {
         self.compact = true;
         self.columns = vec![
-            name_column(px(200.)),
+            name_column(px(150.)),
             Column::new("size", column_title("size"))
-                .width(px(88.))
+                .width(px(72.))
+                .sortable(),
+            Column::new("modified", column_title("modified"))
+                .width(px(110.))
                 .sortable(),
         ];
         self.sort = None;

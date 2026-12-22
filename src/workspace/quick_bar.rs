@@ -117,13 +117,14 @@ pub(super) fn render_quick_bar(store: &HostStore, dispatch: &FocusHandle, cx: &A
     );
     // Wrap, don't scroll sideways: the bar is as tall as the rows the
     // buttons need (one row while they fit), capped at three rows of
-    // small buttons (h_6 each, two gap_1 between them, py_1 around)
-    // with the rest scrolling vertically inside the bar.
+    // small buttons (h_6 each, two gap_1 between them, py_1 around,
+    // plus the top border) with the rest scrolling vertically inside
+    // the bar. Without the border's share the third row lost a pixel.
     h_flex()
         .id("quick-command-bar")
         .test_support()
         .w_full()
-        .max_h(rems(5.5))
+        .max_h(rems(5.5625))
         .flex_shrink_0()
         .flex_wrap()
         .items_center()

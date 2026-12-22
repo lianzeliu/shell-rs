@@ -2051,3 +2051,26 @@ fn right_sidebar_tabs_switch_pages(cx: &mut TestAppContext) {
         assert!(window.try_find("current-host").is_some());
     });
 }
+
+/// The current-host block under the host list is as tall as its rows,
+/// not a fixed height that clips the last one （延迟）: it ends flush
+/// with the dock's bottom, above the quick bar, and the seeded rows
+/// take less than the old fixed 10rem.
+#[gpui_kit::test]
+fn current_host_block_is_not_clipped(cx: &mut TestAppContext) {
+    let (handle, _workspace) = open_workspace(cx);
+
+    in_frame(cx, handle, |window, _| {
+        let block = window.find("current-host").bounds();
+        let dock = window.find("dock-area").bounds();
+        assert_eq!(block.bottom(), dock.bottom());
+        assert!(
+            block.size.height < px(160.),
+            "block is content-sized, got {:?}",
+            block.size.height
+        );
+        if let Some(bar) = window.try_find("quick-command-bar") {
+            assert!(block.bottom() <= bar.bounds().top());
+        }
+    });
+}

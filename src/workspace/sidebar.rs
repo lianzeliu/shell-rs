@@ -26,9 +26,11 @@ pub struct FileSidebar {
     files: Option<Entity<ExplorerPanel>>,
     /// Why there are no files, while `files` is `None`.
     empty: FileEmpty,
-    /// Whose files these are, for the title: a host's name, or a local
-    /// terminal's.
+    /// Whose files these are, for the title capsule: a host's address
+    /// (its name when it has none), or a local terminal's.
     name: Option<SharedString>,
+    /// Whether that host is connected, for the capsule's dot.
+    connected: bool,
     focus_handle: FocusHandle,
 }
 
@@ -38,6 +40,7 @@ impl FileSidebar {
             files: None,
             empty: FileEmpty::NoSession,
             name: None,
+            connected: false,
             focus_handle: cx.focus_handle(),
         }
     }
@@ -51,10 +54,15 @@ impl FileSidebar {
         files: Option<Entity<ExplorerPanel>>,
         empty: FileEmpty,
         name: Option<SharedString>,
+        connected: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.files == files && self.empty == empty && self.name == name {
+        if self.files == files
+            && self.empty == empty
+            && self.name == name
+            && self.connected == connected
+        {
             return;
         }
         if self.files != files && self.focus_handle.contains_focused(window, cx) {
@@ -63,6 +71,7 @@ impl FileSidebar {
         self.files = files;
         self.empty = empty;
         self.name = name;
+        self.connected = connected;
         cx.notify();
     }
 }
@@ -95,27 +104,45 @@ impl Panel for FileSidebar {
     /// 文件管理, and whose: with the center split, more than one terminal
     /// may show, and the files follow the one in front.
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
+        let theme = cx.theme();
+        let (primary, success, muted) = (theme.primary, theme.success, theme.muted_foreground);
+        let connected = self.connected;
         h_flex()
             .id("file-sidebar-title")
             .test_support()
             .min_w_0()
-            .gap_1()
-            .child(Icon::new(IconName::Folder).small())
-            .child(div().flex_shrink_0().child(t!("workspace.layout.files")))
+            .gap_2()
+            .items_center()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("workspace.layout.files")),
+            )
             .when_some(self.name.clone(), |title, name| {
-                title
-                    .child(div().flex_shrink_0().text_color(muted).child("·"))
-                    .child(
-                        div()
-                            .id("file-sidebar-host")
-                            .test_support()
-                            .aria_label(name.clone())
-                            .min_w_0()
-                            .truncate()
-                            .text_color(muted)
-                            .child(name),
-                    )
+                // The current host as a capsule: a status dot and its
+                // address, tinted from the theme either way.
+                title.child(
+                    h_flex()
+                        .id("file-sidebar-host")
+                        .test_support()
+                        .aria_label(name.clone())
+                        .min_w_0()
+                        .items_center()
+                        .gap_1p5()
+                        .px_2p5()
+                        .py_0p5()
+                        .rounded_full()
+                        .bg(primary.opacity(0.16))
+                        .child(
+                            div()
+                                .size_2()
+                                .flex_shrink_0()
+                                .rounded_full()
+                                .bg(if connected { success } else { muted }),
+                        )
+                        .child(div().min_w_0().truncate().child(name)),
+                )
             })
     }
 

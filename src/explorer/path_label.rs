@@ -4,9 +4,12 @@
 //! beside the path, open 打开目录/书签.
 
 use super::{FilePane, PaneSide, pane_menu::path_menu, path_ancestors};
+use crate::app::CatalogIcon;
 use crate::app::ExplorerCommand;
+use crate::i18n::t;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::ContextMenuExt as _;
-use gpui_kit::component::{ActiveTheme as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::ops::Range;
@@ -104,7 +107,9 @@ impl FilePane {
             .relative()
             .flex_1()
             .min_w_0()
-            .h_6()
+            .h_7()
+            .gap_1()
+            .items_center()
             .overflow_hidden()
             .text_sm()
             .children(parts.into_iter().enumerate().map(|(ix, part)| {
@@ -120,10 +125,28 @@ impl FilePane {
                     }
                 };
                 let strong = enabled && (current || hot.is_some_and(|hot| ix <= hot));
+                // A pill per directory: the current one filled, the rest
+                // outlined by their tint. The trailing separator the
+                // label carries is the gap between pills now.
+                let label = if ix == 0 {
+                    part.label.clone()
+                } else {
+                    part.label.trim_end_matches(separator(remote)).to_string()
+                };
                 div()
                     .id(SharedString::from(format!("path:{}", part.path)))
                     .test_support()
                     .role(Role::Link)
+                    .px_2()
+                    .py_0p5()
+                    .rounded_full()
+                    .bg(if current {
+                        theme.primary.opacity(0.18)
+                    } else if strong {
+                        theme.accent
+                    } else {
+                        theme.muted
+                    })
                     .text_color(if strong { foreground } else { muted })
                     .map(|this| {
                         if current {
@@ -143,7 +166,7 @@ impl FilePane {
                                 this.dispatch_command(command.clone(), window, cx);
                             }))
                     })
-                    .child(part.label)
+                    .child(label)
             }))
             // So does double-clicking beside the path.
             .when(enabled, |this| {
@@ -172,7 +195,23 @@ impl FilePane {
                 .absolute()
                 .size_full(),
             );
-        let bar = bar.child(row);
+        let bar = bar.child(row).when(enabled, |bar| {
+            bar.child(
+                Button::new("path-edit")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(CatalogIcon::Pencil))
+                    .accessibility_label(t!("explorer.command.open_directory"))
+                    .tooltip(t!("explorer.command.open_directory"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.dispatch_command(
+                            ExplorerCommand::OpenDirectory { remote },
+                            window,
+                            cx,
+                        );
+                    })),
+            )
+        });
         if !enabled {
             return bar.into_any_element();
         }
@@ -215,7 +254,11 @@ impl FilePane {
                     .shape_line(text.to_string().into(), font_size, &[run], None);
             f32::from(line.width)
         };
-        let widths: Vec<f32> = parts.iter().map(|part| measure(&part.label)).collect();
+        // Each part also wears its pill's padding and the gap after it.
+        let widths: Vec<f32> = parts
+            .iter()
+            .map(|part| measure(&part.label) + 20.)
+            .collect();
         let ellipsis = format!("…{}", separator(remote));
         // A pixel of slack for rounding between measuring and layout.
         let folded = folded_parts(&widths, measure(&ellipsis), f32::from(available) - 1.);

@@ -128,7 +128,7 @@ explorer.status.opening:
 explorer.status.items.one:
   en: "%{count} item"
 explorer.status.items.other:
-  zh-CN: "%{count} 个项目"
+  zh-CN: "共 %{count} 项"
   en: "%{count} items"
   ja: "%{count} 個の項目"
 explorer.status.hidden.other:
@@ -136,7 +136,7 @@ explorer.status.hidden.other:
   en: "%{count} hidden"
   ja: "%{count} 個が非表示"
 explorer.status.selected.other:
-  zh-CN: 已选择 %{count} 项
+  zh-CN: 已选 %{count} 项
   en: "%{count} selected"
   ja: "%{count} 個を選択"
 
@@ -241,6 +241,42 @@ explorer.toolbar.hide_hidden_files:
   zh-CN: 不显示隐藏文件
   en: Hide hidden files
   ja: 隠しファイルを表示しない
+explorer.toolbar.home:
+  zh-CN: 主目录
+  en: Home
+  ja: ホーム
+explorer.toolbar.up:
+  zh-CN: 上级
+  en: Up
+  ja: 上へ
+explorer.toolbar.refresh:
+  zh-CN: 刷新
+  en: Refresh
+  ja: 更新
+explorer.toolbar.back:
+  zh-CN: 后退
+  en: Back
+  ja: 戻る
+explorer.toolbar.forward:
+  zh-CN: 前进
+  en: Forward
+  ja: 進む
+explorer.toolbar.hidden:
+  zh-CN: 隐藏
+  en: Hidden
+  ja: 隠し
+explorer.toolbar.upload:
+  zh-CN: 上传
+  en: Upload
+  ja: アップロード
+explorer.toolbar.download:
+  zh-CN: 下载
+  en: Download
+  ja: ダウンロード
+explorer.toolbar.properties:
+  zh-CN: 属性
+  en: Properties
+  ja: プロパティ
 explorer.command.upload:
   zh-CN: 上传…
   en: Upload…

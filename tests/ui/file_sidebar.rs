@@ -190,7 +190,10 @@ async fn files_open_on_the_terminals_own_connection(cx: &mut TestAppContext) {
         let panel = sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).unwrap();
         let panel = panel.read(cx);
         assert!(panel.is_sidebar());
-        assert_eq!(panel.remote().read(cx).column_names(cx), ["名称", "大小"]);
+        assert_eq!(
+            panel.remote().read(cx).column_names(cx),
+            ["名称", "大小", "修改时间"]
+        );
         // Downloads go to Downloads, and the folder is never listed.
         assert_eq!(
             panel.local().read(cx).path(),

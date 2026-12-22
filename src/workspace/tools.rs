@@ -930,7 +930,7 @@ impl Workspace {
     /// terminal is in front, disconnected or not, so its transfers and
     /// its own not-connected state stay in sight.
     fn sync_file_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (files, empty, name) = match self.file_target(cx) {
+        let (files, empty, name, connected) = match self.file_target(cx) {
             Ok(FileTarget::Remote(id)) => {
                 let Some(panel) = self.terminals.get(&id).cloned() else {
                     return;
@@ -939,9 +939,16 @@ impl Workspace {
                     let panel = panel.read(cx);
                     (panel.host().clone(), panel.connection_state(cx))
                 };
-                let name = Some(host.name.clone());
+                // The title capsule says the address, as the preview
+                // does; a host without one says its name.
+                let name = Some(if host.kind().has_address() && !host.address.is_empty() {
+                    host.address.clone()
+                } else {
+                    host.name.clone()
+                });
+                let connected = state.is_connected();
                 match FileEmpty::for_remote(host.is_ssh(), state) {
-                    Some(empty) => (self.file_sidebar(id).cloned(), empty, name),
+                    Some(empty) => (self.file_sidebar(id).cloned(), empty, name, connected),
                     None => {
                         // 目录跟随's check goes first: the terminal's
                         // channels open one at a time, so it is answered
@@ -949,10 +956,10 @@ impl Workspace {
                         // terminal's folder.
                         self.check_directory_follow(id, window, cx);
                         match self.ensure_file_sidebar(id, window, cx) {
-                            Some(files) => (Some(files), FileEmpty::NoSession, name),
+                            Some(files) => (Some(files), FileEmpty::NoSession, name, connected),
                             // An SSH terminal SFTP cannot go beside: a
                             // bastion host's link.
-                            None => (None, FileEmpty::NonSsh, name),
+                            None => (None, FileEmpty::NonSsh, name, connected),
                         }
                     }
                 }
@@ -963,14 +970,14 @@ impl Workspace {
                     .get(&id)
                     .map(|panel| panel.read(cx).display_title(cx));
                 match self.ensure_local_file_sidebar(id, window, cx) {
-                    Some(files) => (Some(files), FileEmpty::NoSession, name),
-                    None => (None, FileEmpty::LocalUnavailable, name),
+                    Some(files) => (Some(files), FileEmpty::NoSession, name, true),
+                    None => (None, FileEmpty::LocalUnavailable, name, false),
                 }
             }
-            Err(empty) => (None, empty, None),
+            Err(empty) => (None, empty, None, false),
         };
         self.left_files.update(cx, |sidebar, cx| {
-            sidebar.set_files(files, empty, name, window, cx)
+            sidebar.set_files(files, empty, name, connected, window, cx)
         });
     }
 

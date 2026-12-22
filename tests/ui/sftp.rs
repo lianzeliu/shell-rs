@@ -454,7 +454,7 @@ async fn sftp_a_name_that_is_not_utf_8_is_listed_to_be_seen(cx: &mut TestAppCont
             let row = ElementId::Name(format!("file:{name}").into());
             assert!(remote.try_find(row).is_some(), "{name}");
         }
-        assert_eq!(remote.find("pane-status").label(), Some("3 个项目"));
+        assert_eq!(remote.find("pane-status").label(), Some("共 3 项"));
     })
     .unwrap();
 
@@ -547,7 +547,7 @@ async fn sftp_hidden_files_show_and_hide_from_the_toolbar_and_key(cx: &mut TestA
         assert!(remote.try_find("file:.ssh").is_none());
         assert_eq!(
             remote.find("pane-status").label(),
-            Some("1 个项目 · 隐藏 2 项")
+            Some("共 1 项 · 隐藏 2 项")
         );
         assert_eq!(
             button(window, "remote-pane").as_deref(),
@@ -570,7 +570,7 @@ async fn sftp_hidden_files_show_and_hide_from_the_toolbar_and_key(cx: &mut TestA
         let remote = window.within(("remote-pane", SFTP_TAB));
         assert!(remote.try_find("file:.bashrc").is_some());
         assert!(remote.try_find("file:.ssh").is_some());
-        assert_eq!(remote.find("pane-status").label(), Some("3 个项目"));
+        assert_eq!(remote.find("pane-status").label(), Some("共 3 项"));
         assert_eq!(
             button(window, "remote-pane").as_deref(),
             Some("不显示隐藏文件")
@@ -607,7 +607,7 @@ async fn sftp_hidden_files_show_and_hide_from_the_toolbar_and_key(cx: &mut TestA
         assert!(remote.try_find("file:.bashrc").is_none());
         assert_eq!(
             remote.find("pane-status").label(),
-            Some("1 个项目 · 隐藏 2 项")
+            Some("共 1 项 · 隐藏 2 项")
         );
     })
     .unwrap();

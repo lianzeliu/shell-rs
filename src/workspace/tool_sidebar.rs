@@ -841,12 +841,15 @@ impl Render for ToolSidebar {
                     .size_full()
                     .child(div().flex_1().min_h_0().child(self.hosts.clone()))
                     .child(
+                        // As tall as its rows: a fixed height clipped the
+                        // last row （延迟） once address, system and latency
+                        // were all there. The host list above flexes and
+                        // scrolls instead, whatever the quick bar's rows
+                        // or the window's height leave it.
                         div()
                             .id("current-host")
                             .test_support()
                             .flex_shrink_0()
-                            .h(rems(10.))
-                            .overflow_hidden()
                             .p_3()
                             .border_t_1()
                             .border_color(cx.theme().sidebar_border)

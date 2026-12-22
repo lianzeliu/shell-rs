@@ -115,6 +115,9 @@ pub struct FileIcon {
     name: SharedString,
     kind: FileIconKind,
     dimmed: bool,
+    /// A file with an execute bit: the green script icon, whatever its
+    /// name says, so a bare `nndesk-server` reads as a program.
+    executable: bool,
 }
 
 impl FileIcon {
@@ -123,6 +126,7 @@ impl FileIcon {
             name: name.into(),
             kind,
             dimmed: false,
+            executable: false,
         }
     }
 
@@ -143,7 +147,10 @@ impl FileIcon {
             Some(_) => entry.opened_name().to_string().into(),
             None => entry.name.clone(),
         };
-        Self::new(name, kind)
+        let mut icon = Self::new(name, kind);
+        icon.executable =
+            kind == FileIconKind::File && entry.permissions.is_some_and(|mode| mode & 0o111 != 0);
+        icon
     }
 
     /// Lighter, for a hidden file.
@@ -171,7 +178,11 @@ impl RenderOnce for FileIcon {
             .when(self.dimmed, |icon| icon.opacity(0.6))
             .into_any_element(),
             FileIconStyle::Color => {
-                let path = file_type(&self.name, kind).icon();
+                let path = if self.executable {
+                    FileType::Script.icon()
+                } else {
+                    file_type(&self.name, kind).icon()
+                };
                 div()
                     .id("color-icon")
                     .relative()
