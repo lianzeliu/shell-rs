@@ -32,7 +32,7 @@ jobs:
         run: |
           cargo fmt --check
           cargo test --locked --lib -- terminal::highlight terminal::semantic terminal::engine terminal::terminal_view settings::model instance:: i18n:: workspace::quick_bar workspace::layout
-          cargo test --locked --test ui right_sidebar_tabs_switch_pages
+          cargo test --locked --test ui right_sidebar_tabs_switch_pages current_host_block_is_not_clipped files_open_on_the_terminals_own_connection sftp_hidden_files_show_and_hide_from_the_toolbar_and_key
       - name: Build
         shell: bash
         run: |
