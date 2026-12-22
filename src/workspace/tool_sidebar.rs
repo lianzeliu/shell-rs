@@ -269,13 +269,20 @@ impl ToolSidebar {
     /// Give the keyboard to the page showing: a list, ready to type in
     /// its search field, or the sidebar itself for the tools.
     pub fn focus_page(&self, window: &mut Window, cx: &mut App) {
-        let handle = match self.page {
+        let handle = self.page_focus_handle(cx);
+        window.focus(&handle, cx);
+    }
+
+    /// The handle `focus_page` focuses, for callers holding this sidebar
+    /// through an entity read: they take the handle, drop the read, then
+    /// focus with their mutable context.
+    pub fn page_focus_handle(&self, cx: &App) -> FocusHandle {
+        match self.page {
             RightPage::Hosts => self.hosts.read(cx).focus_handle(cx),
             RightPage::Forwards => self.forwards.read(cx).focus_handle(cx),
             RightPage::Credentials => self.credentials.read(cx).focus_handle(cx),
             RightPage::Tools => self.focus_handle.clone(),
-        };
-        window.focus(&handle, cx);
+        }
     }
 
     /// The current-host block's contents, as the workspace gathered them.

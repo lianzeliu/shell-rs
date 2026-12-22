@@ -31,7 +31,8 @@ impl Workspace {
         }
         // The list takes the keyboard, as the left sidebar's lists did:
         // its search field is where typing goes next.
-        self.tools.read(cx).focus_page(window, cx);
+        let handle = self.tools.read(cx).page_focus_handle(cx);
+        window.focus(&handle, cx);
     }
 
     pub(super) fn on_toggle_host_list(

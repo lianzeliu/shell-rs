@@ -2895,7 +2895,8 @@ impl Workspace {
         self.show_right_page(RightPage::Hosts, window, cx);
         self.host_panel
             .update(cx, |panel, cx| panel.reveal_host(action.0, window, cx));
-        self.tools.read(cx).focus_page(window, cx);
+        let handle = self.tools.read(cx).page_focus_handle(cx);
+        window.focus(&handle, cx);
     }
 
     fn on_edit_host(&mut self, action: &EditHost, window: &mut Window, cx: &mut Context<Self>) {
@@ -3102,7 +3103,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.show_right_page(RightPage::Hosts, window, cx);
-        self.tools.read(cx).focus_page(window, cx);
+        let handle = self.tools.read(cx).page_focus_handle(cx);
+        window.focus(&handle, cx);
     }
 
     fn on_maximize_window(
