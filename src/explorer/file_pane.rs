@@ -1210,6 +1210,7 @@ impl Render for FilePane {
         // menu, not in a row of their own.
         let navigation = toolbar(rems(3.25))
             .gap_0()
+            .flex_nowrap()
             // `Select` fills its parent (`size_full`), so it needs a sized
             // box of its own or it covers the whole toolbar row. Too wide for
             // the sidebar, where the path label opens 打开目录 instead.
