@@ -76,7 +76,8 @@ async fn show_files(cx: &mut TestAppContext, fixture: &Fixture, terminal: u64, e
         window.click(("terminal-tab", terminal), cx);
     });
     // The files are the left sidebar's, always there once the terminal
-    // is in front; nothing to open.
+    // is in front; nothing to open. Let the sidebar sync run first.
+    cx.run_until_parked();
     wait_for_path(cx, fixture.handle, explorer, "/home/tester").await;
 }
 
@@ -88,10 +89,12 @@ async fn wait_for_path(
 ) {
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        window
-            .within(("remote-pane", explorer))
-            .try_find("remote-path")
-            .is_some_and(|label| label.value() == Some(path))
+        // The pane itself may not be drawn yet; `within` would panic.
+        window.try_find(("remote-pane", explorer)).is_some()
+            && window
+                .within(("remote-pane", explorer))
+                .try_find("remote-path")
+                .is_some_and(|label| label.value() == Some(path))
     })
     .await;
 }
