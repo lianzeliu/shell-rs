@@ -128,6 +128,14 @@ fn is_windows_path_start(text: &str) -> bool {
         || text.starts_with("\\\\")
 }
 
+/// Enumeration words a setting takes, colored as values on a command
+/// line (see `color_word`).
+const VALUE_WORDS: &[&str] = &[
+    "open", "closed", "true", "false", "yes", "no", "on", "off", "enabled", "disabled", "enable",
+    "disable", "auto", "none", "all", "debug", "info", "warn", "warning", "error", "always",
+    "never", "only", "full", "read", "write", "readonly", "public", "private",
+];
+
 const KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac",
     "function", "in", "select", "time", "coproc",
@@ -263,9 +271,16 @@ fn color_word(text: &str, start: usize, end: usize, command_line: bool, spans: &
         spans.push((start..end, color));
         return;
     }
+    // A known enumeration value (`--registration-mode open`) takes the
+    // value color; a plain argument (`--access-key fake-key`) does not,
+    // so only words that read as a setting's value are listed. Command
+    // lines only: the same word in output is just a word.
+    if command_line && VALUE_WORDS.contains(&word) {
+        spans.push((start..end, VALUE));
+        return;
+    }
     // A word with a variable or quotes inside: color those parts.
     color_embedded(text, start, end, spans);
-    let _ = command_line;
 }
 
 /// The value half of `--opt=value` or `NAME=value`: by type when it has

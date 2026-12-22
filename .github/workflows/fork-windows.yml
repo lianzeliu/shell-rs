@@ -30,7 +30,7 @@ jobs:
       - name: Format and tests
         shell: bash
         run: |
-          cargo test --locked --lib -- terminal::highlight terminal::semantic settings::model workspace::quick_bar
+          cargo test --locked --lib -- terminal::highlight terminal::semantic terminal::engine terminal::terminal_view settings::model workspace::quick_bar workspace::layout
       - name: Build
         shell: bash
         run: |

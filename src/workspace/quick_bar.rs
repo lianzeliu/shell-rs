@@ -39,7 +39,7 @@ pub(super) fn quick_bar_visible(enabled: bool, terminal_in_front: bool) -> bool 
 fn button_label(name: &str, command: &str) -> SharedString {
     let name = name.trim();
     if name.is_empty() {
-        SharedString::from(one_line(command))
+        SharedString::from(one_line(command.trim_end_matches(['\n', '\r'])))
     } else {
         SharedString::from(name.to_owned())
     }
