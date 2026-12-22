@@ -519,10 +519,7 @@ async fn files_show_a_bar_for_each_file_in_flight(cx: &mut TestAppContext) {
     );
     wait_for_label(cx, &fixture, "transfer-status", "25%").await;
     in_frame(cx, fixture.handle, |window, _| {
-        let edge = window
-            .find("workspace-sidebar")
-            .bounds()
-            .right();
+        let edge = window.find("workspace-sidebar").bounds().right();
         let mut above = None;
         for (name, done) in [("a.iso", "25%"), ("b.iso", "50%"), ("c.iso", "0%")] {
             let source = format!("/local/tester/{name}");
@@ -621,10 +618,7 @@ async fn files_say_why_a_batch_reconnects_beneath_it(cx: &mut TestAppContext) {
     )
     .await;
     in_frame(cx, fixture.handle, |window, _| {
-        let edge = window
-            .find("workspace-sidebar")
-            .bounds()
-            .right();
+        let edge = window.find("workspace-sidebar").bounds().right();
         let note = window.find(("queue-note", 1u64));
         assert!(
             note.label()
@@ -670,10 +664,7 @@ async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppCont
     .await;
     // The narrow queue: a batch on lines of its own, no column titles.
     in_frame(cx, fixture.handle, |window, _| {
-        let edge = window
-            .find("workspace-sidebar")
-            .bounds()
-            .right();
+        let edge = window.find("workspace-sidebar").bounds().right();
         assert!(window.find(("queue-entry", 1u64)).bounds().right() <= edge);
         assert!(window.find("choose-files").bounds().right() <= edge);
     });
