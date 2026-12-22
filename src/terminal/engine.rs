@@ -653,7 +653,46 @@ impl Gutter {
         while self.rows.len() < history + screen_rows {
             self.rows.push_back(RowStamp::Unstamped);
         }
-        if let Some((fingerprints, stamps)) = &before.screen {
+        // A line feed at the bottom of a scroll region narrower than
+        // the screen shifts the region's rows up by a known amount:
+        // the stamps shift with them, blank rows included, which
+        // fingerprint matching cannot tell apart. (Pieces hold one
+        // line feed each, so the amount is exact while the cursor
+        // starts inside the region.)
+        let region_scroll = before.margins.and_then(|(top, bottom)| {
+            let bottom = bottom.min(screen_rows.saturating_sub(1));
+            let cursor = before.cursor_line.max(0) as usize;
+            let narrower = top > 0 || bottom + 1 < screen_rows;
+            (narrower
+                && before.flags.line_feed
+                && !before.flags.shift
+                && (top..=bottom).contains(&cursor))
+            .then(|| {
+                before
+                    .flags
+                    .line_feeds
+                    .saturating_sub(bottom - cursor)
+                    .min(bottom + 1 - top)
+            })
+            .filter(|scroll| *scroll > 0)
+            .map(|scroll| (top, bottom, scroll))
+        });
+        if let Some((top, bottom, scroll)) = region_scroll {
+            for index in top..=bottom {
+                let stamp = if index + scroll <= bottom {
+                    self.rows
+                        .get(history + index + scroll)
+                        .cloned()
+                        .unwrap_or(RowStamp::Unstamped)
+                } else {
+                    RowStamp::Unstamped
+                };
+                if let Some(row) = self.rows.get_mut(history + index) {
+                    *row = stamp;
+                }
+            }
+            self.stamped_through = self.stamped_through.min(history);
+        } else if let Some((fingerprints, stamps)) = &before.screen {
             let after: Vec<u64> = (0..screen_rows as i32)
                 .map(|line| row_fingerprint(term, line))
                 .collect();
