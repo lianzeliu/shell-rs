@@ -180,7 +180,7 @@ workspace.layout.empty_not_connected:
   ja: このホストはまだ接続されていません。接続できると、ファイルがここに表示されます。
 workspace.layout.empty_non_ssh:
   zh-CN: 这个终端没有文件管理：只有 SSH 终端旁有 SFTP。
-  en: This terminal has no file manager: SFTP only goes with SSH terminals.
+  en: This terminal has no file manager; SFTP only goes with SSH terminals.
   ja: このターミナルにはファイル管理がありません。SFTP は SSH ターミナルにだけ付きます。
 workspace.layout.empty_sftp_tab:
   zh-CN: 当前是 SFTP 标签页，文件就在中间区。
