@@ -75,14 +75,8 @@ async fn show_files(cx: &mut TestAppContext, fixture: &Fixture, terminal: u64, e
         window.activate_window();
         window.click(("terminal-tab", terminal), cx);
     });
-    in_frame(cx, fixture.handle, |window, cx| {
-        if window
-            .try_find(("remote-pane", explorer))
-            .is_none_or(|pane| !pane.visible())
-        {
-            window.click("tool-files", cx);
-        }
-    });
+    // The files are the left sidebar's, always there once the terminal
+    // is in front; nothing to open.
     wait_for_path(cx, fixture.handle, explorer, "/home/tester").await;
 }
 
@@ -929,10 +923,10 @@ async fn files_asks_once_per_connection_to_set_up_folder_reporting(cx: &mut Test
 
     // Not again on this connection, shown again or not.
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
+        window.click("right-tab-tools", cx)
     });
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
+        window.click("right-tab-hosts", cx)
     });
     settle(cx);
     in_frame(cx, fixture.handle, |window, _| {
@@ -1095,9 +1089,6 @@ async fn the_follow_switch_is_kept_for_the_host(cx: &mut TestAppContext) {
     in_frame(cx, fixture.handle, |window, cx| {
         window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx);
     });
-    in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
-    });
     settle(cx);
     assert_eq!(follows(cx, INITIAL_STAGING_TERMINAL), Some(true));
 
@@ -1122,9 +1113,6 @@ async fn files_opens_where_the_terminal_is(cx: &mut TestAppContext) {
     in_frame(cx, fixture.handle, |window, cx| {
         window.activate_window();
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
-    });
-    in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
     });
     wait_for_path(cx, fixture.handle, FILES, "/srv/app").await;
 }
