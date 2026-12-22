@@ -172,8 +172,8 @@ async fn files_open_on_the_terminals_own_connection(cx: &mut TestAppContext) {
     assert_eq!(fixture.terminals.sftp_opens(), [1]);
     in_frame(cx, fixture.handle, |window, _| {
         assert!(window.try_find("prompt-dialog").is_none());
-        // The remote pane alone, in the sidebar, not a tab.
-        let sidebar = window.within(("tool-sidebar", INITIAL_WEB_TERMINAL));
+        // The remote pane alone, in the left sidebar, not a tab.
+        let sidebar = window.within("workspace-sidebar");
         assert!(sidebar.try_find(("remote-pane", FILES)).is_some());
         assert!(window.try_find(("local-pane", FILES)).is_none());
         assert!(window.try_find(("explorer-tab", FILES)).is_none());
@@ -520,7 +520,7 @@ async fn files_show_a_bar_for_each_file_in_flight(cx: &mut TestAppContext) {
     wait_for_label(cx, &fixture, "transfer-status", "25%").await;
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window
-            .find(("tool-sidebar", INITIAL_WEB_TERMINAL))
+            .find("workspace-sidebar")
             .bounds()
             .right();
         let mut above = None;
@@ -622,7 +622,7 @@ async fn files_say_why_a_batch_reconnects_beneath_it(cx: &mut TestAppContext) {
     .await;
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window
-            .find(("tool-sidebar", INITIAL_WEB_TERMINAL))
+            .find("workspace-sidebar")
             .bounds()
             .right();
         let note = window.find(("queue-note", 1u64));
@@ -671,7 +671,7 @@ async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppCont
     // The narrow queue: a batch on lines of its own, no column titles.
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window
-            .find(("tool-sidebar", INITIAL_WEB_TERMINAL))
+            .find("workspace-sidebar")
             .bounds()
             .right();
         assert!(window.find(("queue-entry", 1u64)).bounds().right() <= edge);
