@@ -95,13 +95,19 @@ fn settings_open_in_their_own_window_once(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.find("settings").visible());
         assert!(window.find("terminal-font-preview").visible());
+        // Its own title bar carries the window controls, close included:
+        // the window is frameless, so without it there is no way out.
+        assert!(window.find("title-bar").visible());
     })
     .unwrap();
 
-    // Closing the window leaves the main one and its tabs alone, and
+    // Escape closes it, leaving the main window and its tabs alone, and
     // settings open again in a fresh window.
-    cx.update_window(settings.into(), |_, window, _| window.remove_window())
-        .unwrap();
+    cx.update_window(settings.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.press("escape", cx);
+    })
+    .unwrap();
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);

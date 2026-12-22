@@ -73,6 +73,8 @@ pub const LOCAL_FILE_LIST_CONTEXT: &str = "LocalFileList";
 pub const REMOTE_FILE_LIST_CONTEXT: &str = "RemoteFileList";
 /// The 查找文件 window of an SFTP tab.
 pub const FIND_FILES_CONTEXT: &str = "FindFiles";
+/// The 设置 window, where Escape closes it as a dialog would.
+pub const SETTINGS_CONTEXT: &str = "Settings";
 /// 状态, where Escape goes back from a host's details to the cards.
 pub const STATUS_PANEL_CONTEXT: &str = "StatusPanel";
 

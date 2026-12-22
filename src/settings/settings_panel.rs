@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, ThemeMode,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, ThemeMode, TitleBar,
     button::{Button, ButtonVariants as _},
     group_box::GroupBoxVariant,
     h_flex,
@@ -18,7 +18,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, CheckForUpdates, DownloadUpdate, OpenDownloadPage, OpenWebsite, ShowUpdate,
+    CatalogIcon, CheckForUpdates, CloseSettings, DownloadUpdate, OpenDownloadPage, OpenWebsite,
+    SETTINGS_CONTEXT, ShowUpdate,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
@@ -174,33 +175,48 @@ impl SettingsPanel {
 
 impl Render for SettingsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        v_flex()
             .id("settings")
             .test_support()
+            .key_context(SETTINGS_CONTEXT)
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|_, _: &CloseSettings, window, _| window.remove_window()))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            // The window is frameless (TitleBar::window_options), so the
+            // panel draws its own title bar: drag, minimize, maximize
+            // and the close button live there, as in the find window.
             .child(
-                Settings::new(ElementId::NamedInteger(
-                    "settings-categories".into(),
-                    self.restarts,
-                ))
-                .small()
-                // Split geometry is an API boundary that takes `Pixels`.
-                .sidebar_width(px(200.))
-                .with_group_variant(GroupBoxVariant::Outline)
-                // Used only when the window comes back and `Settings`
-                // starts over.
-                .default_selected_index(SelectIndex {
-                    page_ix: self.shown_category.get(),
-                    group_ix: None,
-                })
-                .pages(
-                    CATEGORIES
-                        .iter()
-                        .enumerate()
-                        .map(|(ix, category)| category.page(ix, self, cx)),
+                TitleBar::new().child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(t!("settings.tab.title")),
+                ),
+            )
+            .child(
+                div().flex_1().min_h_0().child(
+                    Settings::new(ElementId::NamedInteger(
+                        "settings-categories".into(),
+                        self.restarts,
+                    ))
+                    .small()
+                    // Split geometry is an API boundary that takes `Pixels`.
+                    .sidebar_width(px(200.))
+                    .with_group_variant(GroupBoxVariant::Outline)
+                    // Used only when the window comes back and `Settings`
+                    // starts over.
+                    .default_selected_index(SelectIndex {
+                        page_ix: self.shown_category.get(),
+                        group_ix: None,
+                    })
+                    .pages(
+                        CATEGORIES
+                            .iter()
+                            .enumerate()
+                            .map(|(ix, category)| category.page(ix, self, cx)),
+                    ),
                 ),
             )
     }

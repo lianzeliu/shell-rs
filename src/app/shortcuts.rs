@@ -1045,6 +1045,9 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
         // The 查找文件 window closes as a dialog would, and as a window does.
         KeyBinding::new("escape", CloseFindFiles, Some(FIND_FILES_CONTEXT)),
         KeyBinding::new(primary!("w"), CloseFindFiles, Some(FIND_FILES_CONTEXT)),
+        // The 设置 window closes the same way.
+        KeyBinding::new("escape", CloseSettings, Some(SETTINGS_CONTEXT)),
+        KeyBinding::new(primary!("w"), CloseSettings, Some(SETTINGS_CONTEXT)),
     ];
     bindings.extend(terminal_key_bindings());
     bindings.extend(file_list_key_bindings());
