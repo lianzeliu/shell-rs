@@ -36,53 +36,6 @@ tools.kind.projects:
   en: Projects
   ja: プロジェクト
 
-# The icon switch's two-character labels, beside each icon.
-tools.short.snippets:
-  zh-CN: 片段
-  en: Snips
-  ja: 片段
-tools.short.history:
-  zh-CN: 历史
-  en: Hist
-  ja: 履歴
-tools.short.files:
-  zh-CN: 文件
-  en: Files
-  ja: ファイル
-tools.short.services:
-  zh-CN: 服务
-  en: Svcs
-  ja: サービス
-tools.short.processes:
-  zh-CN: 进程
-  en: Procs
-  ja: プロセス
-tools.short.connections:
-  zh-CN: 连接
-  en: Net
-  ja: 接続
-tools.short.monitor:
-  zh-CN: 监控
-  en: Mon
-  ja: 監視
-tools.short.projects:
-  zh-CN: 项目
-  en: Proj
-  ja: プロジェクト
-
-tools.short.docker:
-  zh-CN: 容器
-  en: Dock
-  ja: コンテナ
-tools.short.kubernetes:
-  zh-CN: 集群
-  en: K8s
-  ja: クラスタ
-tools.short.gpu:
-  zh-CN: 显卡
-  en: GPU
-  ja: GPU
-
 # Shared by the tools.
 tools.refresh:
   zh-CN: 刷新

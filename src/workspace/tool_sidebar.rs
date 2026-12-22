@@ -1018,6 +1018,23 @@ pub fn render_tool_switch(
     cx: &App,
 ) -> impl IntoElement {
     let compact = CompactMode::get(cx);
+    // Every entry is the same square tile, icon over its name; the
+    // rail scrolls rather than squeeze them when the window is short.
+    let tile = |icon: Icon, label: SharedString| {
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap_0p5()
+            .child(icon.large())
+            .child(
+                div()
+                    .text_xs()
+                    .text_center()
+                    .line_height(rems(0.875))
+                    .child(label),
+            )
+    };
     let switch = v_flex()
         .id("tool-switch")
         .test_support()
@@ -1025,60 +1042,48 @@ pub fn render_tool_switch(
         .w(rems(4.5))
         .items_stretch()
         .h_full()
+        .overflow_y_scroll()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
         .when(!compact, |switch| switch.py_1().px_0p5().gap_1())
         .bg(cx.theme().sidebar)
         .border_l_1()
         .border_color(cx.theme().sidebar_border)
         .child({
-            // 主机 at the top, a size up from the tools and in the
+            // 主机 at the top, the same square as the tools but in the
             // accent, so the way back to the host list is never lost:
             // solid while the hosts show, outlined while a tool does.
             let target = target.clone();
             let (accent, on_accent) = (cx.theme().primary, cx.theme().primary_foreground);
-            let (square_bg, icon_color, label_color) = if hosts_showing {
-                (accent, on_accent, accent)
+            let (bg, fg) = if hosts_showing {
+                (accent, on_accent)
             } else {
-                (accent.opacity(0.15), accent, cx.theme().foreground)
+                (accent.opacity(0.15), accent)
             };
             Button::new("tool-hosts")
                 .ghost()
-                .h(rems(3.))
+                .h(rems(3.75))
+                .flex_shrink_0()
                 .w_full()
                 .px_0()
+                .py_0()
                 .selected(hosts_showing)
                 .toggled(hosts_showing)
                 .tooltip(t!("workspace.layout.back_to_hosts"))
                 .tooltip_placement(Placement::Left)
                 .accessibility_label(t!("workspace.layout.hosts"))
                 .child(
-                    h_flex()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .size(rems(2.))
-                                .rounded_lg()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(square_bg)
-                                .when(!hosts_showing, |square| {
-                                    square.border_1().border_color(accent)
-                                })
-                                .child(
-                                    Icon::new(CatalogIcon::Server)
-                                        .large()
-                                        .text_color(icon_color),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(label_color)
-                                .child(t!("workspace.layout.hosts")),
-                        ),
+                    div()
+                        .size_full()
+                        .rounded_lg()
+                        .bg(bg)
+                        .text_color(fg)
+                        .when(!hosts_showing, |square| {
+                            square.border_1().border_color(accent)
+                        })
+                        .child(tile(
+                            Icon::new(CatalogIcon::Server),
+                            t!("workspace.layout.hosts"),
+                        )),
                 )
                 .on_click(move |_, window, cx| target.dispatch_action(&ToggleHostList, window, cx))
         })
@@ -1091,21 +1096,26 @@ pub fn render_tool_switch(
         )
         .children(offered.iter().map(|&tool| {
             let target = target.clone();
-            Button::new(tool.button_id())
-                .when(compact, |button| button.small())
-                .ghost()
+            let button = Button::new(tool.button_id())
+                .h(rems(3.75))
+                .flex_shrink_0()
                 .w_full()
-                .justify_start()
-                .icon(tool.icon())
-                .label(tool.short_label())
+                .px_0()
+                .py_0()
                 .selected(showing == Some(tool))
                 .toggled(showing == Some(tool))
                 .tooltip(tool.label())
                 .tooltip_placement(Placement::Left)
                 .accessibility_label(tool.label())
+                .child(tile(tool.icon(), tool.label()))
                 .on_click(move |_, window, cx| {
                     target.dispatch_action(&ToggleTool(tool), window, cx)
-                })
+                });
+            if showing == Some(tool) {
+                button.primary()
+            } else {
+                button.ghost()
+            }
         }));
     FixedRem::new(switch)
 }

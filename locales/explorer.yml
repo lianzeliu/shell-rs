@@ -1061,10 +1061,6 @@ explorer.command.add_bookmark:
   zh-CN: 添加路径到书签
   en: Add path to bookmarks
   ja: パスをブックマークに追加
-explorer.command.remove_bookmark:
-  zh-CN: 从书签中移除路径
-  en: Remove path from bookmarks
-  ja: パスをブックマークから削除
 explorer.command.size_format:
   zh-CN: 文件大小显示为
   en: Show file sizes as

@@ -83,18 +83,10 @@ workspace.compose.refused:
   ja: "%{names} に送信できませんでした：%{error}"
 
 # The title bar.
-workspace.title_bar.hosts:
-  zh-CN: 主机
-  en: Hosts
-  ja: ホスト
 workspace.title_bar.forwards:
   zh-CN: 端口转发
   en: Port forwarding
   ja: ポートフォワーディング
-workspace.title_bar.forwards_running:
-  zh-CN: 端口转发，%{count} 条运行中
-  en: Port forwarding, %{count} running
-  ja: ポートフォワーディング、%{count} 件が実行中
 workspace.title_bar.credentials:
   zh-CN: 凭据
   en: Credentials
