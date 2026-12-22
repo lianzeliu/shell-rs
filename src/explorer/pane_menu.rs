@@ -121,11 +121,23 @@ pub(super) fn item_menu(
             state.action(ExplorerCommand::Transfer { remote }),
             state.targets.is_empty() || !state.can_transfer,
         )
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.download_and_delete"),
+            Icon::new(CatalogIcon::Download),
+            state.action(ExplorerCommand::TransferAndDelete { remote }),
+            state.targets.is_empty() || !state.can_transfer,
+        )
     } else {
         menu.menu_with_icon_and_disabled(
             t!("explorer.command.upload"),
             Icon::new(CatalogIcon::Upload),
             state.action(ExplorerCommand::Transfer { remote }),
+            state.targets.is_empty() || !state.can_transfer,
+        )
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.upload_and_delete"),
+            Icon::new(CatalogIcon::Upload),
+            state.action(ExplorerCommand::TransferAndDelete { remote }),
             state.targets.is_empty() || !state.can_transfer,
         )
     };

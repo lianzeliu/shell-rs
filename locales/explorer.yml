@@ -145,6 +145,12 @@ explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
 explorer.command.download:
   zh-CN: 下载…
+explorer.command.download_and_delete:
+  zh-CN: 下载并删除…
+explorer.command.upload_and_delete:
+  zh-CN: 上传并删除…
+explorer.toolbar.download_tip:
+  zh-CN: 下载所选项目
 explorer.toolbar.choose_files:
   zh-CN: 选择文件上传…
 explorer.command.rename:
@@ -164,6 +170,8 @@ explorer.transfer.upload:
   zh-CN: 上传
 explorer.transfer.download:
   zh-CN: 下载
+explorer.transfer.delete_source:
+  zh-CN: 传输完成后删除源文件
 explorer.transfer.upload_summary:
   zh-CN: 上传 %{items}到 %{endpoint}
 explorer.transfer.download_summary:
