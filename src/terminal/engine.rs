@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -83,6 +84,37 @@ pub struct TerminalSnapshot {
     pub colors: [Option<Rgb>; COUNT],
     /// The addresses of the links on screen, by the cells' `link`.
     pub links: Vec<gpui_kit::SharedString>,
+    /// A full-screen program has the screen: no 时间戳行号 gutter beside
+    /// it, and the grid takes the whole width.
+    pub alt_screen: bool,
+    /// 时间戳行号 for each visible row, in row order: the stamp of the
+    /// logical line the row starts, `None` for a wrapped continuation, a
+    /// row output has not reached, and every row of a full-screen program.
+    /// The stamps live beside the grid, never in it, so copying the grid's
+    /// text cannot take them along.
+    pub gutter: Vec<Option<GutterLine>>,
+}
+
+/// One logical line's 时间戳行号: when its output first arrived, local
+/// time as `HH:MM:SS`, and its number, counted from the start of the
+/// terminal's life and never reused, so a line keeps its number however
+/// far it scrolls and numbers only ever grow.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GutterLine {
+    pub number: u64,
+    pub time: String,
+}
+
+impl GutterLine {
+    /// The gutter's text for the line: `[HH:MM:SS]` and the number right
+    /// aligned in six columns, a space after each, 18 cells in all
+    /// however long the terminal runs. A number past 999999 shows its
+    /// last six digits rather than moving the grid.
+    pub fn text(&self) -> String {
+        let number = self.number.to_string();
+        let number = &number[number.len().saturating_sub(6)..];
+        format!("[{}] {number:>6} ", self.time)
+    }
 }
 
 impl TerminalSnapshot {
@@ -100,6 +132,766 @@ impl TerminalSnapshot {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// How many lines of scrollback a terminal keeps (`terminal_config`).
+const SCROLLING_HISTORY: usize = 10_000;
+
+/// The local time now, as the gutter shows it.
+fn now_time() -> String {
+    chrono::Local::now().format("%H:%M:%S").to_string()
+}
+
+/// What the gutter knows of one physical row of the grid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum RowStamp {
+    /// Output has not reached the row, or what it held is gone. The row
+    /// takes a stamp when output reaches it.
+    Unstamped,
+    /// The row starts a logical line that was already there when this
+    /// terminal took over its output (kept output drawn again). It is
+    /// born, but when it arrived is not this terminal's to tell, so it
+    /// never takes a stamp.
+    Suppressed,
+    /// The row starts a logical line, with its stamp. A wrapped
+    /// continuation row never holds one.
+    Stamped(GutterLine),
+}
+
+/// 时间戳行号 beside the grid: one [`RowStamp`] per physical row, from
+/// the oldest history row to the bottom of the screen, kept in step with
+/// the grid as output moves it.
+///
+/// The invariants the rest of the engine relies on:
+///
+/// - `rows` is aligned with the grid at the last reconcile: `rows[i]` is
+///   the row `topmost_line + i`, and its length is `history_size +
+///   screen_lines`. Every path that feeds the emulator reconciles after
+///   the piece it fed (see [`Gutter::before`] and [`Gutter::after`]), and
+///   the paths that reshape the grid without output — resize, clearing
+///   keeping the prompt — reconcile their own way.
+/// - A stamp belongs to a logical line, not to the text in it: rewriting
+///   a line in place (a progress bar, a prompt redrawn) keeps the time
+///   the line first arrived. Only its first row holds the stamp;
+///   continuation rows are always [`RowStamp::Unstamped`], and the
+///   snapshot hides a stamp on a continuation row whatever happened.
+/// - Numbers come from `next_number`, which only grows: eviction,
+///   clearing and resizing never reuse one, so a line that survives
+///   keeps its number and new lines number after everything before them.
+/// - The gutter is stamped whether or not it is shown. The setting only
+///   decides whether the view draws it, so turning it on shows the
+///   history's stamps too.
+/// - Lock order is the terminal's lock first, then this one's, wherever
+///   both are taken.
+struct Gutter {
+    rows: VecDeque<RowStamp>,
+    /// Rows before this index are settled: stamped, suppressed or
+    /// continuations. Output stamps from here to the cursor's line.
+    stamped_through: usize,
+    next_number: u64,
+    /// A full-screen program has the screen: the stamps freeze as they
+    /// are until it gives the screen back.
+    alt: bool,
+    /// The terminal was resized while a full-screen program had the
+    /// screen, so the grid it returns to has been reflowed meanwhile.
+    resized_in_alt: bool,
+    /// The scroll region, as screen rows, when a program set one narrower
+    /// than the screen: line feeds then shift rows inside it instead of
+    /// scrolling the whole screen into the history.
+    margins: Option<(usize, usize)>,
+    scanner: PieceScanner,
+}
+
+impl Default for Gutter {
+    fn default() -> Self {
+        Self {
+            rows: VecDeque::new(),
+            stamped_through: 0,
+            next_number: 1,
+            alt: false,
+            resized_in_alt: false,
+            margins: None,
+            scanner: PieceScanner::default(),
+        }
+    }
+}
+
+/// A terminal's gutter, shared by its engine and its parser thread.
+type SharedGutter = Arc<Mutex<Gutter>>;
+
+fn lock_gutter(gutter: &SharedGutter) -> std::sync::MutexGuard<'_, Gutter> {
+    gutter.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// The grid before a piece of output, as [`Gutter::after`] needs it to
+/// tell what the piece moved.
+struct GutterBefore {
+    alt: bool,
+    history: usize,
+    screen_rows: usize,
+    cursor_line: i32,
+    margins: Option<(usize, usize)>,
+    flags: PieceFlags,
+    /// The screen rows' fingerprints and stamps, when the piece may
+    /// shift screen rows in place (insert, delete or scroll lines, a
+    /// scroll region narrower than the screen): the stamps then follow
+    /// the rows' content.
+    screen: Option<(Vec<u64>, Vec<RowStamp>)>,
+    /// The last rows of the screen, to recognize after the piece, when
+    /// how far the output scrolled cannot be told from the history size
+    /// alone: the history is full, so rows leave it as others enter, or
+    /// the piece clears the history and scrolls into the space.
+    anchor: Option<Anchor>,
+}
+
+/// Rows of the screen before a piece, by the line the last of them is on
+/// and a fingerprint of each, oldest first.
+struct Anchor {
+    end_line: i32,
+    fingerprints: Vec<u64>,
+}
+
+/// What a piece of output may do to the grid's shape, as its escape
+/// sequences say. Only the sequences that move rows or clear them are
+/// read; the rest is the emulator's business.
+#[derive(Clone, Debug, Default)]
+struct PieceFlags {
+    /// ED 2 or DECALN: the screen is blanked, the history kept.
+    clear_screen: bool,
+    /// ED 3: the history is cleared.
+    clear_history: bool,
+    /// RIS: everything is reset.
+    reset: bool,
+    /// IL, DL, SU, SD, IND, RI or NEL: screen rows shift in place.
+    shift: bool,
+    line_feed: bool,
+    /// How many line feeds the piece holds.
+    line_feeds: usize,
+    /// DECSTBM: the scroll region the piece sets, `None` inside for the
+    /// whole screen. The bottom is `usize::MAX` when the piece leaves it
+    /// to the screen's bottom.
+    margins: Option<Option<(usize, usize)>>,
+    /// The most rows the piece can scroll, near enough: its line feeds
+    /// and wraps, and what its scroll sequences ask for.
+    scroll_bound: usize,
+}
+
+/// Reads [`PieceFlags`] out of output as it passes, a piece at a time.
+/// Escape sequences split across pieces are held over, as the emulator
+/// holds them.
+#[derive(Default)]
+struct PieceScanner {
+    state: ScanState,
+    /// The current CSI's parameter bytes.
+    params: Vec<u8>,
+    /// The intermediate byte of the escape being read.
+    intermediate: u8,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ScanState {
+    #[default]
+    Normal,
+    Escape,
+    Csi,
+    /// OSC, DCS and their kin: a string until BEL or ST.
+    Osc,
+    OscEscape,
+    /// An escape with an intermediate byte, as in a charset choice.
+    Intermediate,
+}
+
+impl PieceScanner {
+    fn scan(&mut self, bytes: &[u8], columns: usize) -> PieceFlags {
+        let mut flags = PieceFlags {
+            scroll_bound: 1 + bytes.len() / columns.max(1),
+            ..PieceFlags::default()
+        };
+        for &byte in bytes {
+            match self.state {
+                ScanState::Normal => match byte {
+                    0x1b => self.state = ScanState::Escape,
+                    b'\n' => {
+                        flags.line_feed = true;
+                        flags.line_feeds += 1;
+                    }
+                    _ => {}
+                },
+                ScanState::Escape => match byte {
+                    b'[' => {
+                        self.state = ScanState::Csi;
+                        self.params.clear();
+                    }
+                    b']' | b'P' | b'X' | b'^' | b'_' => self.state = ScanState::Osc,
+                    b'c' => {
+                        flags.reset = true;
+                        self.state = ScanState::Normal;
+                    }
+                    b'D' | b'M' | b'E' => {
+                        flags.shift = true;
+                        flags.line_feed |= byte == b'E';
+                        self.state = ScanState::Normal;
+                    }
+                    0x20..=0x2f => {
+                        self.intermediate = byte;
+                        self.state = ScanState::Intermediate;
+                    }
+                    _ => self.state = ScanState::Normal,
+                },
+                ScanState::Intermediate => {
+                    // DECALN fills the screen with E: a clearing, for
+                    // the gutter's purposes.
+                    flags.clear_screen |= self.intermediate == b'#' && byte == b'8';
+                    self.state = ScanState::Normal;
+                }
+                ScanState::Csi => match byte {
+                    0x30..=0x3f => {
+                        if self.params.len() < 32 {
+                            self.params.push(byte);
+                        }
+                    }
+                    // Intermediates, as in DECSCUSR's space: the final
+                    // byte still ends the sequence.
+                    0x20..=0x2f => {}
+                    0x40..=0x7e => {
+                        self.finish_csi(byte, &mut flags);
+                        self.state = ScanState::Normal;
+                    }
+                    0x1b => self.state = ScanState::Escape,
+                    _ => {}
+                },
+                ScanState::Osc => match byte {
+                    0x07 => self.state = ScanState::Normal,
+                    0x1b => self.state = ScanState::OscEscape,
+                    _ => {}
+                },
+                ScanState::OscEscape => match byte {
+                    b'\\' => self.state = ScanState::Normal,
+                    b'[' => {
+                        self.state = ScanState::Csi;
+                        self.params.clear();
+                    }
+                    _ => self.state = ScanState::Osc,
+                },
+            }
+        }
+        flags
+    }
+
+    fn finish_csi(&mut self, final_byte: u8, flags: &mut PieceFlags) {
+        // A private sequence (`?`, `>`, …) is none of the ones read here.
+        if self
+            .params
+            .first()
+            .is_some_and(|byte| !byte.is_ascii_digit() && *byte != b';')
+        {
+            return;
+        }
+        let params = parse_params(&self.params);
+        let first = params.first().copied().flatten();
+        match final_byte {
+            b'J' => match first.unwrap_or(0) {
+                2 => flags.clear_screen = true,
+                3 => flags.clear_history = true,
+                _ => {}
+            },
+            b'L' | b'M' | b'S' | b'T' => {
+                flags.shift = true;
+                flags.scroll_bound += first.unwrap_or(1).min(SCROLLING_HISTORY);
+            }
+            b'r' => {
+                let top = first.unwrap_or(1).saturating_sub(1);
+                let bottom = params
+                    .get(1)
+                    .copied()
+                    .flatten()
+                    .map_or(usize::MAX, |bottom| bottom.saturating_sub(1));
+                flags.margins = Some(if top == 0 && bottom == usize::MAX {
+                    None
+                } else {
+                    Some((top, bottom))
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A CSI's parameters, `None` where one is left out or unreadable.
+fn parse_params(bytes: &[u8]) -> Vec<Option<usize>> {
+    if bytes.is_empty() {
+        return Vec::new();
+    }
+    bytes
+        .split(|byte| *byte == b';')
+        .map(|part| {
+            if part.is_empty() {
+                None
+            } else {
+                std::str::from_utf8(part).ok()?.parse().ok()
+            }
+        })
+        .collect()
+}
+
+/// Whether the row `line` goes on in the next one.
+fn row_wraps(term: &AlacrittyTerm, line: i32) -> bool {
+    let row = &term.grid()[Line(line)];
+    row.len() > 0 && row[Column(row.len() - 1)].flags.contains(Flags::WRAPLINE)
+}
+
+/// A row recognized after output moves it: a hash of its first cells,
+/// its non-blank length and whether it wraps. Cheap enough to take for
+/// every line while the history is full, distinct enough for the rows
+/// log output is made of; identical rows are told apart by their order.
+fn row_fingerprint(term: &AlacrittyTerm, line: i32) -> u64 {
+    let row = &term.grid()[Line(line)];
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut last = 0;
+    for (column, cell) in row.into_iter().enumerate() {
+        if cell.c != ' ' {
+            last = column + 1;
+        }
+        if column < 80 {
+            hash ^= u64::from(cell.c);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    hash ^= last as u64;
+    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    hash ^= u64::from(row_wraps(term, line));
+    hash.wrapping_mul(0x0000_0100_0000_01b3)
+}
+
+/// The stamps of screen rows after they shifted in place: matched to the
+/// rows before by fingerprint, in order, as many as can be. A row that
+/// matches nothing starts unstamped.
+fn align_stamps(
+    before_fingerprints: &[u64],
+    before_stamps: &[RowStamp],
+    after_fingerprints: &[u64],
+) -> Vec<RowStamp> {
+    let (before, after) = (before_fingerprints.len(), after_fingerprints.len());
+    // best[i][j]: the most rows that can be matched from before[i..] and
+    // after[j..].
+    let mut best = vec![vec![0usize; after + 1]; before + 1];
+    for i in (0..before).rev() {
+        for j in (0..after).rev() {
+            best[i][j] = if before_fingerprints[i] == after_fingerprints[j] {
+                (1 + best[i + 1][j + 1])
+                    .max(best[i + 1][j])
+                    .max(best[i][j + 1])
+            } else {
+                best[i + 1][j].max(best[i][j + 1])
+            };
+        }
+    }
+    let mut stamps = vec![RowStamp::Unstamped; after];
+    let (mut i, mut j) = (0, 0);
+    while i < before && j < after {
+        if before_fingerprints[i] == after_fingerprints[j] && best[i][j] == 1 + best[i + 1][j + 1] {
+            stamps[j] = before_stamps.get(i).cloned().unwrap_or(RowStamp::Unstamped);
+            i += 1;
+            j += 1;
+        } else if best[i + 1][j] >= best[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    stamps
+}
+
+impl Gutter {
+    /// The grid as it is before `piece` is fed to the emulator, and what
+    /// the piece may do to it. Taken under the terminal's lock, which
+    /// stays held until [`Gutter::after`], so nothing else moves the
+    /// grid between the two.
+    fn before(&mut self, term: &AlacrittyTerm, piece: &[u8]) -> GutterBefore {
+        let flags = self.scanner.scan(piece, term.grid().columns());
+        let alt = term.mode().contains(TermMode::ALT_SCREEN);
+        let history = term.grid().history_size();
+        let screen_rows = term.grid().screen_lines();
+        let region =
+            self.margins.is_some() || flags.margins.is_some_and(|margins| margins.is_some());
+        let screen = (!alt && (flags.shift || (region && flags.line_feed))).then(|| {
+            let fingerprints = (0..screen_rows as i32)
+                .map(|line| row_fingerprint(term, line))
+                .collect();
+            let stamps = if self.rows.len() == history + screen_rows {
+                self.rows
+                    .iter()
+                    .skip(history)
+                    .take(screen_rows)
+                    .cloned()
+                    .collect()
+            } else {
+                vec![RowStamp::Unstamped; screen_rows]
+            };
+            (fingerprints, stamps)
+        });
+        let anchor = (!alt
+            && (history + flags.scroll_bound >= SCROLLING_HISTORY || flags.clear_history))
+            .then(|| {
+                let cursor = term.grid().cursor.point.line.0;
+                let last_content = (0..screen_rows as i32)
+                    .rev()
+                    .find(|&line| !term.grid()[Line(line)].is_clear());
+                let end_line = cursor
+                    .max(last_content.unwrap_or(cursor))
+                    .clamp(0, screen_rows.max(1) as i32 - 1);
+                let start = (end_line - 2).max(term.topmost_line().0);
+                Anchor {
+                    end_line,
+                    fingerprints: (start..=end_line)
+                        .map(|line| row_fingerprint(term, line))
+                        .collect(),
+                }
+            });
+        GutterBefore {
+            alt,
+            history,
+            screen_rows,
+            cursor_line: term.grid().cursor.point.line.0,
+            margins: self.margins,
+            flags,
+            screen,
+            anchor,
+        }
+    }
+
+    /// Bring the stamps in line with the grid after `piece` was fed, and
+    /// stamp the logical lines it brought, at `time`. With `suppress`,
+    /// the lines it brought are kept output drawn again: born, but
+    /// taking no stamp.
+    fn after(&mut self, term: &AlacrittyTerm, before: GutterBefore, time: &str, suppress: bool) {
+        let alt = term.mode().contains(TermMode::ALT_SCREEN);
+        if before.alt && alt {
+            return;
+        }
+        if !before.alt && alt {
+            // The full-screen program has the screen; the stamps freeze
+            // with the grid it replaced. Lines printed in the same piece
+            // before it took over are stamped when it gives the screen
+            // back, in their order.
+            self.alt = true;
+            return;
+        }
+        if before.alt && !alt {
+            self.alt = false;
+            self.margins = None;
+            if self.resized_in_alt || self.rows.len() != total_rows(term) {
+                self.resized_in_alt = false;
+                self.remap(term, time, suppress);
+            } else {
+                self.stamp_born(term, time, suppress);
+            }
+            return;
+        }
+        if before.flags.reset {
+            self.rows = vec![RowStamp::Unstamped; total_rows(term)].into();
+            self.stamped_through = 0;
+            self.margins = None;
+        } else {
+            self.align(term, &before);
+        }
+        if let Some(margins) = before.flags.margins {
+            self.margins = margins;
+        }
+        if before.flags.clear_screen {
+            // The screen is blank: its stamps go with what was on it.
+            // What the piece printed after clearing is stamped below.
+            let history = term.grid().history_size();
+            for row in self.rows.iter_mut().skip(history) {
+                *row = RowStamp::Unstamped;
+            }
+            self.stamped_through = self.stamped_through.min(history);
+        }
+        self.stamp_born(term, time, suppress);
+    }
+
+    /// Move the stamps with the grid a piece scrolled, evicted from or
+    /// cleared, and with screen rows it shifted in place.
+    fn align(&mut self, term: &AlacrittyTerm, before: &GutterBefore) {
+        let history = term.grid().history_size();
+        let screen_rows = term.grid().screen_lines();
+        if self.rows.len() != before.history + before.screen_rows {
+            // The first piece, or alignment was lost: the rows as they
+            // were, their stamps unknown.
+            self.rows = vec![RowStamp::Unstamped; before.history + before.screen_rows].into();
+            self.stamped_through = 0;
+        }
+        let scrolled = self.scrolled(term, before, history);
+        // Rows that left the top: evicted from a full history, or
+        // cleared out of it.
+        let left = (before.history + scrolled).saturating_sub(history);
+        for _ in 0..left.min(self.rows.len()) {
+            self.rows.pop_front();
+        }
+        self.stamped_through = self.stamped_through.saturating_sub(left);
+        for _ in 0..scrolled {
+            self.rows.push_back(RowStamp::Unstamped);
+        }
+        // The screen's height only changes by resizing, which reconciles
+        // its own way; keep the length true whatever happened.
+        while self.rows.len() > history + screen_rows {
+            self.rows.pop_front();
+            self.stamped_through = self.stamped_through.saturating_sub(1);
+        }
+        while self.rows.len() < history + screen_rows {
+            self.rows.push_back(RowStamp::Unstamped);
+        }
+        if let Some((fingerprints, stamps)) = &before.screen {
+            let after: Vec<u64> = (0..screen_rows as i32)
+                .map(|line| row_fingerprint(term, line))
+                .collect();
+            for (index, stamp) in align_stamps(fingerprints, stamps, &after)
+                .into_iter()
+                .enumerate()
+            {
+                if let Some(row) = self.rows.get_mut(history + index) {
+                    *row = stamp;
+                }
+            }
+            // The screen is walked again below: rows the shift brought
+            // in take their stamps there.
+            self.stamped_through = self.stamped_through.min(history);
+        }
+    }
+
+    /// How many rows the piece scrolled into the history.
+    fn scrolled(&self, term: &AlacrittyTerm, before: &GutterBefore, history: usize) -> usize {
+        if history < SCROLLING_HISTORY && !before.flags.clear_history {
+            // Nothing was evicted or cleared: the history grew by what
+            // scrolled, and only by that.
+            return history.saturating_sub(before.history);
+        }
+        let Some(anchor) = &before.anchor else {
+            return history.saturating_sub(before.history);
+        };
+        // The least it can have scrolled: enough to fill the history, or
+        // nothing, when the piece cleared the history first. Line feeds
+        // at the bottom of a region that starts at the top scroll too,
+        // which tells identical rows apart when the anchor cannot.
+        let mut least = if before.flags.clear_history {
+            0
+        } else {
+            SCROLLING_HISTORY.saturating_sub(before.history)
+        };
+        if !before.flags.clear_history && before.margins.is_none_or(|(top, _)| top == 0) {
+            let bottom = before
+                .margins
+                .map_or(before.screen_rows.saturating_sub(1), |(_, bottom)| {
+                    bottom.min(before.screen_rows.saturating_sub(1))
+                });
+            let cursor = before.cursor_line.max(0) as usize;
+            least = least.max(
+                before
+                    .flags
+                    .line_feeds
+                    .saturating_sub(bottom.saturating_sub(cursor)),
+            );
+        }
+        let topmost = term.topmost_line().0;
+        let bottommost = term.bottommost_line().0;
+        let span = anchor.fingerprints.len() as i32;
+        // The piece's own bound first, by breaking at the first match:
+        // output a synchronized update held back lands in the piece
+        // that ends it, and can scroll far past that piece's bound, so
+        // the search goes on until the anchor would have left the grid.
+        // It only walks that far when no match comes early.
+        let furthest = (anchor.end_line - topmost).max(0) as usize;
+        for scrolled in least..=furthest {
+            let end = anchor.end_line - scrolled as i32;
+            let start = end - span + 1;
+            if start < topmost || end > bottommost {
+                continue;
+            }
+            if (start..=end)
+                .zip(&anchor.fingerprints)
+                .all(|(line, fingerprint)| row_fingerprint(term, line) == *fingerprint)
+            {
+                return scrolled;
+            }
+        }
+        // The anchor rows are gone: overwritten where they stood, or
+        // scrolled out of the grid by one piece. The least it can have
+        // scrolled is right for the overwrite, which is the common one;
+        // a piece that scrolls the anchor away leaves the stamps of
+        // rows it replaced behind, on rows the snapshot mostly hides as
+        // continuations, until they are evicted in their turn.
+        least
+    }
+
+    /// Stamp the logical lines output has reached and not yet stamped:
+    /// every one up to the cursor's, blank ones included, at `time`, in
+    /// order. Below the cursor, only lines holding text — written there
+    /// by cursor addressing — take a stamp; blank rows wait until output
+    /// reaches them.
+    fn stamp_born(&mut self, term: &AlacrittyTerm, time: &str, suppress: bool) {
+        let total = total_rows(term);
+        if self.rows.len() != total {
+            return;
+        }
+        let topmost = term.topmost_line().0;
+        let mut frontier_line = term.grid().cursor.point.line.0;
+        while frontier_line < term.bottommost_line().0 && row_wraps(term, frontier_line) {
+            frontier_line += 1;
+        }
+        let frontier = (frontier_line - topmost) as usize;
+        for index in self.stamped_through.min(frontier + 1)..=frontier {
+            let line = topmost + index as i32;
+            if index > 0 && row_wraps(term, line - 1) {
+                self.rows[index] = RowStamp::Unstamped;
+            } else if self.rows[index] == RowStamp::Unstamped
+                && !(suppress && index == frontier && term.grid()[Line(line)].is_clear())
+            {
+                // Kept output ending on a blank line leaves that line
+                // for the output that follows to stamp: it is the next
+                // line, not part of what was kept.
+                self.assign(index, time, suppress);
+            }
+        }
+        self.stamped_through = self.stamped_through.max(frontier + 1).min(total);
+        if suppress && self.rows[frontier] == RowStamp::Unstamped {
+            self.stamped_through = self.stamped_through.min(frontier);
+        }
+        for index in frontier + 1..total {
+            let line = topmost + index as i32;
+            if index > 0 && row_wraps(term, line - 1) {
+                self.rows[index] = RowStamp::Unstamped;
+            } else if self.rows[index] == RowStamp::Unstamped && !term.grid()[Line(line)].is_clear()
+            {
+                self.assign(index, time, suppress);
+            }
+        }
+    }
+
+    fn assign(&mut self, index: usize, time: &str, suppress: bool) {
+        self.rows[index] = if suppress {
+            RowStamp::Suppressed
+        } else {
+            let number = self.next_number;
+            self.next_number += 1;
+            RowStamp::Stamped(GutterLine {
+                number,
+                time: time.to_owned(),
+            })
+        };
+    }
+
+    /// The grid was reflowed — resized, or given back by a full-screen
+    /// program after a resize: the logical lines are the same ones in
+    /// the same order, wrapped over other rows. Their stamps are laid
+    /// over the logical lines as they now stand, from the start, or
+    /// from the end when lines were lost from the top.
+    fn remap(&mut self, term: &AlacrittyTerm, time: &str, suppress: bool) {
+        let total = total_rows(term);
+        let topmost = term.topmost_line().0;
+        let old: Vec<RowStamp> = self
+            .rows
+            .iter()
+            .filter(|row| **row != RowStamp::Unstamped)
+            .cloned()
+            .collect();
+        let starts: Vec<usize> = (0..total)
+            .filter(|&index| index == 0 || !row_wraps(term, topmost + index as i32 - 1))
+            .collect();
+        self.rows = vec![RowStamp::Unstamped; total].into();
+        self.stamped_through = 0;
+        self.margins = None;
+        if old.is_empty() {
+            // Nothing has arrived yet: the first piece stamps from the
+            // top, at its own time.
+            return;
+        }
+        if starts.len() >= old.len() {
+            for (index, stamp) in starts.iter().zip(old) {
+                self.rows[*index] = stamp;
+            }
+        } else {
+            let skip = old.len() - starts.len();
+            for (index, stamp) in starts.iter().zip(old.into_iter().skip(skip)) {
+                self.rows[*index] = stamp;
+            }
+        }
+        self.stamp_born(term, time, suppress);
+    }
+
+    /// The terminal was resized, the grid already reflowed. In a
+    /// full-screen program the grid the stamps belong to is the one
+    /// underneath, reflowed too; the remap waits until it returns.
+    fn on_resize(&mut self, term: &AlacrittyTerm) {
+        if term.mode().contains(TermMode::ALT_SCREEN) {
+            self.resized_in_alt = true;
+            return;
+        }
+        self.alt = false;
+        self.remap(term, &now_time(), false);
+    }
+
+    /// The stamp of the logical line the cursor is on, before clearing
+    /// keeps only that line.
+    fn stamp_at_cursor(&self, term: &AlacrittyTerm) -> RowStamp {
+        let topmost = term.topmost_line().0;
+        let mut start = term.grid().cursor.point.line.0;
+        while start > topmost && row_wraps(term, start - 1) {
+            start -= 1;
+        }
+        self.rows
+            .get((start - topmost) as usize)
+            .cloned()
+            .unwrap_or(RowStamp::Unstamped)
+    }
+
+    /// Clearing kept only the cursor's line, at the top, with `stamp`:
+    /// everything else is gone, and numbering goes on from where it was.
+    fn after_clear_keeping(&mut self, term: &AlacrittyTerm, stamp: RowStamp) {
+        let total = total_rows(term);
+        let topmost = term.topmost_line().0;
+        let mut start = term.grid().cursor.point.line.0;
+        while start > topmost && row_wraps(term, start - 1) {
+            start -= 1;
+        }
+        self.rows = vec![RowStamp::Unstamped; total].into();
+        if let Some(row) = self.rows.get_mut((start - topmost) as usize) {
+            *row = stamp;
+        }
+        self.stamped_through = 0;
+        self.margins = None;
+        self.stamp_born(term, &now_time(), false);
+    }
+
+    /// The stamps of the visible rows, in row order.
+    fn visible(&self, term: &AlacrittyTerm) -> Vec<Option<GutterLine>> {
+        let screen_rows = term.grid().screen_lines();
+        if self.alt || self.rows.len() != total_rows(term) {
+            return vec![None; screen_rows];
+        }
+        let topmost = term.topmost_line().0;
+        let offset = term.grid().display_offset() as i32;
+        (0..screen_rows as i32)
+            .map(|row| {
+                let line = row - offset;
+                if line < topmost {
+                    return None;
+                }
+                let index = (line - topmost) as usize;
+                if index > 0 && row_wraps(term, line - 1) {
+                    return None;
+                }
+                match self.rows.get(index) {
+                    Some(RowStamp::Stamped(stamp)) => Some(stamp.clone()),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+}
+
+/// The rows of the grid, history and screen together.
+fn total_rows(term: &AlacrittyTerm) -> usize {
+    term.grid().history_size() + term.grid().screen_lines()
 }
 
 pub struct TerminalEngine {
@@ -401,6 +1193,7 @@ impl TerminalEngine {
         if self.reconnect_on_enter {
             append_message(
                 &self.runtime.term,
+                &self.runtime.gutter,
                 &t!("terminal.notice.reconnect_or_close"),
             );
         }
@@ -490,7 +1283,7 @@ impl TerminalEngine {
         self.runtime.shutdown();
         self.channels.detach();
         self.directory = None;
-        append_message(&self.runtime.term, message);
+        append_message(&self.runtime.term, &self.runtime.gutter, message);
         self.append_reconnect_hint();
         self.lifecycle = TerminalLifecycle::Exited {
             code: 0,
@@ -572,7 +1365,14 @@ impl TerminalEngine {
             .size
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = size;
-        self.runtime.term.lock().resize(size);
+        {
+            // The gutter's stamps are laid over the reflowed grid under
+            // the same lock, so no output lands between the two. The
+            // transport is told after, as before.
+            let mut term = self.runtime.term.lock();
+            term.resize(size);
+            lock_gutter(&self.runtime.gutter).on_resize(&term);
+        }
         self.runtime.resize(size);
         cx.notify();
     }
@@ -698,9 +1498,13 @@ impl TerminalEngine {
     /// the cursor, which stays beside its prompt.
     pub fn clear_keeping_prompt(&mut self, cx: &mut gpui_kit::Context<Self>) {
         let mut term = self.runtime.term.lock();
+        let mut gutter = lock_gutter(&self.runtime.gutter);
+        let stamp = gutter.stamp_at_cursor(&term);
         if !clear_keeping_cursor_line(&mut term) {
             return;
         }
+        gutter.after_clear_keeping(&term, stamp);
+        drop(gutter);
         if let Some(search) = self.search.borrow_mut().as_mut() {
             search.refresh(&mut term);
         }
@@ -1003,6 +1807,8 @@ impl TerminalEngine {
             history_size: term.grid().history_size(),
             colors: std::array::from_fn(|index| content.colors[index]),
             links: links.into_links(),
+            alt_screen: term.mode().contains(TermMode::ALT_SCREEN),
+            gutter: lock_gutter(&self.runtime.gutter).visible(&term),
         }
     }
 }
@@ -1157,6 +1963,11 @@ impl X11Trouble {
 
 struct TerminalRuntime {
     term: Arc<FairMutex<AlacrittyTerm>>,
+    /// 时间戳行号 beside the grid, stamped by the parser thread as
+    /// output arrives and read by the engine for each snapshot. A new
+    /// connection is a new emulator and a new gutter: numbering starts
+    /// over, kept output drawn again taking no stamp.
+    gutter: SharedGutter,
     commands: mpsc::Sender<TerminalTransportCommand>,
     size: Arc<Mutex<TerminalSize>>,
     wakeup_pending: Arc<AtomicBool>,
@@ -1254,6 +2065,7 @@ impl TerminalRuntime {
         let config = terminal_config(interaction);
         let term = Arc::new(FairMutex::new(AlacrittyTerm::new(config, &size, proxy)));
 
+        let gutter: SharedGutter = Arc::default();
         let run: Arc<Mutex<Option<RunHandle>>> = Arc::default();
         let (zmodem, zmodem_controls) = async_channel::unbounded();
         let transferring = Arc::new(AtomicBool::new(false));
@@ -1273,6 +2085,7 @@ impl TerminalRuntime {
         };
         let mut parser = Parser {
             term: term.clone(),
+            gutter: gutter.clone(),
             processor: Processor::new(),
             notices: NoticeScanner::default(),
             mouse: TrackingOff::default(),
@@ -1291,7 +2104,13 @@ impl TerminalRuntime {
         // Here, not on the parser thread: no frame shows the new emulator
         // empty.
         if let Some(replay) = replay {
-            parser.processor.advance(&mut *term.lock(), &replay);
+            // Kept output drawn again: its lines are born without a
+            // stamp, their arrival not this connection's to tell.
+            let mut term = term.lock();
+            let mut gutter = lock_gutter(&gutter);
+            let before = gutter.before(&term, &replay);
+            parser.processor.advance(&mut term, &replay);
+            gutter.after(&term, before, "", true);
         }
         thread::Builder::new()
             .name("shellrs-terminal-parser".into())
@@ -1325,7 +2144,10 @@ impl TerminalRuntime {
                         Received::Overdue => {
                             {
                                 let mut term = parser.term.lock();
+                                let mut gutter = lock_gutter(&parser.gutter);
+                                let before = gutter.before(&term, &[]);
                                 if end_overdue_sync(&mut parser.processor, &mut term) {
+                                    gutter.after(&term, before, &now_time(), false);
                                     parser.proxy.answer(&term);
                                 }
                             }
@@ -1378,7 +2200,15 @@ impl TerminalRuntime {
                                 .send(TerminalUiEventKind::WorkingDirectory(folder));
                         }
                         TerminalTransportEvent::Replay(bytes) => {
-                            parser.processor.advance(&mut *parser.term.lock(), &bytes);
+                            // Kept output drawn again, as at the start:
+                            // born without a stamp.
+                            let mut term = parser.term.lock();
+                            let mut gutter = lock_gutter(&parser.gutter);
+                            let before = gutter.before(&term, &bytes);
+                            parser.processor.advance(&mut term, &bytes);
+                            gutter.after(&term, before, "", true);
+                            drop(gutter);
+                            drop(term);
                             parser.proxy.wakeup();
                         }
                         TerminalTransportEvent::Prompt(prompt) => {
@@ -1388,7 +2218,12 @@ impl TerminalRuntime {
                             // Where OpenSSH shows it, before the shell: the
                             // notice, or the link the login waits on.
                             if let LogEvent::Banner(banner) = &entry.event {
-                                append_banner(&parser.term, &mut parser.processor, banner);
+                                append_banner(
+                                    &parser.term,
+                                    &parser.gutter,
+                                    &mut parser.processor,
+                                    banner,
+                                );
                                 parser.proxy.wakeup();
                             }
                             parser.proxy.send(TerminalUiEventKind::Log(entry));
@@ -1413,6 +2248,7 @@ impl TerminalRuntime {
                                 .unwrap_or_else(|| t!("terminal.notice.exited", code = code));
                             append_message_with_processor(
                                 &parser.term,
+                                &parser.gutter,
                                 &mut parser.processor,
                                 &description,
                             );
@@ -1428,6 +2264,7 @@ impl TerminalRuntime {
                             parser.transfer(fed);
                             append_message_with_processor(
                                 &parser.term,
+                                &parser.gutter,
                                 &mut parser.processor,
                                 &t!("terminal.notice.error", error = error),
                             );
@@ -1440,6 +2277,7 @@ impl TerminalRuntime {
                             parser.transfer(fed);
                             append_message_with_processor(
                                 &parser.term,
+                                &parser.gutter,
                                 &mut parser.processor,
                                 &t!("terminal.notice.lost", reason = reason),
                             );
@@ -1467,6 +2305,7 @@ impl TerminalRuntime {
 
         Self {
             term,
+            gutter,
             commands,
             size: shared_size,
             wakeup_pending,
@@ -1524,7 +2363,7 @@ impl TerminalRuntime {
 
 fn terminal_config(interaction: TerminalInteraction) -> Config {
     Config {
-        scrolling_history: 10_000,
+        scrolling_history: SCROLLING_HISTORY,
         default_cursor_style: CursorStyle {
             shape: interaction.cursor_style.shape(),
             blinking: interaction.cursor_blinking,
@@ -1697,31 +2536,43 @@ enum TerminalUiEventKind {
     ZmodemAsk(TransferDirection),
 }
 
-fn append_message(term: &Arc<FairMutex<AlacrittyTerm>>, message: &str) {
+fn append_message(term: &Arc<FairMutex<AlacrittyTerm>>, gutter: &SharedGutter, message: &str) {
     let mut processor = Processor::new();
-    append_message_with_processor(term, &mut processor, message);
+    append_message_with_processor(term, gutter, &mut processor, message);
 }
 
 fn append_message_with_processor(
     term: &Arc<FairMutex<AlacrittyTerm>>,
+    gutter: &SharedGutter,
     processor: &mut Processor,
     message: &str,
 ) {
     let line = format!("\r\n\x1b[2m[{message}]\x1b[0m\r\n");
     let mut term = term.lock();
+    let mut gutter = lock_gutter(gutter);
     // A program that ended mid-frame left its synchronized update open:
     // neither that frame nor this message would show.
     if processor.sync_timeout().pending_timeout() {
+        let before = gutter.before(&term, &[]);
         processor.stop_sync(&mut *term);
+        gutter.after(&term, before, &now_time(), false);
     }
+    let before = gutter.before(&term, line.as_bytes());
     processor.advance(&mut *term, line.as_bytes());
+    gutter.after(&term, before, &now_time(), false);
 }
 
 /// The server's banner, on lines of its own: as it came, made safe to show
 /// ([`crate::ssh::safe_banner`]). Not in the host's charset: the protocol
 /// has it in UTF-8.
-fn append_banner(term: &Arc<FairMutex<AlacrittyTerm>>, processor: &mut Processor, banner: &str) {
+fn append_banner(
+    term: &Arc<FairMutex<AlacrittyTerm>>,
+    gutter: &SharedGutter,
+    processor: &mut Processor,
+    banner: &str,
+) {
     let mut term = term.lock();
+    let mut gutter = lock_gutter(gutter);
     // After what a reconnected terminal kept, which may end mid-line.
     let mut text = if term.grid().cursor.point.column.0 == 0 {
         String::new()
@@ -1730,7 +2581,9 @@ fn append_banner(term: &Arc<FairMutex<AlacrittyTerm>>, processor: &mut Processor
     };
     text.push_str(&banner.replace('\n', "\r\n"));
     text.push_str("\r\n");
+    let before = gutter.before(&term, text.as_bytes());
     processor.advance(&mut *term, text.as_bytes());
+    gutter.after(&term, before, &now_time(), false);
 }
 
 /// What waiting for the transport came to.
@@ -1776,6 +2629,8 @@ fn receive<T, C>(
 /// the output beside it.
 struct Parser {
     term: Arc<FairMutex<AlacrittyTerm>>,
+    /// 时间戳行号, stamped as the output below is fed.
+    gutter: SharedGutter,
     processor: Processor,
     /// Alacritty drops the notifications programs ask for.
     notices: NoticeScanner,
@@ -1846,9 +2701,15 @@ impl Parser {
                 Shown::Output(bytes) => self.output(&bytes),
                 Shown::Note(note) => {
                     let mut term = self.term.lock();
-                    end_overdue_sync(&mut self.processor, &mut term);
+                    let mut gutter = lock_gutter(&self.gutter);
+                    let before = gutter.before(&term, &[]);
+                    if end_overdue_sync(&mut self.processor, &mut term) {
+                        gutter.after(&term, before, &now_time(), false);
+                    }
                     let text = note.render(term.columns());
+                    let before = gutter.before(&term, text.as_bytes());
                     self.processor.advance(&mut *term, text.as_bytes());
+                    gutter.after(&term, before, &now_time(), false);
                 }
             }
         }
@@ -1868,6 +2729,9 @@ impl Parser {
     /// Output for the emulator, and for what reads it beside: 关键字高亮,
     /// the programs' notifications and folders, an `exec --terminal` run.
     fn output(&mut self, bytes: &[u8]) {
+        // When this output arrived: every line it brings is stamped
+        // with it, however the pieces below divide it.
+        let time = now_time();
         let decoded = self.decoder.as_mut().map(|decoder| decoder.decode(bytes));
         let bytes = decoded.as_deref().unwrap_or(bytes);
         self.watcher.sync(current(&self.highlights));
@@ -1876,18 +2740,42 @@ impl Parser {
         // once it is let go.
         let lines = {
             let mut term = self.term.lock();
+            let mut gutter = lock_gutter(&self.gutter);
             // Output that never pauses gives the wait no chance to see the
             // time is up.
-            end_overdue_sync(&mut self.processor, &mut term);
+            let before = gutter.before(&term, &[]);
+            if end_overdue_sync(&mut self.processor, &mut term) {
+                gutter.after(&term, before, &time, false);
+            }
             let watching = self.watcher.is_watching() || recording.is_some();
             let mut lines = Vec::new();
             self.mouse.feed(bytes, |piece| {
-                lines.extend(advance_watching(
-                    &mut self.processor,
-                    &mut term,
-                    piece,
-                    watching,
-                ));
+                // A line at a time, so the gutter can follow each one
+                // as it scrolls, wraps or clears: a piece is one
+                // logical line and its line feed, or the part of one
+                // that has arrived so far.
+                let mut rest = piece;
+                loop {
+                    let end = rest
+                        .iter()
+                        .position(|byte| *byte == b'\n')
+                        .map_or(rest.len(), |newline| newline + 1);
+                    let (part, tail) = rest.split_at(end);
+                    if !part.is_empty() {
+                        let before = gutter.before(&term, part);
+                        lines.extend(advance_watching(
+                            &mut self.processor,
+                            &mut term,
+                            part,
+                            watching,
+                        ));
+                        gutter.after(&term, before, &time, false);
+                    }
+                    if tail.is_empty() {
+                        break;
+                    }
+                    rest = tail;
+                }
             });
             self.proxy.answer(&term);
             lines
@@ -3372,5 +4260,359 @@ mod tests {
             receive(&receiver, &controls, None),
             Received::Closed
         ));
+    }
+
+    /// Feed output as the parser thread does: a logical line at a time,
+    /// the gutter reconciled around each piece, at `time`.
+    fn feed_gutter(term: &mut AlacrittyTerm, gutter: &mut Gutter, bytes: &[u8], time: &str) {
+        feed_gutter_mode(term, gutter, bytes, time, false);
+    }
+
+    fn feed_gutter_mode(
+        term: &mut AlacrittyTerm,
+        gutter: &mut Gutter,
+        bytes: &[u8],
+        time: &str,
+        suppress: bool,
+    ) {
+        let mut processor: Processor = Processor::new();
+        let mut rest = bytes;
+        loop {
+            let end = rest
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .map_or(rest.len(), |newline| newline + 1);
+            let (part, tail) = rest.split_at(end);
+            if !part.is_empty() {
+                let before = gutter.before(term, part);
+                processor.advance(term, part);
+                gutter.after(term, before, time, suppress);
+            }
+            if tail.is_empty() {
+                break;
+            }
+            rest = tail;
+        }
+    }
+
+    /// The visible rows' stamp numbers, `None` where a row has none.
+    fn stamp_numbers(term: &AlacrittyTerm, gutter: &Gutter) -> Vec<Option<u64>> {
+        gutter
+            .visible(term)
+            .into_iter()
+            .map(|stamp| stamp.map(|stamp| stamp.number))
+            .collect()
+    }
+
+    #[test]
+    fn lines_are_stamped_as_they_arrive_and_wrapped_rows_are_not() {
+        let mut term = test_term(20, 5);
+        let mut gutter = Gutter::default();
+        feed_gutter(&mut term, &mut gutter, b"$ ls\r\nfile\r\n\r\n", "10:00:01");
+        // The blank line counts, the cursor's line is born, and the row
+        // below it is not reached yet.
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), Some(4), None]
+        );
+        // Writing into a line later does not move its stamp: the line
+        // arrived when the line feed before it did.
+        feed_gutter(&mut term, &mut gutter, b"next", "10:00:05");
+        let stamp = gutter.visible(&term)[3].clone().unwrap();
+        assert_eq!((stamp.number, stamp.time.as_str()), (4, "10:00:01"));
+
+        // A wrapped line is stamped once, on its first row; the
+        // continuation row is blank in the gutter.
+        feed_gutter(
+            &mut term,
+            &mut gutter,
+            b"\r\n0123456789abcdefghijXYZ\r\n",
+            "10:00:06",
+        );
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(3), Some(4), Some(5), None, Some(6)]
+        );
+        assert_eq!(line_text(&term, 2), "0123456789abcdefghij");
+        assert_eq!(line_text(&term, 3), "XYZ");
+
+        // Scrolling back shows the same stamps on the same lines.
+        term.scroll_display(Scroll::Delta(2));
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), Some(4), Some(5)]
+        );
+        term.scroll_display(Scroll::Bottom);
+
+        // Copying takes the grid's text only: no time, no number.
+        select_all(&mut term);
+        let copied = term.selection_to_string().unwrap();
+        assert!(copied.contains("$ ls"), "{copied}");
+        assert!(!copied.contains("10:00"), "{copied}");
+        assert!(!copied.contains('['), "{copied}");
+    }
+
+    #[test]
+    fn a_full_screen_program_hides_the_gutter_and_gives_it_back() {
+        let mut term = test_term(20, 4);
+        let mut gutter = Gutter::default();
+        feed_gutter(&mut term, &mut gutter, b"one\r\ntwo\r\n", "10:00:01");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), None]
+        );
+
+        feed_gutter(
+            &mut term,
+            &mut gutter,
+            b"\x1b[?1049hvim\r\nmore",
+            "10:00:02",
+        );
+        assert!(term.mode().contains(TermMode::ALT_SCREEN));
+        assert_eq!(stamp_numbers(&term, &gutter), [None, None, None, None]);
+
+        feed_gutter(&mut term, &mut gutter, b"\x1b[?1049l", "10:00:03");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), None]
+        );
+        // What the full-screen program printed took no numbers.
+        feed_gutter(&mut term, &mut gutter, b"three\r\n", "10:00:04");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), Some(4)]
+        );
+    }
+
+    #[test]
+    fn clearing_resets_the_screen_and_numbering_goes_on() {
+        let mut term = test_term(20, 4);
+        let mut gutter = Gutter::default();
+        feed_gutter(&mut term, &mut gutter, b"a\r\nb\r\nc\r\nd\r\n", "10:00:01");
+        assert!(term.history_size() > 0);
+
+        feed_gutter(
+            &mut term,
+            &mut gutter,
+            b"\x1b[H\x1b[2J\x1b[3J$ ",
+            "10:00:02",
+        );
+        assert_eq!(term.history_size(), 0);
+        assert_eq!(line_text(&term, 0), "$");
+        // The prompt is a new line, numbered after everything before it,
+        // and the blank rows below it are unreached again.
+        assert_eq!(stamp_numbers(&term, &gutter), [Some(6), None, None, None]);
+    }
+
+    #[test]
+    fn stamps_follow_logical_lines_through_a_resize() {
+        let mut term = test_term(10, 4);
+        let mut gutter = Gutter::default();
+        feed_gutter(
+            &mut term,
+            &mut gutter,
+            b"0123456789abc\r\nnext\r\n",
+            "10:00:01",
+        );
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), None, Some(2), Some(3)]
+        );
+
+        // Wider: the wrapped line is one row, the stamps unmoved.
+        term.resize(TerminalSize::new(20, 4, 8, 16));
+        gutter.on_resize(&term);
+        assert_eq!(line_text(&term, 0), "0123456789abc");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), None]
+        );
+
+        // Narrower: it wraps over three rows, stamped on the first,
+        // which has scrolled into the history.
+        term.resize(TerminalSize::new(5, 4, 8, 16));
+        gutter.on_resize(&term);
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [None, None, Some(2), Some(3)]
+        );
+        let numbers: Vec<Option<u64>> = gutter
+            .rows
+            .iter()
+            .map(|row| match row {
+                RowStamp::Stamped(stamp) => Some(stamp.number),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(numbers, [Some(1), None, None, Some(2), Some(3)]);
+    }
+
+    #[test]
+    fn clearing_keeping_the_prompt_keeps_its_stamp() {
+        let mut term = test_term(20, 4);
+        let mut gutter = Gutter::default();
+        feed_gutter(&mut term, &mut gutter, b"a\r\nb\r\n$ ls", "10:00:01");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(2), Some(3), None]
+        );
+
+        let stamp = gutter.stamp_at_cursor(&term);
+        assert!(clear_keeping_cursor_line(&mut term));
+        gutter.after_clear_keeping(&term, stamp);
+        assert_eq!(line_text(&term, 0), "$ ls");
+        assert_eq!(stamp_numbers(&term, &gutter), [Some(3), None, None, None]);
+
+        feed_gutter(&mut term, &mut gutter, b"\r\nfile\r\n", "10:00:02");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(3), Some(4), Some(5), None]
+        );
+    }
+
+    #[test]
+    fn kept_output_drawn_again_takes_no_stamp() {
+        let mut term = test_term(20, 4);
+        let mut gutter = Gutter::default();
+        feed_gutter_mode(&mut term, &mut gutter, b"$ old\r\noutput\r\n", "", true);
+        assert_eq!(stamp_numbers(&term, &gutter), [None, None, None, None]);
+
+        // The blank line it ended on is the next line's, stamped when
+        // the prompt arrives, numbered from the start.
+        feed_gutter(&mut term, &mut gutter, b"$ new\r\n", "10:00:01");
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [None, None, Some(1), Some(2)]
+        );
+    }
+
+    #[test]
+    fn a_scroll_region_shifts_stamps_with_its_rows() {
+        let mut term = test_term(20, 5);
+        let mut gutter = Gutter::default();
+        feed_gutter(&mut term, &mut gutter, b"top\r\n", "10:00:01");
+        // A region over rows 2 to 4, the cursor at its bottom.
+        feed_gutter(&mut term, &mut gutter, b"\x1b[2;4r\x1b[4;1H", "10:00:01");
+        feed_gutter(&mut term, &mut gutter, b"a\r\nb\r\n", "10:00:02");
+        assert_eq!(line_text(&term, 0), "top");
+        assert_eq!(line_text(&term, 1), "a");
+        assert_eq!(line_text(&term, 2), "b");
+        // a and b keep the stamps of the lines they were written on,
+        // the row below the region was never reached.
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [Some(1), Some(4), Some(5), Some(6), None]
+        );
+    }
+
+    #[test]
+    fn eviction_from_a_full_history_does_not_shift_stamps() {
+        let mut term = test_term(20, 3);
+        let mut gutter = Gutter::default();
+        let lines = SCROLLING_HISTORY + 10;
+        let mut chunk = String::new();
+        for line in 1..=lines {
+            chunk.push_str(&format!("line {line}\r\n"));
+            if line % 100 == 0 || line == lines {
+                feed_gutter(&mut term, &mut gutter, chunk.as_bytes(), "10:00:01");
+                chunk.clear();
+            }
+        }
+        assert_eq!(term.history_size(), SCROLLING_HISTORY);
+        assert_eq!(gutter.rows.len(), SCROLLING_HISTORY + 3);
+        // Every row's number follows the one above it, from the oldest
+        // row the history still holds to the cursor's blank line.
+        let numbers: Vec<u64> = gutter
+            .rows
+            .iter()
+            .map(|row| match row {
+                RowStamp::Stamped(stamp) => stamp.number,
+                _ => panic!("every row is a stamped logical line"),
+            })
+            .collect();
+        let first = (lines + 1 - numbers.len() + 1) as u64;
+        assert_eq!(numbers, (first..=lines as u64 + 1).collect::<Vec<_>>());
+        assert_eq!(
+            stamp_numbers(&term, &gutter),
+            [
+                Some(lines as u64 - 1),
+                Some(lines as u64),
+                Some(lines as u64 + 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn identical_lines_past_a_full_history_still_number_in_order() {
+        // The anchor rows cannot tell one identical line from the next;
+        // the line feed at the bottom of the screen does.
+        let mut term = test_term(20, 3);
+        let mut gutter = Gutter::default();
+        let lines = SCROLLING_HISTORY + 10;
+        let chunk = "same\r\n".repeat(100);
+        for _ in 0..lines / 100 {
+            feed_gutter(&mut term, &mut gutter, chunk.as_bytes(), "10:00:01");
+        }
+        feed_gutter(
+            &mut term,
+            &mut gutter,
+            "same\r\n".repeat(lines % 100).as_bytes(),
+            "10:00:01",
+        );
+        let numbers: Vec<u64> = gutter
+            .rows
+            .iter()
+            .map(|row| match row {
+                RowStamp::Stamped(stamp) => stamp.number,
+                _ => panic!("every row is a stamped logical line"),
+            })
+            .collect();
+        let first = (lines + 1 - numbers.len() + 1) as u64;
+        assert_eq!(numbers, (first..=lines as u64 + 1).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_scanner_reads_only_what_moves_rows() {
+        let mut scanner = PieceScanner::default();
+        assert!(scanner.scan(b"\x1b[2J", 80).clear_screen);
+        let flags = scanner.scan(b"\x1b[3J\x1b[2;5r", 80);
+        assert!(flags.clear_history);
+        assert_eq!(flags.margins, Some(Some((1, 4))));
+        assert_eq!(scanner.scan(b"\x1b[r", 80).margins, Some(None));
+        // A title that mentions a clearing is not one, and a private
+        // sequence is none of the ones read.
+        let flags = scanner.scan(b"\x1b]0;title [2J\x07plain", 80);
+        assert!(!flags.clear_screen && !flags.shift);
+        let flags = scanner.scan(b"\x1b[?1049h", 80);
+        assert!(!flags.clear_screen && !flags.shift && !flags.reset);
+        // Split across pieces, as output arrives.
+        assert!(!scanner.scan(b"abc\x1b[", 80).clear_screen);
+        assert!(scanner.scan(b"2J", 80).clear_screen);
+        let flags = scanner.scan(b"\x1b[3L", 80);
+        assert!(flags.shift && flags.scroll_bound >= 3);
+        assert!(scanner.scan(b"\x1bc", 80).reset);
+    }
+
+    #[test]
+    fn shifted_rows_keep_their_stamps_by_content() {
+        let stamped = |number| {
+            RowStamp::Stamped(GutterLine {
+                number,
+                time: "10:00:01".into(),
+            })
+        };
+        let before = [stamped(1), stamped(2), stamped(3), stamped(4)];
+        // The first row deleted, a new one in the middle.
+        let aligned = align_stamps(&[10, 20, 30, 40], &before, &[20, 30, 99, 40]);
+        assert_eq!(
+            aligned,
+            [stamped(2), stamped(3), RowStamp::Unstamped, stamped(4)]
+        );
+        // A row inserted at the top, the last pushed out.
+        let aligned = align_stamps(&[10, 20, 30, 40], &before, &[99, 10, 20, 30]);
+        assert_eq!(
+            aligned,
+            [RowStamp::Unstamped, stamped(1), stamped(2), stamped(3)]
+        );
     }
 }

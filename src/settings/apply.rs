@@ -9,8 +9,8 @@ use crate::explorer::{
 use crate::host::ShowHostDetails;
 use crate::i18n::UiLocale;
 use crate::terminal::{
-    BackgroundImage, TerminalBackground, TerminalColors, TerminalFont, TerminalHighlights,
-    TerminalInteraction, is_font_installed,
+    BackgroundImage, TerminalBackground, TerminalColors, TerminalFont, TerminalGutter,
+    TerminalHighlights, TerminalInteraction, is_font_installed,
 };
 
 use super::app_theme::{ui_theme, ui_theme_name};
@@ -149,6 +149,12 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
             highlight.rules,
             semantic,
         ));
+    }
+
+    let gutter = TerminalGutter(settings.terminal_gutter.enabled);
+    if cx.try_global::<TerminalGutter>() != Some(&gutter) {
+        cx.set_global(gutter);
+        window.refresh();
     }
 
     // Rebuilds the keymap only when the user's changes differ from the

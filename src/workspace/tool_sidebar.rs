@@ -5,19 +5,28 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Placement, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     dock::{BasePanel, Panel, PanelControl, PanelEvent},
-    h_flex, v_flex,
+    h_flex,
+    menu::PopupMenu,
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::layout::RightPage;
 use super::title_bar::FixedRem;
-use crate::app::{CatalogIcon, NewSavedTerminal, NewTerminalGroup, ToggleTool, ToolKind};
+use crate::app::{
+    CatalogIcon, NewSavedTerminal, NewTerminalGroup, ToggleHostList, ToggleTool, ToolKind,
+};
 use crate::assistant::AssistantPanel;
+use crate::credential::CredentialPanel;
 use crate::docker::{Container, DockerObject, DockerPanel, ObjectSummary};
-use crate::explorer::ExplorerPanel;
+use crate::forward::ForwardPanel;
 use crate::gpu::GpuPanel;
 use crate::history::HistoryPanel;
-use crate::host::{HostId, HostOs, HostStore, SavedTerminalId, SnippetCategoryId, SnippetNode};
+use crate::host::{
+    HostId, HostOs, HostPanel, HostStore, SavedTerminalId, SnippetCategoryId, SnippetNode,
+    import_export_menu_items,
+};
 use crate::i18n::t;
 use crate::kubernetes::{KubernetesCommand, KubernetesPanel};
 use crate::monitor::{MonitorDetail, MonitorPanel};
@@ -124,31 +133,53 @@ pub enum SidebarTarget {
     Local(LocalTerminalId),
 }
 
-/// The right dock's one panel: the tool the switch at the window's edge
-/// picked, working on the terminal in front. It is there only while one
-/// is; the workspace hides it, switch and all, with any other tab.
+/// What the current-host block under the host list says, as the workspace
+/// last gathered it. Every field is read from the terminal in front; one
+/// that cannot be read is left out rather than guessed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionInfo {
+    pub name: SharedString,
+    /// `user@address:port`, as the host rows' details say it.
+    pub address: Option<SharedString>,
+    /// The system the host was found to run, once probed.
+    pub os: Option<SharedString>,
+    pub state: SharedString,
+    /// The last round trip measured, or that it timed out.
+    pub latency_ms: Option<u64>,
+    pub latency_timed_out: bool,
+    /// How long this terminal has been connected, in hours, minutes and
+    /// seconds; `None` while it is not, or since before this run watched.
+    pub connected_for: Option<(u64, u64, u64)>,
+}
+
+/// The right dock's one panel, always there: the 主机 and 工具 tabs, and
+/// the 端口转发 and 凭据 lists the title bar reaches. The tools work on
+/// the terminal in front; with none in front the host list still shows
+/// and the tools page says so.
 ///
-/// One panel showing either tool, like the left dock's `Sidebar`, rather
-/// than a panel per tool swapped in the dock: swapping takes the displaced
-/// panel out of the dock and the focus with it, and two panels in one tab
-/// group always draw a tab bar.
+/// One panel showing either page, like the left dock's file sidebar,
+/// rather than a panel per page swapped in the dock: swapping takes the
+/// displaced panel out of the dock and the focus with it, and two panels
+/// in one tab group always draw a tab bar.
 ///
-/// Each tool is a feature module's entity held here, alive while hidden so
-/// it keeps its state, told which terminal is in front and whether it is on
-/// screen.
+/// Each list and tool is a feature module's entity held here, alive while
+/// hidden so it keeps its state, told which terminal is in front and
+/// whether it is on screen.
 pub struct ToolSidebar {
+    page: RightPage,
+    hosts: Entity<HostPanel>,
+    forwards: Entity<ForwardPanel>,
+    credentials: Entity<CredentialPanel>,
+    session: Option<SessionInfo>,
     tool: ToolKind,
-    /// The terminal in front; `None` while the sidebar is hidden for
-    /// another kind of tab.
+    /// The terminal in front; `None` while another kind of tab is.
     target: Option<SidebarTarget>,
-    /// Whether the right dock is open.
+    /// Whether the tools page is showing the tool: a tool reads the host
+    /// only while it is on screen.
     shown: bool,
     monitor: Entity<MonitorPanel>,
     snippets: Entity<SnippetPanel>,
     history: Entity<HistoryPanel>,
-    /// The terminal in front's 文件, which the workspace owns: one per
-    /// terminal, made the first time it is shown.
-    files: Option<Entity<ExplorerPanel>>,
     tmux: Entity<TmuxPanel>,
     docker: Entity<DockerPanel>,
     /// Created only when Kubernetes is first selected; unused terminals
@@ -168,14 +199,25 @@ pub struct ToolSidebar {
 impl ToolSidebar {
     /// `dispatch` is the workspace's focus handle, which the tools' buttons
     /// dispatch on.
+    // One parameter per page entity the workspace owns, which is the
+    // point of this constructor.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Entity<HostStore>,
+        hosts: Entity<HostPanel>,
+        forwards: Entity<ForwardPanel>,
+        credentials: Entity<CredentialPanel>,
         assistant: Entity<AssistantPanel>,
         dispatch: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
+            page: RightPage::default(),
+            hosts,
+            forwards,
+            credentials,
+            session: None,
             assistant,
             tool: ToolKind::default(),
             target: None,
@@ -184,7 +226,6 @@ impl ToolSidebar {
             projects: cx.new(|cx| ProjectPanel::new(store.clone(), dispatch.clone(), cx)),
             snippets: cx.new(|cx| SnippetPanel::new(store, dispatch.clone(), window, cx)),
             history: cx.new(|cx| HistoryPanel::new(dispatch.clone(), window, cx)),
-            files: None,
             tmux: cx.new(|_| TmuxPanel::new(dispatch.clone())),
             docker: cx.new(|_| DockerPanel::new(dispatch.clone())),
             kubernetes: None,
@@ -199,6 +240,50 @@ impl ToolSidebar {
 
     pub fn tool(&self) -> ToolKind {
         self.tool
+    }
+
+    pub fn page(&self) -> RightPage {
+        self.page
+    }
+
+    /// Show one of the right sidebar's pages. The page that was showing
+    /// leaves the element tree, so a focus inside it moves to the page
+    /// coming in (a list, ready to type in) or to the sidebar itself:
+    /// left behind, it would take every window-level shortcut's dispatch
+    /// path with it.
+    pub fn show_page(&mut self, page: RightPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == page {
+            return;
+        }
+        let focus_inside = self.focus_handle.contains_focused(window, cx);
+        self.page = page;
+        // A tool reads the host only while its page shows it.
+        self.shown = page == RightPage::Tools && self.target.is_some();
+        self.sync_tools(cx);
+        if focus_inside {
+            self.focus_page(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Give the keyboard to the page showing: a list, ready to type in
+    /// its search field, or the sidebar itself for the tools.
+    pub fn focus_page(&self, window: &mut Window, cx: &App) {
+        let handle = match self.page {
+            RightPage::Hosts => self.hosts.read(cx).focus_handle(cx),
+            RightPage::Forwards => self.forwards.read(cx).focus_handle(cx),
+            RightPage::Credentials => self.credentials.read(cx).focus_handle(cx),
+            RightPage::Tools => self.focus_handle.clone(),
+        };
+        window.focus(&handle, cx);
+    }
+
+    /// The current-host block's contents, as the workspace gathered them.
+    pub fn set_session(&mut self, session: Option<SessionInfo>, cx: &mut Context<Self>) {
+        if self.session != session {
+            self.session = session;
+            cx.notify();
+        }
     }
 
     pub fn assistant(&self) -> &Entity<AssistantPanel> {
@@ -463,24 +548,6 @@ impl ToolSidebar {
             .update(cx, |panel, cx| panel.set_target(target, netstat, cx));
     }
 
-    /// Show another terminal's 文件, or none. A focus inside the one going
-    /// away moves to the sidebar itself, as on `show`.
-    pub fn set_files(
-        &mut self,
-        files: Option<Entity<ExplorerPanel>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.files == files {
-            return;
-        }
-        if self.focus_handle.contains_focused(window, cx) {
-            window.focus(&self.focus_handle, cx);
-        }
-        self.files = files;
-        cx.notify();
-    }
-
     /// Show another tool. A focus inside the one going away moves to the
     /// sidebar itself: left on an element no longer drawn, it would take
     /// every window-level shortcut's dispatch path with it.
@@ -524,55 +591,94 @@ impl BasePanel for ToolSidebar {
 }
 
 impl Panel for ToolSidebar {
-    /// The tool, and the host it works on: with the center split, more than
-    /// one SSH terminal may show.
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let host = self.remote().map(|terminal| terminal.name.clone());
-        let muted = cx.theme().muted_foreground;
-        h_flex()
-            .id("tool-sidebar-title")
-            .test_support()
-            .min_w_0()
-            .gap_1()
-            .child(self.tool.icon().small())
-            .child(div().flex_shrink_0().child(self.tool.label()))
-            .when_some(host, |title, host| {
-                title
-                    .aria_label(format!("{} · {host}", self.tool.label()))
-                    .child(div().flex_shrink_0().text_color(muted).child("·"))
-                    .child(
-                        div()
-                            .id("tool-sidebar-host")
-                            .test_support()
-                            .aria_label(host.clone())
-                            .min_w_0()
-                            .truncate()
-                            .text_color(muted)
-                            .child(host),
-                    )
-            })
+    /// The page showing: a list's own title, or the tool and the host it
+    /// works on (with the center split, more than one SSH terminal may
+    /// show).
+    fn title(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.page {
+            RightPage::Hosts => self
+                .hosts
+                .update(cx, |panel, cx| panel.title(window, cx).into_any_element()),
+            RightPage::Forwards => self.forwards.read(cx).title().into_any_element(),
+            RightPage::Credentials => self.credentials.read(cx).title().into_any_element(),
+            RightPage::Tools => {
+                let host = self.remote().map(|terminal| terminal.name.clone());
+                let muted = cx.theme().muted_foreground;
+                h_flex()
+                    .id("tool-sidebar-title")
+                    .test_support()
+                    .min_w_0()
+                    .gap_1()
+                    .child(self.tool.icon().small())
+                    .child(div().flex_shrink_0().child(self.tool.label()))
+                    .when_some(host, |title, host| {
+                        title
+                            .aria_label(format!("{} · {host}", self.tool.label()))
+                            .child(div().flex_shrink_0().text_color(muted).child("·"))
+                            .child(
+                                div()
+                                    .id("tool-sidebar-host")
+                                    .test_support()
+                                    .aria_label(host.clone())
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(muted)
+                                    .child(host),
+                            )
+                    })
+                    .into_any_element()
+            }
+        }
     }
 
-    /// 项目's 新建 buttons, beside the 「…」 menu as the host list's are.
-    fn toolbar_buttons(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<Vec<Button>> {
-        if self.tool != ToolKind::Projects || self.target.is_none() {
-            return None;
+    /// The page's own buttons: a list's 新建, or 项目's, beside the 「…」
+    /// menu.
+    fn toolbar_buttons(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<Button>> {
+        match self.page {
+            RightPage::Hosts => self
+                .hosts
+                .update(cx, |panel, cx| panel.toolbar_buttons(window, cx)),
+            RightPage::Forwards => Some(self.forwards.read(cx).toolbar_buttons()),
+            RightPage::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
+            RightPage::Tools => {
+                if self.tool != ToolKind::Projects || self.target.is_none() {
+                    return None;
+                }
+                let (terminal, group) = (self.dispatch.clone(), self.dispatch.clone());
+                Some(vec![
+                    Button::new("new-project-terminal")
+                        .icon(IconName::Plus)
+                        .tooltip(t!("project.menu.new_terminal"))
+                        .on_click(move |_, window, cx| {
+                            terminal.dispatch_action(&NewSavedTerminal(None), window, cx)
+                        }),
+                    Button::new("new-terminal-group")
+                        .icon(Icon::new(CatalogIcon::FolderPlus))
+                        .tooltip(t!("project.menu.new_group"))
+                        .on_click(move |_, window, cx| {
+                            group.dispatch_action(&NewTerminalGroup, window, cx)
+                        }),
+                ])
+            }
         }
-        let (terminal, group) = (self.dispatch.clone(), self.dispatch.clone());
-        Some(vec![
-            Button::new("new-project-terminal")
-                .icon(IconName::Plus)
-                .tooltip(t!("project.menu.new_terminal"))
-                .on_click(move |_, window, cx| {
-                    terminal.dispatch_action(&NewSavedTerminal(None), window, cx)
-                }),
-            Button::new("new-terminal-group")
-                .icon(Icon::new(CatalogIcon::FolderPlus))
-                .tooltip(t!("project.menu.new_group"))
-                .on_click(move |_, window, cx| {
-                    group.dispatch_action(&NewTerminalGroup, window, cx)
-                }),
-        ])
+    }
+
+    /// The dock's 「…」 menu: the host list's import and export commands,
+    /// which are used too rarely for a toolbar button of their own.
+    fn dropdown_menu(
+        &mut self,
+        menu: PopupMenu,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> PopupMenu {
+        match self.page {
+            RightPage::Hosts => import_export_menu_items(menu),
+            _ => menu,
+        }
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -584,6 +690,20 @@ impl Panel for ToolSidebar {
     }
 }
 
+/// One line of the current-host block: what it is, and its value.
+fn session_row(label: SharedString, value: SharedString, cx: &App) -> impl IntoElement {
+    h_flex()
+        .gap_2()
+        .child(
+            div()
+                .flex_shrink_0()
+                .w(rems(4.))
+                .text_color(cx.theme().muted_foreground)
+                .child(label),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(value))
+}
+
 impl Render for ToolSidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Named after the terminal it works on.
@@ -592,49 +712,234 @@ impl Render for ToolSidebar {
             Some(SidebarTarget::Remote(terminal)) => ("tool-sidebar", terminal.id.0).into(),
             None => ("tool-sidebar", 0_u64).into(),
         };
+        let tab = |page: RightPage, id: &'static str, label: SharedString| {
+            let selected = self.page.tab() == Some(page);
+            let button = Button::new(id)
+                .flex_1()
+                .label(label.clone())
+                .accessibility_label(label)
+                .selected(selected)
+                .toggled(selected)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if this.page == page {
+                        return;
+                    }
+                    // Through the workspace, which sizes the sidebar for
+                    // the page and tells the tool it shows; the dispatch
+                    // handle reaches it whatever is focused.
+                    let dispatch = this.dispatch.clone();
+                    match page {
+                        RightPage::Hosts => dispatch.dispatch_action(&ToggleHostList, window, cx),
+                        _ => dispatch.dispatch_action(&ToggleTool(this.tool), window, cx),
+                    }
+                }));
+            if selected {
+                button.primary()
+            } else {
+                button.ghost()
+            }
+        };
+        let tabs = h_flex()
+            .id("right-sidebar-tabs")
+            .test_support()
+            .flex_shrink_0()
+            .gap_1()
+            .p_2()
+            .border_b_1()
+            .border_color(cx.theme().sidebar_border)
+            .child(tab(
+                RightPage::Hosts,
+                "right-tab-hosts",
+                t!("workspace.layout.hosts_tab"),
+            ))
+            .child(tab(
+                RightPage::Tools,
+                "right-tab-tools",
+                t!("workspace.layout.tools_tab"),
+            ));
+        let content = match self.page {
+            RightPage::Hosts => {
+                let session = match &self.session {
+                    Some(info) => {
+                        let latency = if info.latency_timed_out {
+                            Some(t!("workspace.layout.latency_timed_out"))
+                        } else {
+                            info.latency_ms
+                                .map(|ms| t!("workspace.layout.latency_ms", ms = ms))
+                        };
+                        let connected_for = info.connected_for.map(|(hours, minutes, seconds)| {
+                            if hours > 0 {
+                                t!(
+                                    "workspace.layout.duration_hm",
+                                    hours = hours,
+                                    minutes = minutes
+                                )
+                            } else if minutes > 0 {
+                                t!(
+                                    "workspace.layout.duration_ms",
+                                    minutes = minutes,
+                                    seconds = seconds
+                                )
+                            } else {
+                                t!("workspace.layout.duration_s", seconds = seconds)
+                            }
+                        });
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(t!("workspace.layout.current_host")),
+                            )
+                            .child(session_row(
+                                t!("workspace.layout.host"),
+                                info.name.clone(),
+                                cx,
+                            ))
+                            .when_some(info.address.clone(), |block, address| {
+                                block.child(session_row(
+                                    t!("workspace.layout.address"),
+                                    address,
+                                    cx,
+                                ))
+                            })
+                            .when_some(info.os.clone(), |block, os| {
+                                block.child(session_row(t!("workspace.layout.system"), os, cx))
+                            })
+                            .child(session_row(
+                                t!("workspace.layout.state"),
+                                info.state.clone(),
+                                cx,
+                            ))
+                            .when_some(latency, |block, latency| {
+                                block.child(session_row(
+                                    t!("workspace.layout.latency"),
+                                    latency,
+                                    cx,
+                                ))
+                            })
+                            .when_some(connected_for, |block, connected_for| {
+                                block.child(session_row(
+                                    t!("workspace.layout.connected_for"),
+                                    connected_for,
+                                    cx,
+                                ))
+                            })
+                            .into_any_element()
+                    }
+                    None => v_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(t!("workspace.layout.current_host")),
+                        )
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(t!("workspace.layout.no_current_host")),
+                        )
+                        .into_any_element(),
+                };
+                v_flex()
+                    .size_full()
+                    .child(div().flex_1().min_h_0().child(self.hosts.clone()))
+                    .child(
+                        div()
+                            .id("current-host")
+                            .test_support()
+                            .flex_shrink_0()
+                            .h(rems(10.))
+                            .overflow_hidden()
+                            .p_3()
+                            .border_t_1()
+                            .border_color(cx.theme().sidebar_border)
+                            .text_sm()
+                            .child(session),
+                    )
+                    .into_any_element()
+            }
+            RightPage::Forwards => self.forwards.clone().into_any_element(),
+            RightPage::Credentials => self.credentials.clone().into_any_element(),
+            RightPage::Tools => {
+                if self.target.is_none() {
+                    v_flex()
+                        .id("tool-sidebar-empty")
+                        .test_support()
+                        .size_full()
+                        .items_center()
+                        .justify_center()
+                        .p_4()
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_center()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(t!("workspace.layout.tools_empty")),
+                        )
+                        .into_any_element()
+                } else {
+                    match self.tool {
+                        ToolKind::Snippets => self.snippets.clone().into_any_element(),
+                        ToolKind::History => self.history.clone().into_any_element(),
+                        // The files are the left sidebar's now; the switch
+                        // no longer offers this tool.
+                        ToolKind::Files => v_flex()
+                            .size_full()
+                            .items_center()
+                            .justify_center()
+                            .p_4()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(t!("workspace.layout.files_in_left")),
+                            )
+                            .into_any_element(),
+                        ToolKind::Assistant => self.assistant.clone().into_any_element(),
+                        ToolKind::Tmux => self.tmux.clone().into_any_element(),
+                        ToolKind::Docker => self.docker.clone().into_any_element(),
+                        ToolKind::Kubernetes => self.kubernetes.as_ref().map_or_else(
+                            || div().into_any_element(),
+                            |panel| panel.clone().into_any_element(),
+                        ),
+                        ToolKind::Services => self.services.clone().into_any_element(),
+                        ToolKind::Processes => self.processes.clone().into_any_element(),
+                        ToolKind::Connections => self.netstat.clone().into_any_element(),
+                        ToolKind::Monitor => self.monitor.clone().into_any_element(),
+                        ToolKind::Gpu => self.gpu.clone().into_any_element(),
+                        ToolKind::Projects => self.projects.clone().into_any_element(),
+                    }
+                }
+            }
+        };
         v_flex()
             .id(id)
             .test_support()
-            .aria_label(self.tool.label())
+            .aria_label(match self.page {
+                RightPage::Hosts => t!("workspace.layout.hosts_tab"),
+                RightPage::Tools => self.tool.label(),
+                RightPage::Forwards => t!("workspace.title_bar.forwards"),
+                RightPage::Credentials => t!("workspace.title_bar.credentials"),
+            })
             .track_focus(&self.focus_handle)
             .size_full()
             .bg(cx.theme().sidebar)
             .text_color(cx.theme().sidebar_foreground)
-            .when(self.target.is_some(), |sidebar| {
-                let panel = match self.tool {
-                    ToolKind::Snippets => self.snippets.clone().into_any_element(),
-                    ToolKind::History => self.history.clone().into_any_element(),
-                    ToolKind::Files => match &self.files {
-                        Some(files) => files.clone().into_any_element(),
-                        None => Empty.into_any_element(),
-                    },
-                    ToolKind::Assistant => self.assistant.clone().into_any_element(),
-                    ToolKind::Tmux => self.tmux.clone().into_any_element(),
-                    ToolKind::Docker => self.docker.clone().into_any_element(),
-                    ToolKind::Kubernetes => self.kubernetes.as_ref().map_or_else(
-                        || div().into_any_element(),
-                        |panel| panel.clone().into_any_element(),
-                    ),
-                    ToolKind::Services => self.services.clone().into_any_element(),
-                    ToolKind::Processes => self.processes.clone().into_any_element(),
-                    ToolKind::Connections => self.netstat.clone().into_any_element(),
-                    ToolKind::Monitor => self.monitor.clone().into_any_element(),
-                    ToolKind::Gpu => self.gpu.clone().into_any_element(),
-                    ToolKind::Projects => self.projects.clone().into_any_element(),
-                };
-                sidebar.child(div().flex_1().min_h_0().child(panel))
-            })
+            .child(tabs)
+            .child(div().flex_1().min_h_0().child(content))
     }
 }
 
 /// The switch at the window's right edge: a button per tool `offered` for
-/// the terminal in front, the one the sidebar is showing marked, none while it
-/// is hidden. Window chrome, as the title bar is: laid out at its rem, so
+/// the terminal in front, the one the sidebar is showing marked, none
+/// while no terminal is in front (its width stays, so the layout does
+/// not jump). Window chrome, as the title bar is: laid out at its rem, so
 /// its buttons are the title bar's size at every 界面字号, and smaller with
 /// less padding in 紧凑模式 (PR #182).
 ///
 /// The workspace draws it beside the dock area rather than in the right
-/// dock, which goes off screen whole when it is hidden. The buttons do not
+/// dock. The buttons do not
 /// take the focus, so the terminal keeps the keyboard, and dispatch on
 /// `target`, the workspace's focus handle, so they work whatever is focused.
 pub fn render_tool_switch(
@@ -648,6 +953,8 @@ pub fn render_tool_switch(
         .id("tool-switch")
         .test_support()
         .flex_shrink_0()
+        .w(rems(2.5))
+        .items_center()
         .h_full()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
         .when(!compact, |switch| switch.py_1().px_0p5().gap_1())

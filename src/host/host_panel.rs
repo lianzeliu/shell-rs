@@ -54,9 +54,11 @@ impl ShowHostDetails {
     }
 }
 
-/// The host list of the left dock: a searchable, grouped tree of hosts.
-/// The workspace's sidebar shows it, and borrows its title and toolbar for
-/// the dock's title bar while it does.
+/// The host list of the right sidebar's 主机 page: a searchable, grouped
+/// tree of hosts. The workspace's sidebar shows it, and borrows its
+/// title and toolbar for the dock's title bar while it does. A click on
+/// a host switches to its terminal or connects (the workspace decides,
+/// through the handler it sets); the menu's 连接 still opens a new tab.
 ///
 /// Owns the tree's rows, selection, folds and search; the host data lives
 /// in the shared `HostStore`, which this panel observes.
@@ -94,6 +96,16 @@ pub struct HostPanel {
     drop_target: Rc<Cell<Option<(HostNode, NodeDrop)>>>,
     /// Host rows' tooltips: where the host logs in, and its notes.
     row_tooltips: RowTooltips<HostId>,
+    /// The host of the terminal in front, marked on its row whether or
+    /// not it is the selection.
+    active_host: Option<HostId>,
+    /// The hosts with a connected terminal or SFTP tab, as the workspace
+    /// last told it: their rows say 已连接.
+    connected: Rc<HashSet<HostId>>,
+    /// What a click on a host does, set by the workspace: switch to its
+    /// terminal, or connect. `None` (a panel without a workspace) falls
+    /// back to dispatching `ConnectHost`.
+    activate: Option<Rc<dyn Fn(HostId, &mut Window, &mut App)>>,
     /// The tree's own, so the arrow keys move through the tree and not
     /// through the search field.
     tree_focus: FocusHandle,
@@ -171,6 +183,9 @@ impl HostPanel {
             right_clicked: Rc::new(Cell::new(None)),
             drop_target: Rc::new(Cell::new(None)),
             row_tooltips: RowTooltips::new("host-tooltip", cx),
+            active_host: None,
+            connected: Rc::default(),
+            activate: None,
             tree_focus: cx.focus_handle(),
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -282,10 +297,27 @@ impl HostPanel {
         self.select_node(node, cx);
     }
 
+    /// What a click on a host does; see `activate`.
+    pub fn set_activate_handler(&mut self, handler: Rc<dyn Fn(HostId, &mut Window, &mut App)>) {
+        self.activate = Some(handler);
+    }
+
+    /// The hosts with a connected terminal or SFTP tab now.
+    pub fn set_connected_hosts(&mut self, connected: HashSet<HostId>, cx: &mut Context<Self>) {
+        if *self.connected != connected {
+            self.connected = Rc::new(connected);
+            cx.notify();
+        }
+    }
+
     /// Follow the center tab in front: select its saved host and scroll it
     /// into view while its row shows, or clear the selection when no shown
     /// host row matches.
     pub fn set_active_host(&mut self, host_id: Option<HostId>, cx: &mut Context<Self>) {
+        if self.active_host != host_id {
+            self.active_host = host_id;
+            cx.notify();
+        }
         let next = host_id
             .map(HostNode::Host)
             .filter(|node| self.row_index(*node).is_some());
@@ -626,6 +658,8 @@ impl Render for HostPanel {
             group_counts,
             group_parents,
             selection: self.selection.clone(),
+            active_host: self.active_host,
+            connected: self.connected.clone(),
             can_reorder,
             right_clicked: self.right_clicked.clone(),
             drop_target: self.drop_target.clone(),
@@ -782,6 +816,8 @@ struct TreeSnapshot {
     group_counts: HashMap<GroupId, usize>,
     group_parents: Rc<HashMap<GroupId, Option<GroupId>>>,
     selection: TreeSelection,
+    active_host: Option<HostId>,
+    connected: Rc<HashSet<HostId>>,
     /// Not while searching: the rows shown are not all there is.
     can_reorder: bool,
     right_clicked: Rc<Cell<Option<HostNode>>>,
@@ -983,6 +1019,8 @@ fn render_row(
         group_counts,
         group_parents,
         selection,
+        active_host,
+        connected,
         can_reorder,
         right_clicked,
         drop_target,
@@ -1033,6 +1071,8 @@ fn render_row(
             }
         };
     let host_id = node.host_id();
+    let is_active = host_id.is_some() && host_id == *active_host;
+    let is_connected = host_id.is_some_and(|id| connected.contains(&id));
     let label = row.label.clone();
     let expanded = row.expanded;
 
@@ -1049,6 +1089,11 @@ fn render_row(
         .confirmed(selected)
         .when(selected, |item| {
             item.bg(crate::app::selected_row_color(cx.theme()))
+        })
+        // The terminal in front's host, marked even while another row is
+        // selected for a menu or a multi-selection.
+        .when(is_active, |item| {
+            item.border_l_2().border_color(cx.theme().primary)
         })
         .child(row_content(mark, label.clone(), details, cx))
         .on_mouse_down(
@@ -1074,14 +1119,45 @@ fn render_row(
                     .child(count.to_string())
             })
         })
-        .when_some(host_id, |item, id| {
-            item.on_click(move |event: &ClickEvent, window, cx| {
-                // Two quick clicks with a modifier held pick rows.
-                let modifiers = event.modifiers();
-                if event.click_count() == 2 && !modifiers.shift && !modifiers.secondary(cx) {
-                    window.dispatch_action(Box::new(ConnectHost(id)), cx);
-                }
+        .when_some(host_id.filter(|_| is_connected), |item, id| {
+            item.suffix(move |_, cx| {
+                h_flex()
+                    .id(("host-connected", id.0))
+                    .test_support()
+                    .aria_label(t!("host.state.connected"))
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap_1()
+                    .text_xs()
+                    .text_color(cx.theme().success)
+                    .child(div().size_1p5().rounded_full().bg(cx.theme().success))
+                    .child(t!("host.state.connected"))
             })
+        })
+        .when_some(host_id, |item, id| {
+            item.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                // One click switches to the host's terminal, or connects.
+                // A modifier held picks rows instead, the second click of
+                // a double click has nothing left to do, and a press that
+                // moved was a reorder drag, not a click (GPUI's own drag
+                // threshold, as the file lists measure it).
+                let modifiers = event.modifiers();
+                let dragged = matches!(
+                    event,
+                    ClickEvent::Mouse(click)
+                        if (click.up.position - click.down.position).magnitude() > 2.
+                );
+                if event.click_count() == 1
+                    && !dragged
+                    && !modifiers.shift
+                    && !modifiers.secondary(cx)
+                {
+                    match &this.activate {
+                        Some(activate) => activate(id, window, cx),
+                        None => window.dispatch_action(Box::new(ConnectHost(id)), cx),
+                    }
+                }
+            }))
         })
         .when_some(
             host_id.and_then(|id| Some((id, hosts.get(&id)?.tooltip.clone()?))),

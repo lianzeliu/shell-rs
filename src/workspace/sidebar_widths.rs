@@ -13,7 +13,7 @@ use std::time::Duration;
 use gpui_kit::component::dock::DockPlacement;
 use gpui_kit::*;
 
-use super::Workspace;
+use super::{Workspace, layout::RightPage};
 use crate::app::ToolKind;
 use crate::settings::SidebarWidths;
 
@@ -21,11 +21,12 @@ use crate::settings::SidebarWidths;
 /// reports every step.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-/// The left sidebar's width on a first launch and after a reset.
-/// Dock geometry is an API boundary that takes `Pixels`.
-pub(super) const SIDEBAR_WIDTH: Pixels = px(280.);
+/// The left sidebar's width on a first launch and after a reset: the
+/// file list's columns beside the terminal. Dock geometry is an API
+/// boundary that takes `Pixels`.
+pub(super) const SIDEBAR_WIDTH: Pixels = px(360.);
 /// The narrowest the left sidebar can be dragged.
-pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(180.);
+pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(260.);
 
 /// The right sidebar's width on a first launch and after a reset: the
 /// monitor's and the connections' cards are laid out for it.
@@ -141,11 +142,13 @@ impl Workspace {
         }
     }
 
-    /// Size the right sidebar for the tool it shows: wider for AI 助手.
-    /// Runs as the tool changes; a drag that has not settled is written to
-    /// the width it was made at first.
+    /// Size the right sidebar for the page it shows: wider for AI 助手 on
+    /// the tools page, the host list's width otherwise. Runs as the page
+    /// or tool changes; a drag that has not settled is written to the
+    /// width it was made at first.
     pub(super) fn fit_right_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let assistant = self.tools.read(cx).tool() == ToolKind::Assistant;
+        let tools = self.tools.read(cx);
+        let assistant = tools.page() == RightPage::Tools && tools.tool() == ToolKind::Assistant;
         if assistant == self.assistant_width {
             return;
         }
@@ -208,9 +211,9 @@ mod tests {
 
     #[test]
     fn a_sidebar_opens_at_its_saved_width_but_not_below_its_minimum() {
-        assert_eq!(LEFT.opening(None), px(280.));
-        assert_eq!(LEFT.opening(Some(240.)), px(240.));
-        assert_eq!(LEFT.opening(Some(120.)), px(180.));
+        assert_eq!(LEFT.opening(None), px(360.));
+        assert_eq!(LEFT.opening(Some(300.)), px(300.));
+        assert_eq!(LEFT.opening(Some(120.)), px(260.));
         assert_eq!(RIGHT.opening(None), px(320.));
         assert_eq!(RIGHT.opening(Some(200.)), px(220.));
         assert_eq!(RIGHT.opening(Some(480.)), px(480.));
@@ -220,9 +223,9 @@ mod tests {
 
     #[test]
     fn the_default_width_is_saved_as_none() {
-        assert_eq!(LEFT.saved(px(280.)), None);
-        assert_eq!(LEFT.saved(px(279.8)), None);
-        assert_eq!(LEFT.saved(px(240.4)), Some(240.));
+        assert_eq!(LEFT.saved(px(360.)), None);
+        assert_eq!(LEFT.saved(px(359.8)), None);
+        assert_eq!(LEFT.saved(px(300.4)), Some(300.));
         assert_eq!(RIGHT.saved(px(320.)), None);
         assert_eq!(RIGHT.saved(px(280.)), Some(280.));
         assert_eq!(ASSISTANT.saved(px(420.)), None);

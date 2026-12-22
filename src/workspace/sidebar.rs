@@ -1,84 +1,83 @@
 use gpui_kit::component::{
-    ActiveTheme as _,
-    button::Button,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     dock::{BasePanel, Panel, PanelControl, PanelEvent},
-    menu::PopupMenu,
-    v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit::*;
 
-use crate::credential::CredentialPanel;
-use crate::forward::ForwardPanel;
-use crate::host::{HostPanel, import_export_menu_items};
+use super::layout::FileEmpty;
+use crate::explorer::ExplorerPanel;
+use crate::i18n::t;
 
-/// Which list the left dock is showing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SidebarMode {
-    #[default]
-    Hosts,
-    Forwards,
-    Credentials,
-}
-
-/// The left dock's one panel: the host tree, the port-forwarding list or
-/// the credential list, whichever the title bar's switch picked. 设置 is
-/// in the title bar, so the list has the dock to itself (issue #170).
+/// The left dock's one panel: the files of the terminal in front, always
+/// there. The workspace points it at that terminal's 文件 (the same
+/// `ExplorerPanel` the right sidebar's 文件 tool used to show, one per
+/// terminal, kept by the workspace) or says why there are none: no
+/// terminal, not connected yet, or a terminal SFTP cannot go beside.
 ///
-/// One panel showing either list rather than two panels swapped in the dock:
-/// swapping would take the displaced list out of the dock (and the focus
-/// with it), and two panels in one tab group always draw a tab bar. Every
-/// list stays alive while hidden, so each keeps its search, its selection
-/// and its scroll position.
-pub struct Sidebar {
-    mode: SidebarMode,
-    hosts: Entity<HostPanel>,
-    forwards: Entity<ForwardPanel>,
-    credentials: Entity<CredentialPanel>,
+/// One panel whose contents swap, rather than a panel per terminal swapped
+/// in the dock: swapping would take the displaced terminal's files out of
+/// the dock (and the focus with it), and two panels in one tab group
+/// always draw a tab bar. Each terminal's files stay alive in the
+/// workspace while another's show, so each keeps its folder, selection
+/// and scroll position, and switching back never shows another host's.
+pub struct FileSidebar {
+    files: Option<Entity<ExplorerPanel>>,
+    /// Why there are no files, while `files` is `None`.
+    empty: FileEmpty,
+    /// Whose files these are, for the title: a host's name, or a local
+    /// terminal's.
+    name: Option<SharedString>,
+    focus_handle: FocusHandle,
 }
 
-impl Sidebar {
-    pub fn new(
-        hosts: Entity<HostPanel>,
-        forwards: Entity<ForwardPanel>,
-        credentials: Entity<CredentialPanel>,
-    ) -> Self {
+impl FileSidebar {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            mode: SidebarMode::default(),
-            hosts,
-            forwards,
-            credentials,
+            files: None,
+            empty: FileEmpty::NoSession,
+            name: None,
+            focus_handle: cx.focus_handle(),
         }
     }
 
-    pub fn mode(&self) -> SidebarMode {
-        self.mode
-    }
-
-    /// Show one of the lists and give it the focus. The list that was
-    /// showing leaves the element tree, and a focus left behind on it would
-    /// take every window-level shortcut's dispatch path with it.
-    pub fn show(&mut self, mode: SidebarMode, window: &mut Window, cx: &mut Context<Self>) {
-        self.mode = mode;
-        let handle = self.focus_handle(cx);
-        window.focus(&handle, cx);
+    /// Show `files`, or the empty state `empty` names. A focus inside the
+    /// files going away moves to the sidebar itself: left on an element
+    /// no longer drawn, it would take every window-level shortcut's
+    /// dispatch path with it.
+    pub fn set_files(
+        &mut self,
+        files: Option<Entity<ExplorerPanel>>,
+        empty: FileEmpty,
+        name: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.files == files && self.empty == empty && self.name == name {
+            return;
+        }
+        if self.files != files && self.focus_handle.contains_focused(window, cx) {
+            window.focus(&self.focus_handle, cx);
+        }
+        self.files = files;
+        self.empty = empty;
+        self.name = name;
         cx.notify();
     }
 }
 
-impl EventEmitter<PanelEvent> for Sidebar {}
+impl EventEmitter<PanelEvent> for FileSidebar {}
 
-impl Focusable for Sidebar {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match self.mode {
-            SidebarMode::Hosts => self.hosts.read(cx).focus_handle(cx),
-            SidebarMode::Forwards => self.forwards.read(cx).focus_handle(cx),
-            SidebarMode::Credentials => self.credentials.read(cx).focus_handle(cx),
-        }
+impl Focusable for FileSidebar {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
     }
 }
 
-impl BasePanel for Sidebar {
+impl BasePanel for FileSidebar {
     fn panel_name(&self) -> &'static str {
+        // The left dock's panel since before it held files; the name is a
+        // persistence key and does not change with what it shows.
         "Sidebar"
     }
 
@@ -91,44 +90,32 @@ impl BasePanel for Sidebar {
     }
 }
 
-/// The dock's title bar belongs to whichever list is showing.
-impl Panel for Sidebar {
-    fn title(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match self.mode {
-            SidebarMode::Hosts => self
-                .hosts
-                .update(cx, |panel, cx| panel.title(window, cx).into_any_element()),
-            SidebarMode::Forwards => self.forwards.read(cx).title().into_any_element(),
-            SidebarMode::Credentials => self.credentials.read(cx).title().into_any_element(),
-        }
-    }
-
-    fn toolbar_buttons(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<Vec<Button>> {
-        match self.mode {
-            SidebarMode::Hosts => self
-                .hosts
-                .update(cx, |panel, cx| panel.toolbar_buttons(window, cx)),
-            SidebarMode::Forwards => Some(self.forwards.read(cx).toolbar_buttons()),
-            SidebarMode::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
-        }
-    }
-
-    /// The dock's 「…」 menu: the host list's import and export commands,
-    /// which are used too rarely for a toolbar button of their own.
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> PopupMenu {
-        match self.mode {
-            SidebarMode::Hosts => import_export_menu_items(menu),
-            SidebarMode::Forwards | SidebarMode::Credentials => menu,
-        }
+impl Panel for FileSidebar {
+    /// 文件管理, and whose: with the center split, more than one terminal
+    /// may show, and the files follow the one in front.
+    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        h_flex()
+            .id("file-sidebar-title")
+            .test_support()
+            .min_w_0()
+            .gap_1()
+            .child(Icon::new(IconName::Folder).small())
+            .child(div().flex_shrink_0().child(t!("workspace.layout.files")))
+            .when_some(self.name.clone(), |title, name| {
+                title
+                    .child(div().flex_shrink_0().text_color(muted).child("·"))
+                    .child(
+                        div()
+                            .id("file-sidebar-host")
+                            .test_support()
+                            .aria_label(name.clone())
+                            .min_w_0()
+                            .truncate()
+                            .text_color(muted)
+                            .child(name),
+                    )
+            })
     }
 
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
@@ -140,19 +127,51 @@ impl Panel for Sidebar {
     }
 }
 
-impl Render for Sidebar {
+impl Render for FileSidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let list = match self.mode {
-            SidebarMode::Hosts => self.hosts.clone().into_any_element(),
-            SidebarMode::Forwards => self.forwards.clone().into_any_element(),
-            SidebarMode::Credentials => self.credentials.clone().into_any_element(),
+        let content = match &self.files {
+            Some(files) => files.clone().into_any_element(),
+            None => {
+                let text = match self.empty {
+                    FileEmpty::NoSession => t!("workspace.layout.empty_no_session"),
+                    FileEmpty::Connecting => t!("workspace.layout.empty_connecting"),
+                    FileEmpty::NotConnected => t!("workspace.layout.empty_not_connected"),
+                    FileEmpty::NonSsh => t!("workspace.layout.empty_non_ssh"),
+                    FileEmpty::SftpTab => t!("workspace.layout.empty_sftp_tab"),
+                    FileEmpty::LocalUnavailable => t!("workspace.layout.empty_local"),
+                };
+                v_flex()
+                    .id("file-sidebar-empty")
+                    .test_support()
+                    .aria_label(text.clone())
+                    .size_full()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        Icon::new(IconName::Folder)
+                            .large()
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_center()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(text),
+                    )
+                    .into_any_element()
+            }
         };
         v_flex()
             .id("workspace-sidebar")
             .test_support()
+            .aria_label(t!("workspace.layout.files"))
+            .track_focus(&self.focus_handle)
             .size_full()
             .bg(cx.theme().sidebar)
             .text_color(cx.theme().sidebar_foreground)
-            .child(div().flex_1().min_h_0().child(list))
+            .child(div().flex_1().min_h_0().child(content))
     }
 }

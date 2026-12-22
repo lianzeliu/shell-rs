@@ -45,7 +45,7 @@ use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::send::delayed_steps;
 use super::{
-    ClickAction, ModemTransfer, SearchDirection, SharedTerminalTransportFactory,
+    ClickAction, GutterLine, ModemTransfer, SearchDirection, SharedTerminalTransportFactory,
     TerminalBackground, TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput,
     TerminalInputEvent, TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalSnapshot,
     TerminalStatus, TerminalTheme, ZmodemReply,
@@ -143,6 +143,49 @@ pub type CommandItems = Rc<dyn Fn(PopupMenu, &TerminalLifecycle) -> PopupMenu>;
 pub struct ComposePaneShown(pub bool);
 
 impl Global for ComposePaneShown {}
+
+/// 时间戳行号: whether terminals draw the timestamp and line-number
+/// gutter at their left. A global, set from the settings, because
+/// terminals do not depend on them; on until turned off, as the setting
+/// is. The stamps themselves are kept either way (see the engine), so
+/// turning it on shows the history's too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerminalGutter(pub bool);
+
+impl Default for TerminalGutter {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+impl Global for TerminalGutter {}
+
+impl TerminalGutter {
+    /// Whether the gutter shows now.
+    pub fn current(cx: &App) -> bool {
+        cx.try_global::<Self>().copied().unwrap_or_default().0
+    }
+}
+
+/// The gutter's width in cells: `[HH:MM:SS] `, the number right aligned
+/// in six, and a space before the grid (see [`GutterLine::text`]). Fixed,
+/// so the grid never moves as numbers grow.
+const GUTTER_CELLS: usize = 18;
+
+/// The fewest columns the grid keeps beside the gutter: narrower than
+/// that, the gutter gives way and the grid takes the whole width.
+const GUTTER_MIN_COLUMNS: usize = 10;
+
+/// How many cells the gutter takes of a terminal `total_cells` wide:
+/// none while it is switched off, none beside a full-screen program,
+/// and none where the grid would be left too narrow.
+fn gutter_cells(enabled: bool, alt_screen: bool, total_cells: usize) -> usize {
+    if enabled && !alt_screen && total_cells >= GUTTER_CELLS + GUTTER_MIN_COLUMNS {
+        GUTTER_CELLS
+    } else {
+        0
+    }
+}
 
 /// The open find bar of one terminal.
 struct FindBar {
@@ -389,6 +432,10 @@ impl TerminalView {
                 this.cursor_visible = true;
                 cx.notify();
             }),
+            // The gutter appearing or going changes the columns the
+            // grid is given, which the next frame's prepaint works out
+            // and reports through the usual resize path.
+            cx.observe_global::<TerminalGutter>(|_, cx| cx.notify()),
             // The panel hears the engine's events through the view.
             cx.subscribe(&engine, |_, _, event: &TerminalEvent, cx| {
                 cx.emit(event.clone())
@@ -1931,6 +1978,10 @@ struct TerminalPaintState {
     hitbox: Hitbox,
     viewport: TerminalViewport,
     lines: Vec<ShapedLine>,
+    /// 时间戳行号, a shaped line per row, empty while the gutter is
+    /// not shown; and the faint rule between it and the grid.
+    gutter_lines: Vec<ShapedLine>,
+    gutter_rule: Option<PaintQuad>,
     backgrounds: Vec<PaintQuad>,
     /// Box drawing and blocks, each clipped to its cell.
     drawn: Vec<(Bounds<Pixels>, PaintQuad)>,
@@ -1984,7 +2035,18 @@ impl Element for TerminalElement {
         let font_size = text_style.font_size.to_pixels(window.rem_size());
         let cell_width = font::cell_width(text_style.font(), font_size, window);
         let line_height = TerminalFont::current(cx).row_height(window);
-        let columns = ((bounds.size.width / cell_width).floor() as usize).max(2);
+        // 时间戳行号 takes its fixed cells off the left; the grid is
+        // given what is left, and a change either way goes through the
+        // resize below, so the program hears of its new width. Beside a
+        // full-screen program there is no gutter and the grid is whole.
+        let total_cells = (bounds.size.width / cell_width).floor() as usize;
+        let gutter = gutter_cells(
+            TerminalGutter::current(cx),
+            self.snapshot.alt_screen,
+            total_cells,
+        );
+        let gutter_width = cell_width * gutter as f32;
+        let columns = total_cells.saturating_sub(gutter).max(2);
         let rows = ((bounds.size.height / line_height).floor() as usize).max(1);
         let requested_size = TerminalSize::new(
             columns,
@@ -2005,7 +2067,10 @@ impl Element for TerminalElement {
         // color already.
         let left_out = TerminalBackground::current(cx).map(|_| palette.background);
         let geometry = TerminalGeometry {
-            bounds,
+            bounds: Bounds::new(
+                point(bounds.left() + gutter_width, bounds.top()),
+                size(bounds.size.width - gutter_width, bounds.size.height),
+            ),
             cell_width,
             line_height,
         };
@@ -2202,10 +2267,66 @@ impl Element for TerminalElement {
             })
             .and_then(|_| cursor_quad(cursor_bounds, self.snapshot.cursor_shape, &palette));
 
+        let (gutter_lines, gutter_rule) = if gutter == 0 {
+            (Vec::new(), None)
+        } else {
+            let lines = (0..self.snapshot.rows)
+                .map(|row| {
+                    let stamp = self.snapshot.gutter.get(row).cloned().flatten();
+                    let text = stamp
+                        .as_ref()
+                        .map(GutterLine::text)
+                        .unwrap_or_else(|| " ".repeat(GUTTER_CELLS));
+                    // The time quiet, the number in the link blue, as
+                    // the preview draws them; the spaces between and
+                    // after carry the time's run.
+                    let runs = [
+                        TextRun {
+                            len: 11,
+                            font: text_style.font(),
+                            color: palette.foreground.opacity(0.4),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        },
+                        TextRun {
+                            len: 6,
+                            font: text_style.font(),
+                            color: palette.link(false).opacity(0.75),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        },
+                        TextRun {
+                            len: 1,
+                            font: text_style.font(),
+                            color: palette.foreground.opacity(0.4),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        },
+                    ];
+                    window
+                        .text_system()
+                        .shape_line(text.into(), font_size, &runs, Some(cell_width))
+                })
+                .collect();
+            let rule = fill(
+                Bounds::new(
+                    point(bounds.left() + gutter_width - cell_width / 2., bounds.top()),
+                    size(px(1.), bounds.size.height),
+                ),
+                palette.foreground.opacity(0.12),
+            );
+            (lines, Some(rule))
+        };
+
         TerminalPaintState {
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
             viewport,
             lines,
+            gutter_lines,
+            gutter_rule,
             backgrounds,
             drawn,
             preedit,
@@ -2244,7 +2365,10 @@ impl Element for TerminalElement {
             for background in state.backgrounds.drain(..) {
                 window.paint_quad(background);
             }
-            for (row, line) in state.lines.iter().enumerate() {
+            if let Some(rule) = state.gutter_rule.take() {
+                window.paint_quad(rule);
+            }
+            for (row, line) in state.gutter_lines.iter().enumerate() {
                 let _ = line.paint(
                     point(
                         bounds.left(),
@@ -2252,7 +2376,20 @@ impl Element for TerminalElement {
                     ),
                     state.viewport.geometry.line_height,
                     TextAlign::Left,
-                    Some(bounds.size.width),
+                    Some(state.viewport.geometry.bounds.left() - bounds.left()),
+                    window,
+                    cx,
+                );
+            }
+            for (row, line) in state.lines.iter().enumerate() {
+                let _ = line.paint(
+                    point(
+                        state.viewport.geometry.bounds.left(),
+                        bounds.top() + state.viewport.geometry.line_height * row as f32,
+                    ),
+                    state.viewport.geometry.line_height,
+                    TextAlign::Left,
+                    Some(state.viewport.geometry.bounds.size.width),
                     window,
                     cx,
                 );
@@ -2309,6 +2446,11 @@ impl Element for TerminalElement {
                     return;
                 }
                 let Some(cell) = viewport.cell_at(event.position) else {
+                    // The gutter beside the grid: a click there still
+                    // takes the focus, as one on the text does.
+                    if event.button == MouseButton::Left {
+                        view.update(cx, |view, cx| view.focus(window, cx));
+                    }
                     return;
                 };
                 let button = match event.button {
@@ -3079,8 +3221,9 @@ mod tests {
     use gpui_kit::{Bounds, FontStyle, FontWeight, Keystroke, ScrollDelta, font, point, px, size};
 
     use super::{
-        Backspace, ScreenText, ScrollAccumulator, ScrollTarget, encode_key, grid_point,
-        painted_cell_text, preedit_caret_position, preedit_cell_layouts, terminal_font,
+        Backspace, GUTTER_CELLS, GutterLine, ScreenText, ScrollAccumulator, ScrollTarget,
+        encode_key, grid_point, gutter_cells, painted_cell_text, preedit_caret_position,
+        preedit_cell_layouts, terminal_font,
     };
 
     fn key(source: &str) -> Keystroke {
@@ -3428,5 +3571,36 @@ mod tests {
 
         assert_eq!(preedit_caret_position(&layouts, 2, 2, 3, 5), (0, 4));
         assert_eq!(preedit_caret_position(&layouts, 6, 2, 3, 5), (3, 4));
+    }
+
+    #[test]
+    fn the_gutter_takes_its_cells_only_when_it_shows() {
+        // On, beside a shell, wide enough: the fixed slot, and the grid
+        // is given the rest.
+        assert_eq!(gutter_cells(true, false, 80), GUTTER_CELLS);
+        assert_eq!(80 - gutter_cells(true, false, 80), 62);
+        // Switched off, the grid is whole again.
+        assert_eq!(gutter_cells(false, false, 80), 0);
+        // Beside a full-screen program, no slot squeezes it.
+        assert_eq!(gutter_cells(true, true, 80), 0);
+        // Too narrow for the slot and a usable grid: the grid wins.
+        assert_eq!(gutter_cells(true, false, GUTTER_CELLS + 9), 0);
+        assert_eq!(gutter_cells(true, false, GUTTER_CELLS + 10), GUTTER_CELLS);
+    }
+
+    #[test]
+    fn gutter_text_is_one_fixed_width() {
+        let stamp = |number| GutterLine {
+            number,
+            time: "20:33:30".into(),
+        };
+        assert_eq!(stamp(1).text(), "[20:33:30]      1 ");
+        assert_eq!(stamp(25).text(), "[20:33:30]     25 ");
+        assert_eq!(stamp(123456).text(), "[20:33:30] 123456 ");
+        // Past six digits the slot does not move: the last six show.
+        assert_eq!(stamp(1234567).text(), "[20:33:30] 234567 ");
+        for number in [1, 25, 123456, 1234567] {
+            assert_eq!(stamp(number).text().chars().count(), GUTTER_CELLS);
+        }
     }
 }

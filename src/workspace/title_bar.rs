@@ -9,16 +9,15 @@ use gpui_kit::*;
 
 use crate::app::{
     CatalogIcon, NewLocalTerminal, NewTemporaryConnection, OpenSettings, OpenStatus, QuickConnect,
-    STATUS_ICON, ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList,
-    ToggleHostPanel, ToggleTheme,
+    STATUS_ICON, ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleTheme,
 };
 use crate::i18n::t;
 use crate::settings::{CompactMode, TitleBarButton, TitleBarButtons};
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
+use super::layout::RightPage;
 use super::local_shells::LocalShells;
-use super::sidebar::SidebarMode;
 
 /// The window chrome's rem, the title bar's and the right tool switch's,
 /// whatever the user sets 界面字号 to: medium buttons of 32 pixels with
@@ -47,7 +46,7 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 }
 
 /// The custom title bar (issue #170). On the left the app name, the
-/// sidebar's lists and a new local terminal; on the right the connections
+/// right sidebar's lists and a new local terminal; on the right the connections
 /// that need no saved host, the update when one waits, the theme and
 /// 设置. Every button dispatches an action on `target` (the workspace's
 /// focus handle) so the workspace handles it even when nothing is focused.
@@ -61,12 +60,12 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// Linux included, is laid out at [`CHROME_REM`]: window chrome the same at
 /// every 界面字号, as the bar's height is.
 ///
-/// `sidebar` is what the left dock is showing, or `None` while it is hidden;
+/// `page` is what the right sidebar is showing, whose list button is marked;
 /// `forwards` is how many port forwards are running, which only assistive
 /// technology is told; `update` is the newer ShellRS waiting to be
 /// installed, when there is one; `shells` fills the menu beside 新建本地终端.
 pub fn render_title_bar(
-    sidebar: Option<SidebarMode>,
+    page: RightPage,
     forwards: usize,
     update: Option<UpdateBadge>,
     shells: &Entity<LocalShells>,
@@ -91,30 +90,22 @@ pub fn render_title_bar(
         target.clone(),
         target.clone(),
     );
-    // A list's button shows that list, or hides the sidebar when it is the
-    // one up, as the right sidebar's tool buttons do. Up, it says so, with
-    // ⌘B, which hides the sidebar as well and brings the same list back.
-    let list_button =
-        |id: &'static str, icon: CatalogIcon, mode: SidebarMode, name: SharedString| {
-            let showing = sidebar == Some(mode);
-            let button = Button::new(id).icon(icon).selected(showing);
-            let button = if compact { button.small() } else { button };
-            if showing {
-                button.tooltip_with_action(
-                    t!("workspace.title_bar.hide_sidebar"),
-                    &ToggleHostPanel,
-                    None,
-                )
-            } else {
-                button.tooltip(name)
-            }
-        };
+    // A list's button shows that list on the right sidebar and marks
+    // itself while it is up. The sidebar is fixed in the layout, so no
+    // button hides it.
+    let list_button = |id: &'static str, icon: CatalogIcon, list: RightPage, name: SharedString| {
+        let button = Button::new(id)
+            .icon(icon)
+            .selected(page == list)
+            .tooltip(name);
+        if compact { button.small() } else { button }
+    };
     // The lists 标题栏功能 leaves in, in order: the group tells a click by
     // the place of the button in it.
     let lists: Vec<_> = [
-        (TitleBarButton::Hosts, SidebarMode::Hosts),
-        (TitleBarButton::Forwards, SidebarMode::Forwards),
-        (TitleBarButton::Credentials, SidebarMode::Credentials),
+        (TitleBarButton::Hosts, RightPage::Hosts),
+        (TitleBarButton::Forwards, RightPage::Forwards),
+        (TitleBarButton::Credentials, RightPage::Credentials),
     ]
     .into_iter()
     .filter(|(button, _)| shows(*button))
@@ -123,17 +114,17 @@ pub fn render_title_bar(
     let list_buttons: Vec<Button> = lists
         .iter()
         .map(|mode| match mode {
-            SidebarMode::Hosts => list_button(
+            RightPage::Hosts => list_button(
                 "show-hosts",
                 CatalogIcon::Server,
-                SidebarMode::Hosts,
+                RightPage::Hosts,
                 t!("workspace.title_bar.hosts"),
             )
             .accessibility_label(t!("workspace.title_bar.hosts")),
-            SidebarMode::Forwards => list_button(
+            RightPage::Forwards => list_button(
                 "show-forwards",
                 CatalogIcon::ArrowLeftRight,
-                SidebarMode::Forwards,
+                RightPage::Forwards,
                 t!("workspace.title_bar.forwards"),
             )
             // An icon like the others, no count beside it (issue #170).
@@ -143,27 +134,26 @@ pub fn render_title_bar(
                 0 => t!("workspace.title_bar.forwards"),
                 running => t!("workspace.title_bar.forwards_running", count = running),
             }),
-            SidebarMode::Credentials => list_button(
+            RightPage::Credentials => list_button(
                 "show-credentials",
                 CatalogIcon::KeyRound,
-                SidebarMode::Credentials,
+                RightPage::Credentials,
                 t!("workspace.title_bar.credentials"),
             )
             .accessibility_label(t!("workspace.title_bar.credentials")),
         })
         .collect();
     let list_group = (!lists.is_empty()).then(|| {
-        // Which list the sidebar shows. The choice stays marked while that
-        // list is up, and a hidden sidebar marks none.
+        // Which list the right sidebar shows; the tools page marks none.
         ButtonGroup::new("sidebar-mode")
             .when(compact, |group| group.small())
             .ghost()
             .children(list_buttons)
             .on_click(move |picked: &Vec<usize>, window, cx| {
                 let action: Box<dyn Action> = match picked.first().and_then(|ix| lists.get(*ix)) {
-                    Some(SidebarMode::Hosts) => Box::new(ToggleHostList),
-                    Some(SidebarMode::Forwards) => Box::new(ToggleForwardList),
-                    Some(SidebarMode::Credentials) => Box::new(ToggleCredentialList),
+                    Some(RightPage::Hosts) => Box::new(ToggleHostList),
+                    Some(RightPage::Forwards) => Box::new(ToggleForwardList),
+                    Some(RightPage::Credentials) => Box::new(ToggleCredentialList),
                     None => return,
                 };
                 lists_target.dispatch_action(action.as_ref(), window, cx);

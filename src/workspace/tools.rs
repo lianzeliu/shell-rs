@@ -1,20 +1,24 @@
-//! The right sidebar's part of `Workspace`: the tools for the terminal in
-//! front, and the switch that picks one.
+//! The sidebars' part of `Workspace`: the left one's files and the right
+//! one's pages, in the fixed WindTerm-style layout.
 //!
-//! The sidebar goes with terminals: with an SFTP tab, the settings or the
-//! start page in front it is not there at all, switch included. Beside an
-//! SSH terminal it has the host's tools; beside a local terminal 项目, 文件 and 命令片段.
-//! With the center split it goes with the terminal in front last, as long
-//! as that one is on screen, and names an SSH terminal's host; it hides once
-//! no terminal shows. Whether it is open and which tool it shows are the
-//! host's: the host keeps them, a saved one across launches, and its next
-//! terminal in front brings the sidebar back the same, while another host's
-//! has it as that host left it. Local terminals share one such choice, kept
-//! in the settings. A tool that cannot work on the host in front (the
-//! monitor on a host known not to run Linux) is not offered there: no
-//! button, and no sidebar while it is the one the host keeps.
+//! The left sidebar always shows the files of the terminal in front (see
+//! `layout::choose_file_target`), or why there are none. The right
+//! sidebar always shows one of its pages: 主机 (the host list, with the
+//! current host under it), 工具, or the 端口转发 / 凭据 lists the title
+//! bar reaches. The tools go with terminals: beside an SSH terminal the
+//! host's tools, beside a local terminal 项目 and 命令片段 (文件 is the
+//! left sidebar's now, so the switch no longer offers it). With the
+//! center split they go with the terminal in front last, as long as that
+//! one is on screen; with another kind of tab in front the tools page
+//! says so and no tool runs. Which tool the tools page shows is the
+//! host's: the host keeps it, a saved one across launches, and its next
+//! terminal in front has it as that host left it, while another host's
+//! has its own. Local terminals share one such choice, kept in the
+//! settings. A tool that cannot work on the host in front (the monitor
+//! on a host known not to run Linux) is not offered there: no button,
+//! and the tools page falls back to one that is.
 
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 use gpui_kit::component::{
     WindowExt as _,
@@ -31,11 +35,12 @@ use crate::app::{
     ToggleAllGpuDevices, ToggleDockerProject, ToggleGpuDevice, ToggleMonitorDetail, ToggleTool,
     ToggleToolSidebar, ToolKind,
 };
+use crate::connection::Latency;
 use crate::docker::{
     self, ContainerCommand, ContainerSubject, DockerObject, open_container_dialog,
     open_object_dialog,
 };
-use crate::host::{HostId, HostOs};
+use crate::host::{ConnectionState, HostId, HostOs};
 use crate::i18n::t;
 use crate::processes::{end_command, ended, open_process_dialog};
 use crate::services::{ServiceCommand, control_command, controlled, open_service_dialog};
@@ -44,7 +49,8 @@ use crate::terminal::{LocalTerminalId, RemoteTerminalId, exec_answer};
 
 use super::{
     Workspace,
-    tool_sidebar::{SidebarTarget, ToolSidebar, ToolTerminal},
+    layout::{FileEmpty, FileTarget, FrontTab, RightPage, choose_file_target, connected_for},
+    tool_sidebar::{SessionInfo, SidebarTarget, ToolSidebar, ToolTerminal},
 };
 
 /// A terminal the right sidebar can go with.
@@ -155,7 +161,8 @@ impl Workspace {
             None => Vec::new(),
             Some(SidebarTarget::Local(_)) => ToolKind::LOCAL
                 .into_iter()
-                .filter(|tool| shown.shows(*tool))
+                // 文件 is the left sidebar's, always there.
+                .filter(|tool| *tool != ToolKind::Files && shown.shows(*tool))
                 .collect(),
             Some(SidebarTarget::Remote(terminal)) => {
                 let (os, shell_only) = (terminal.os, terminal.shell_only);
@@ -163,7 +170,9 @@ impl Workspace {
                     .order()
                     .into_iter()
                     .filter(|tool| {
-                        !tool.local_only()
+                        // 文件 is the left sidebar's, always there.
+                        *tool != ToolKind::Files
+                            && !tool.local_only()
                             && shown.shows(*tool)
                             && tool.works_on(os)
                             && !(shell_only && tool.runs_commands())
@@ -208,12 +217,30 @@ impl Workspace {
             .update(cx, |tools, cx| tools.toggle_gpu_device(&key, cx));
     }
 
-    /// The tool the right sidebar is showing, `None` while it is hidden.
+    /// The tool the right sidebar is showing, `None` while another page
+    /// is up or no terminal is in front for it to work on.
     pub(super) fn tool_showing(&self, cx: &App) -> Option<ToolKind> {
-        self.dock_area
-            .read(cx)
-            .is_dock_open(DockPlacement::Right)
-            .then(|| self.tools.read(cx).tool())
+        let tools = self.tools.read(cx);
+        (tools.page() == RightPage::Tools && self.sidebar_target(cx).is_some())
+            .then(|| tools.tool())
+    }
+
+    /// The page the right sidebar is showing, for the title bar's marks.
+    pub(super) fn right_page(&self, cx: &App) -> RightPage {
+        self.tools.read(cx).page()
+    }
+
+    /// Show one of the right sidebar's pages, and bring the tools and
+    /// the sidebar's width in line with it.
+    pub(super) fn show_right_page(
+        &mut self,
+        page: RightPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tools
+            .update(cx, |tools, cx| tools.show_page(page, window, cx));
+        self.sync_tool_sidebar(window, cx);
     }
 
     /// Record the center tab in front, and bring the sidebars in line with it.
@@ -254,8 +281,11 @@ impl Workspace {
         self.store.read(cx).saved_host(id).map(|host| host.id)
     }
 
-    /// The switch's buttons: show that tool, or hide the sidebar when it is
-    /// the one showing.
+    /// The switch's buttons and the 工具 tab: show that tool on the tools
+    /// page, or go back to the host list when it is the one showing. A
+    /// tool that is not offered beside this terminal (the tab dispatches
+    /// the one last shown, which may be another terminal's) still lands
+    /// on the tools page; the sync picks one that is offered.
     pub(super) fn on_toggle_tool(
         &mut self,
         action: &ToggleTool,
@@ -263,19 +293,19 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let tool = action.0;
-        let Some(target) = self.sidebar_target(cx) else {
-            return;
-        };
-        if !self.offered_tools(cx).contains(&tool) {
+        if self.tool_showing(cx) == Some(tool) {
+            self.show_right_page(RightPage::Hosts, window, cx);
             return;
         }
-        if self.tool_showing(cx) == Some(tool) {
-            self.remember_target_tool(&target, None, cx);
-        } else {
+        if let Some(target) = self.sidebar_target(cx)
+            && self.offered_tools(cx).contains(&tool)
+        {
             self.remember_target_tool(&target, Some(tool), cx);
             self.count_tool(tool);
+            self.tools
+                .update(cx, |tools, cx| tools.show(tool, window, cx));
         }
-        self.sync_tool_sidebar(window, cx);
+        self.show_right_page(RightPage::after_tool_pick(), window, cx);
     }
 
     /// The right sidebar's tool as the terminal in front had it last,
@@ -828,105 +858,258 @@ impl Workspace {
         );
     }
 
-    /// Hide the sidebar, or show the tool shown last; the first tool on
-    /// offer when that one does not work on this terminal. Without a
-    /// terminal in front there is nothing to show or hide.
+    /// Between the right sidebar's two tabs: 主机 and 工具. The sidebar
+    /// itself stays; there is no hiding it in the fixed layout.
     pub(super) fn on_toggle_tool_sidebar(
         &mut self,
         _: &ToggleToolSidebar,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let offered = self.offered_tools(cx);
-        let (Some(target), Some(&first)) = (self.sidebar_target(cx), offered.first()) else {
-            return;
-        };
-        let tool = if self.dock_area.read(cx).is_dock_open(DockPlacement::Right) {
-            None
-        } else {
-            let last = self.tools.read(cx).tool();
-            Some(if offered.contains(&last) { last } else { first })
-        };
-        self.remember_target_tool(&target, tool, cx);
-        self.sync_tool_sidebar(window, cx);
+        let page = self.tools.read(cx).page().toggled();
+        self.show_right_page(page, window, cx);
     }
 
-    /// Point the sidebar at the terminal in front, and open it on the tool
-    /// its host keeps (every local terminal's, for a local one) if one is
-    /// and the tool works there; close it otherwise. Also when the host
-    /// turns out to run something else.
+    /// The terminal whose files the left sidebar shows, and the current
+    /// host under the host list is the same one's.
+    pub(super) fn file_target(&self, cx: &App) -> Result<FileTarget, FileEmpty> {
+        let front = match self.active_tab {
+            Some(CenterTab::Terminal(id)) if self.terminals.contains_key(&id) => {
+                FrontTab::Remote(id)
+            }
+            Some(CenterTab::LocalTerminal(id)) if self.local_terminals.contains_key(&id) => {
+                FrontTab::Local(id)
+            }
+            Some(CenterTab::Explorer(id)) => FrontTab::HostFiles(
+                self.explorers
+                    .get(&id)
+                    .and_then(|panel| self.terminal_of_host(panel.read(cx).host_id(), cx)),
+            ),
+            Some(CenterTab::Editor(id)) => FrontTab::HostFiles(
+                self.editors
+                    .get(&id)
+                    .and_then(|editor| editor.read(cx).host_id())
+                    .and_then(|host| self.terminal_of_host(host, cx)),
+            ),
+            _ => FrontTab::Other,
+        };
+        let last = self.tool_target_choice.and_then(|target| match target {
+            ToolTarget::Remote(id) => self
+                .terminals
+                .contains_key(&id)
+                .then_some(FileTarget::Remote(id)),
+            ToolTarget::Local(id) => self
+                .local_terminals
+                .contains_key(&id)
+                .then_some(FileTarget::Local(id)),
+        });
+        let visible = self
+            .visible_center_tabs(cx)
+            .iter()
+            .copied()
+            .find_map(ToolTarget::of)
+            .map(|target| match target {
+                ToolTarget::Remote(id) => FileTarget::Remote(id),
+                ToolTarget::Local(id) => FileTarget::Local(id),
+            });
+        choose_file_target(front, last, visible)
+    }
+
+    /// A host's newest terminal, for an SFTP tab's or editor's files to
+    /// follow.
+    fn terminal_of_host(&self, host: HostId, cx: &App) -> Option<RemoteTerminalId> {
+        self.terminals
+            .values()
+            .filter(|panel| panel.read(cx).host_id() == host)
+            .map(|panel| panel.read(cx).id())
+            .max_by_key(|id| id.0)
+    }
+
+    /// Point the left sidebar at the files of the terminal in front, or
+    /// at why there are none. A terminal's 文件 is made the first time it
+    /// is shown connected, and kept; once made it stays shown while its
+    /// terminal is in front, disconnected or not, so its transfers and
+    /// its own not-connected state stay in sight.
+    fn sync_file_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (files, empty, name) = match self.file_target(cx) {
+            Ok(FileTarget::Remote(id)) => {
+                let Some(panel) = self.terminals.get(&id).cloned() else {
+                    return;
+                };
+                let (host, state) = {
+                    let panel = panel.read(cx);
+                    (panel.host().clone(), panel.connection_state(cx))
+                };
+                let name = Some(host.name.clone());
+                match FileEmpty::for_remote(host.is_ssh(), state) {
+                    Some(empty) => (self.file_sidebar(id).cloned(), empty, name),
+                    None => {
+                        // 目录跟随's check goes first: the terminal's
+                        // channels open one at a time, so it is answered
+                        // before 文件's opens and 文件 starts out in the
+                        // terminal's folder.
+                        self.check_directory_follow(id, window, cx);
+                        match self.ensure_file_sidebar(id, window, cx) {
+                            Some(files) => (Some(files), FileEmpty::NoSession, name),
+                            // An SSH terminal SFTP cannot go beside: a
+                            // bastion host's link.
+                            None => (None, FileEmpty::NonSsh, name),
+                        }
+                    }
+                }
+            }
+            Ok(FileTarget::Local(id)) => {
+                let name = self
+                    .local_terminals
+                    .get(&id)
+                    .map(|panel| panel.read(cx).display_title(cx));
+                match self.ensure_local_file_sidebar(id, window, cx) {
+                    Some(files) => (Some(files), FileEmpty::NoSession, name),
+                    None => (None, FileEmpty::LocalUnavailable, name),
+                }
+            }
+            Err(empty) => (None, empty, None),
+        };
+        self.left_files.update(cx, |sidebar, cx| {
+            sidebar.set_files(files, empty, name, window, cx)
+        });
+    }
+
+    /// The current-host block and the host rows' 已连接 marks, from the
+    /// terminals and SFTP tabs as they stand.
+    fn sync_session_info(&mut self, cx: &mut Context<Self>) {
+        let connected: HashSet<HostId> = self
+            .terminals
+            .values()
+            .filter(|panel| panel.read(cx).connection_state(cx).is_connected())
+            .map(|panel| panel.read(cx).host_id())
+            .chain(
+                self.explorers
+                    .values()
+                    .filter(|panel| {
+                        let panel = panel.read(cx);
+                        panel.connection_state().is_connected() && !panel.is_sidebar()
+                    })
+                    .map(|panel| panel.read(cx).host_id()),
+            )
+            .collect();
+        self.host_panel
+            .update(cx, |panel, cx| panel.set_connected_hosts(connected, cx));
+        let session = match self.file_target(cx) {
+            Ok(FileTarget::Remote(id)) => self.terminals.get(&id).map(|panel| {
+                let panel = panel.read(cx);
+                let host = panel.host();
+                let state = panel.connection_state(cx);
+                let latency = (state == ConnectionState::Connected)
+                    .then(|| panel.terminal().read(cx).latency(cx))
+                    .flatten();
+                SessionInfo {
+                    name: host.name.clone(),
+                    address: host.kind().has_address().then(|| host.endpoint().into()),
+                    os: host.os.map(|os| os.label().into()),
+                    state: state.label(),
+                    latency_ms: match latency {
+                        Some(Latency::Measured(rtt)) => Some(rtt.as_millis() as u64),
+                        _ => None,
+                    },
+                    latency_timed_out: matches!(latency, Some(Latency::TimedOut)),
+                    connected_for: self
+                        .connected_since
+                        .get(&id)
+                        .map(|since| connected_for(since.elapsed())),
+                }
+            }),
+            Ok(FileTarget::Local(id)) => self.local_terminals.get(&id).map(|panel| SessionInfo {
+                name: panel.read(cx).display_title(cx),
+                state: t!("workspace.title_bar.local_terminal"),
+                ..SessionInfo::default()
+            }),
+            // An SFTP tab in front with no terminal of its host: the tab
+            // itself is the current host, without a latency or a
+            // connected-for to read.
+            Err(_) => match self.active_tab {
+                Some(CenterTab::Explorer(id)) => self.explorers.get(&id).map(|panel| {
+                    let panel = panel.read(cx);
+                    let host = panel.host();
+                    SessionInfo {
+                        name: host.name.clone(),
+                        address: host.kind().has_address().then(|| host.endpoint().into()),
+                        os: host.os.map(|os| os.label().into()),
+                        state: panel.connection_state().label(),
+                        ..SessionInfo::default()
+                    }
+                }),
+                _ => None,
+            },
+        };
+        self.tools
+            .update(cx, |tools, cx| tools.set_session(session, cx));
+    }
+
+    /// Bring both sidebars in line with the tab in front: the left one's
+    /// files, the right one's tool (the one its host keeps, every local
+    /// terminal's for a local one, falling back to one that works there)
+    /// and width, and the current host. Both docks stay open; that is
+    /// the fixed layout. Also when the host turns out to run something
+    /// else, and when a connection's state changes.
     pub(super) fn sync_tool_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_file_sidebar(window, cx);
+        self.sync_session_info(cx);
         let target = self.sidebar_target(cx);
+        let offered = self.offered_tools(cx);
         let tool = target
             .as_ref()
             .and_then(|target| self.target_tool(target, cx))
-            .filter(|tool| self.offered_tools(cx).contains(tool));
+            .filter(|tool| offered.contains(tool))
+            .or_else(|| {
+                let current = self.tools.read(cx).tool();
+                offered
+                    .contains(&current)
+                    .then_some(current)
+                    .or_else(|| offered.first().copied())
+            });
         if let Some(tool) = tool {
             self.tools
                 .update(cx, |tools, cx| tools.show(tool, window, cx));
         }
-        // Before the dock opens, so it never shows at the other width.
+        // Before the page shows, so it never shows at the other width.
         self.fit_right_sidebar(window, cx);
-        let open = tool.is_some();
-        // A terminal's 文件 is made the first time it is shown, and kept.
-        // 目录跟随's check goes first: the terminal's channels open one at a
-        // time, so it is answered before 文件's opens and 文件 starts out in
-        // the terminal's folder.
-        let files = match &target {
-            Some(SidebarTarget::Remote(terminal))
-                if open && self.tools.read(cx).tool() == ToolKind::Files =>
-            {
-                self.check_directory_follow(terminal.id, window, cx);
-                self.ensure_file_sidebar(terminal.id, window, cx)
-            }
-            Some(SidebarTarget::Local(id)) if tool == Some(ToolKind::Files) => {
-                self.ensure_local_file_sidebar(*id, window, cx)
-            }
-            _ => None,
-        };
-        self.tools.update(cx, |tools, cx| {
-            tools.set_files(files, window, cx);
-            tools.set_target(target, open, cx);
-        });
-        if self.dock_area.read(cx).is_dock_open(DockPlacement::Right) != open {
-            // A focus inside the sidebar would go off screen with it.
-            let focus_inside = self
-                .tools
-                .read(cx)
-                .focus_handle(cx)
-                .contains_focused(window, cx);
-            self.dock_area.update(cx, |area, cx| {
-                set_right_dock_open(area, open, window, cx);
-            });
-            if !open && focus_inside {
-                self.focus_center(window, cx);
+        let shown = self.tools.read(cx).page() == RightPage::Tools && target.is_some();
+        self.tools
+            .update(cx, |tools, cx| tools.set_target(target, shown, cx));
+        for placement in [DockPlacement::Left, DockPlacement::Right] {
+            if !self.dock_area.read(cx).is_dock_open(placement) {
+                self.dock_area.update(cx, |area, cx| {
+                    set_dock_open(area, placement, true, window, cx);
+                });
             }
         }
         // 撰写窗格 sends to the same terminal.
         self.sync_compose(window, cx);
-        // The switch comes and goes with the terminal, and marks the tool.
+        // The switch marks the tool, and the title bar the page.
         cx.notify();
     }
 }
 
-/// Open or close the right dock.
+/// Open or close a side dock.
 ///
-/// The switch is the dock's only control, so the dock is not collapsible:
-/// a collapsible dock gets a second one, gpui-kit's collapse button at the
-/// end of the center's tab bar. A dock that is not collapsible refuses to
-/// close, so it is made collapsible just long enough to close it.
-pub(super) fn set_right_dock_open(
+/// The sidebars are fixed in the layout, so neither dock is collapsible:
+/// a collapsible dock gets gpui-kit's collapse button at the end of the
+/// center's tab bar. A dock that is not collapsible refuses to toggle,
+/// so it is made collapsible just long enough to move it.
+pub(super) fn set_dock_open(
     area: &mut DockArea,
+    placement: DockPlacement,
     open: bool,
     window: &mut Window,
     cx: &mut Context<DockArea>,
 ) {
-    if area.is_dock_open(DockPlacement::Right) == open {
+    if area.is_dock_open(placement) == open {
         return;
     }
-    area.set_dock_collapsible(DockPlacement::Right, true, window, cx);
-    area.toggle_dock(DockPlacement::Right, window, cx);
-    area.set_dock_collapsible(DockPlacement::Right, false, window, cx);
+    area.set_dock_collapsible(placement, true, window, cx);
+    area.toggle_dock(placement, window, cx);
+    area.set_dock_collapsible(placement, false, window, cx);
 }
 
 /// A command a tool runs on the host, and what follows it.

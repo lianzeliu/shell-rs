@@ -34,7 +34,8 @@ use crate::shared::{ClosableTabTitle, Segment, SegmentedControl, close_tab_items
 use crate::sync::SyncService;
 use crate::terminal::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalColors, TerminalCursorStyle, TerminalFont,
-    TerminalFontPreview, TerminalHighlights, is_font_installed, monospace_font_families,
+    TerminalFontPreview, TerminalGutter, TerminalHighlights, is_font_installed,
+    monospace_font_families,
 };
 use crate::update::{Phase, Tone, UpdateSnapshot, UpdateStep, Updater, build_info, platform};
 
@@ -159,6 +160,13 @@ impl SettingsPanel {
         });
         let lock_subscription = crate::app_lock::AppLock::global(cx)
             .map(|lock| cx.observe(&lock, |_, _, cx| cx.notify()));
+        // 时间戳行号: the terminals read the `TerminalGutter` global, whose
+        // default is on; opening this page brings it in line with the
+        // saved choice, as the switch does when it changes.
+        let gutter = store.read(cx).settings().terminal_gutter.enabled;
+        if TerminalGutter::current(cx) != gutter {
+            cx.set_global(TerminalGutter(gutter));
+        }
         Self {
             _lock_subscription: lock_subscription,
             store,
@@ -558,6 +566,7 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
             ]),
         interaction_group(store),
         quick_bar_group(store),
+        gutter_group(store),
         sidebar_tools_group(&panel.drag_landing, store),
         notification_group(store),
         local_terminal_group(panel),
@@ -618,16 +627,38 @@ fn quick_bar_group(store: &Entity<SettingsStore>) -> SettingGroup {
                 move |cx| reader.read(cx).settings().terminal_quick_bar.enabled,
                 move |enabled, cx| {
                     writer.update(cx, |store, cx| {
-                        store.update(
-                            |settings| settings.terminal_quick_bar.enabled = enabled,
-                            cx,
-                        )
+                        store.update(|settings| settings.terminal_quick_bar.enabled = enabled, cx)
                     });
                 },
             )
             .default_value(true),
         )
         .description(t!("settings.quick_bar.enabled_description"))])
+}
+
+/// 终端 → 时间戳行号: the timestamp and line-number gutter at the
+/// terminal's left. Its own switch; the terminals read it from the
+/// `TerminalGutter` global, which the switch keeps in step as it changes
+/// and this page brings in line with the saved choice when it opens.
+fn gutter_group(store: &Entity<SettingsStore>) -> SettingGroup {
+    let (reader, writer) = (store.clone(), store.clone());
+    SettingGroup::new()
+        .title(t!("settings.gutter.title"))
+        .items([SettingItem::new(
+            t!("settings.gutter.enabled"),
+            SettingField::switch(
+                move |cx| reader.read(cx).settings().terminal_gutter.enabled,
+                move |enabled, cx| {
+                    writer.update(cx, |store, cx| {
+                        store.update(|settings| settings.terminal_gutter.enabled = enabled, cx)
+                    });
+                    cx.set_global(TerminalGutter(enabled));
+                },
+            )
+            .default_value(true),
+        )
+        .description(t!("settings.gutter.enabled_description"))
+        .keywords(keywords(t!("settings.gutter.keywords")))])
 }
 
 fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
@@ -1106,21 +1137,22 @@ fn highlight_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
                 )
                 .description(t!("settings.highlight.semantic_enabled_description")),
                 SettingItem::new(
-                t!("settings.highlight.enabled"),
-                SettingField::switch(
-                    move |cx| reader.read(cx).settings().terminal_highlight.enabled,
-                    move |enabled, cx| {
-                        writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.terminal_highlight.enabled = enabled,
-                                cx,
-                            )
-                        });
-                    },
+                    t!("settings.highlight.enabled"),
+                    SettingField::switch(
+                        move |cx| reader.read(cx).settings().terminal_highlight.enabled,
+                        move |enabled, cx| {
+                            writer.update(cx, |store, cx| {
+                                store.update(
+                                    |settings| settings.terminal_highlight.enabled = enabled,
+                                    cx,
+                                )
+                            });
+                        },
+                    )
+                    .default_value(true),
                 )
-                .default_value(true),
-            )
-            .description(t!("settings.highlight.enabled_description"))]),
+                .description(t!("settings.highlight.enabled_description")),
+            ]),
         SettingGroup::new()
             .title(t!("settings.preview"))
             .description(t!("settings.highlight.preview_description"))

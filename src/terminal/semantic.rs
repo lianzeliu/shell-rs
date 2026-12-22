@@ -99,9 +99,7 @@ fn prompt_end(text: &str) -> Option<usize> {
         {
             continue;
         }
-        let host_end = rest
-            .find([':', ' ', '\t'])
-            .unwrap_or(rest.len());
+        let host_end = rest.find([':', ' ', '\t']).unwrap_or(rest.len());
         let host = &rest[..host_end];
         if host.is_empty()
             || !host
@@ -212,7 +210,10 @@ fn tokenize(text: &str, from: usize, command_line: bool, spans: &mut Vec<Span>) 
                 spans.push((at..end, KEYWORD));
                 // `then`/`do`/`else` are followed by a command; `fi` and
                 // friends are not, but a separator resets this anyway.
-                expect_command = matches!(word, "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "time");
+                expect_command = matches!(
+                    word,
+                    "then" | "do" | "else" | "elif" | "if" | "while" | "until" | "time"
+                );
                 at = end;
                 continue;
             }
@@ -314,19 +315,11 @@ fn assignment_at(word: &str) -> Option<usize> {
 
 fn is_option(word: &str) -> bool {
     if let Some(rest) = word.strip_prefix("--") {
-        return rest.len() > 1
-            && rest
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic());
+        return rest.len() > 1 && rest.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
     }
     if let Some(rest) = word.strip_prefix('-') {
         // `-rf`, `-oValue`, `-o=value`; not a negative number.
-        return !rest.is_empty()
-            && rest
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic());
+        return !rest.is_empty() && rest.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
     }
     false
 }
@@ -366,10 +359,7 @@ fn is_address(word: &str) -> bool {
     if let Some(rest) = word.strip_prefix('[') {
         if let Some((inside, after)) = rest.split_once(']') {
             return inside.contains(':')
-                && (after.is_empty()
-                    || after
-                        .strip_prefix(':')
-                        .is_some_and(|port| is_port(port)));
+                && (after.is_empty() || after.strip_prefix(':').is_some_and(|port| is_port(port)));
         }
         return false;
     }
@@ -464,10 +454,7 @@ fn is_number(word: &str) -> bool {
     }
     // A short unit after the number is part of it; a word is not.
     let unit: String = chars.collect();
-    unit.len() <= 3
-        && unit
-            .chars()
-            .all(|c| c.is_ascii_alphabetic() || c == '%')
+    unit.len() <= 3 && unit.chars().all(|c| c.is_ascii_alphabetic() || c == '%')
 }
 
 fn is_path(word: &str) -> bool {
@@ -644,16 +631,14 @@ mod tests {
             "C:\\Users\\lian> dir",
         ] {
             let spans = semantic_spans(line);
-            assert_eq!(spans.first().map(|(_, color)| *color), Some(PROMPT), "{line}");
+            assert_eq!(
+                spans.first().map(|(_, color)| *color),
+                Some(PROMPT),
+                "{line}"
+            );
         }
-        assert_eq!(
-            color_of("lian@web-01:~/app$ ls -la", "ls"),
-            Some(COMMAND)
-        );
-        assert_eq!(
-            color_of("lian@web-01:~/app$ ls -la", "-la"),
-            Some(OPTION)
-        );
+        assert_eq!(color_of("lian@web-01:~/app$ ls -la", "ls"), Some(COMMAND));
+        assert_eq!(color_of("lian@web-01:~/app$ ls -la", "-la"), Some(OPTION));
     }
 
     #[test]

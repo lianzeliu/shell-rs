@@ -5,7 +5,7 @@
 //! goes with its last tab.
 //! And the folders it is opened with on macOS, from Finder.
 
-use gpui_kit::component::{WindowExt as _, dock::DockPlacement, notification::Notification};
+use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use crate::analytics::Counter;
@@ -42,11 +42,8 @@ impl Workspace {
                         self.open_explorer(host, RememberedSecrets::default(), window, cx)
                     }
                 }
-                // The tab is what the bastion host opened ShellRS for: the
-                // hosts make way, as with ⌘B, which brings them back.
-                if self.dock_area.read(cx).is_dock_open(DockPlacement::Left) {
-                    self.toggle_sidebar(window, cx);
-                }
+                // The sidebars are fixed in the layout: the tab opens
+                // between the files and the host list, neither makes way.
             }
             Err(problem) => {
                 let title = if link.session.is_some() {

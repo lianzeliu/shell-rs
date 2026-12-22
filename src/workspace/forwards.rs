@@ -1,9 +1,10 @@
-//! The workspace's share of port forwarding: the sidebar's switch, the
-//! commands of the forward list, and what a running forward reports.
+//! The workspace's share of port forwarding: the title bar's list
+//! switches, the commands of the forward list, and what a running
+//! forward reports.
 
 use std::rc::Rc;
 
-use gpui_kit::component::{WindowExt as _, dock::DockPlacement, notification::Notification};
+use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use crate::app::{
@@ -16,68 +17,21 @@ use crate::i18n::t;
 use crate::shared::confirm_delete;
 
 use super::{
-    sidebar::SidebarMode,
+    layout::RightPage,
     workspace_view::{PromptOwner, Workspace},
 };
 
 impl Workspace {
-    /// What the left dock is showing, or `None` while it is hidden.
-    pub(super) fn sidebar_showing(&self, cx: &App) -> Option<SidebarMode> {
-        self.dock_area
-            .read(cx)
-            .is_dock_open(DockPlacement::Left)
-            .then(|| self.sidebar.read(cx).mode())
-    }
-
-    /// Show one of the sidebar's lists, opening the sidebar if it is hidden.
-    pub(super) fn show_sidebar(
-        &mut self,
-        mode: SidebarMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.dock_area.read(cx).is_dock_open(DockPlacement::Left) {
-            self.toggle_sidebar(window, cx);
+    /// The title bar's list buttons: show that list on the right
+    /// sidebar. The sidebar is fixed in the layout, so a button never
+    /// hides it; the one already showing just takes the focus.
+    fn show_list(&mut self, page: RightPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.right_page(cx) != page {
+            self.show_right_page(page, window, cx);
         }
-        self.sidebar
-            .update(cx, |sidebar, cx| sidebar.show(mode, window, cx));
-        // The title bar marks the list being shown.
-        cx.notify();
-    }
-
-    /// Show or hide the sidebar, keeping the list it shows: ⌘B.
-    pub(super) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A focus inside the sidebar would go off screen with it, and take
-        // every shortcut's dispatch path along, ⌘B's to bring it back too.
-        let focus_inside = self.dock_area.read(cx).is_dock_open(DockPlacement::Left)
-            && self
-                .sidebar
-                .read(cx)
-                .focus_handle(cx)
-                .contains_focused(window, cx);
-        self.dock_area.update(cx, |area, cx| {
-            area.toggle_dock(DockPlacement::Left, window, cx);
-        });
-        if focus_inside {
-            self.focus_center(window, cx);
-        }
-        cx.notify();
-    }
-
-    /// A list's button in the title bar: show that list, or hide the
-    /// sidebar when it is the one showing, as the right sidebar's tool
-    /// buttons do (issue #170). ⌘B then brings the same list back.
-    fn toggle_sidebar_list(
-        &mut self,
-        mode: SidebarMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.sidebar_showing(cx) == Some(mode) {
-            self.toggle_sidebar(window, cx);
-        } else {
-            self.show_sidebar(mode, window, cx);
-        }
+        // The list takes the keyboard, as the left sidebar's lists did:
+        // its search field is where typing goes next.
+        self.tools.read(cx).focus_page(window, cx);
     }
 
     pub(super) fn on_toggle_host_list(
@@ -86,7 +40,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_sidebar_list(SidebarMode::Hosts, window, cx);
+        self.show_list(RightPage::Hosts, window, cx);
     }
 
     pub(super) fn on_toggle_forward_list(
@@ -95,7 +49,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_sidebar_list(SidebarMode::Forwards, window, cx);
+        self.show_list(RightPage::Forwards, window, cx);
     }
 
     pub(super) fn on_toggle_credential_list(
@@ -104,7 +58,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_sidebar_list(SidebarMode::Credentials, window, cx);
+        self.show_list(RightPage::Credentials, window, cx);
     }
 
     pub(super) fn on_new_forward(

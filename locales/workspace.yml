@@ -153,6 +153,104 @@ workspace.title_bar.open_settings:
   en: Open settings
   ja: 設定を開く
 
+# The fixed layout: files on the left, hosts and tools on the right.
+workspace.layout.files:
+  zh-CN: 文件管理
+  en: Files
+  ja: ファイル
+workspace.layout.hosts_tab:
+  zh-CN: 主机
+  en: Hosts
+  ja: ホスト
+workspace.layout.tools_tab:
+  zh-CN: 工具
+  en: Tools
+  ja: ツール
+workspace.layout.empty_no_session:
+  zh-CN: 还没有打开终端。连接一台主机后，这里显示它的文件。
+  en: No terminal is open yet. Connect to a host and its files show here.
+  ja: ターミナルがまだ開いていません。ホストに接続すると、ここにファイルが表示されます。
+workspace.layout.empty_connecting:
+  zh-CN: 正在连接，连接后这里显示这台主机的文件。
+  en: Connecting. This host's files show here once connected.
+  ja: 接続中です。接続できると、このホストのファイルがここに表示されます。
+workspace.layout.empty_not_connected:
+  zh-CN: 这台主机还没有连接，连接后这里显示它的文件。
+  en: This host is not connected yet. Its files show here once connected.
+  ja: このホストはまだ接続されていません。接続できると、ファイルがここに表示されます。
+workspace.layout.empty_non_ssh:
+  zh-CN: 这个终端没有文件管理：只有 SSH 终端旁有 SFTP。
+  en: This terminal has no file manager: SFTP only goes with SSH terminals.
+  ja: このターミナルにはファイル管理がありません。SFTP は SSH ターミナルにだけ付きます。
+workspace.layout.empty_sftp_tab:
+  zh-CN: 当前是 SFTP 标签页，文件就在中间区。
+  en: An SFTP tab is in front; its files are in the center.
+  ja: SFTP タブが前面にあります。ファイルは中央にあります。
+workspace.layout.empty_local:
+  zh-CN: 本地文件暂时打不开。
+  en: Local files cannot be opened right now.
+  ja: ローカルファイルを今は開けません。
+workspace.layout.tools_empty:
+  zh-CN: 打开一个终端后，这里是它的工具。
+  en: Open a terminal and its tools show here.
+  ja: ターミナルを開くと、そのツールがここに表示されます。
+workspace.layout.files_in_left:
+  zh-CN: 文件在左侧栏。
+  en: Files are in the left sidebar.
+  ja: ファイルは左サイドバーにあります。
+workspace.layout.current_host:
+  zh-CN: 当前主机
+  en: Current host
+  ja: 現在のホスト
+workspace.layout.no_current_host:
+  zh-CN: 还没有打开终端。
+  en: No terminal is open yet.
+  ja: ターミナルがまだ開いていません。
+workspace.layout.host:
+  zh-CN: 主机
+  en: Host
+  ja: ホスト
+workspace.layout.address:
+  zh-CN: 地址
+  en: Address
+  ja: アドレス
+workspace.layout.state:
+  zh-CN: 状态
+  en: State
+  ja: 状態
+workspace.layout.system:
+  zh-CN: 系统
+  en: System
+  ja: システム
+workspace.layout.latency:
+  zh-CN: 延迟
+  en: Latency
+  ja: 遅延
+workspace.layout.latency_ms:
+  zh-CN: "%{ms} ms"
+  en: "%{ms} ms"
+  ja: "%{ms} ms"
+workspace.layout.latency_timed_out:
+  zh-CN: 超时
+  en: Timed out
+  ja: タイムアウト
+workspace.layout.connected_for:
+  zh-CN: 已连接
+  en: Connected for
+  ja: 接続時間
+workspace.layout.duration_hm:
+  zh-CN: "%{hours} 小时 %{minutes} 分"
+  en: "%{hours} h %{minutes} min"
+  ja: "%{hours} 時間 %{minutes} 分"
+workspace.layout.duration_ms:
+  zh-CN: "%{minutes} 分 %{seconds} 秒"
+  en: "%{minutes} min %{seconds} s"
+  ja: "%{minutes} 分 %{seconds} 秒"
+workspace.layout.duration_s:
+  zh-CN: "%{seconds} 秒"
+  en: "%{seconds} s"
+  ja: "%{seconds} 秒"
+
 # The status bar.
 workspace.status.connected_to:
   zh-CN: 已连接 %{name}

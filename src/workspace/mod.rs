@@ -1,6 +1,7 @@
-//! The window shell: title bar, dock area with its sidebars, the switch of
-//! the right sidebar's tools, status bar, and the start page (recent hosts)
-//! the center shows while no tab is open.
+//! The window shell: title bar, dock area with its fixed sidebars (files
+//! on the left; hosts and tools on the right), the switch of the right
+//! sidebar's tools, status bar, and the start page (recent hosts) the
+//! center shows while no tab is open.
 
 mod analytics;
 mod app_lock;
@@ -20,14 +21,15 @@ mod follow;
 mod forwards;
 mod front;
 mod imports;
+mod layout;
 mod legacy;
 mod links;
 mod local_shells;
 mod network;
 mod notices;
 mod projects;
-mod quick_bar;
 mod promotions;
+mod quick_bar;
 mod quitting;
 mod recent_hosts;
 mod recording;

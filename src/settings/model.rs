@@ -100,6 +100,9 @@ pub struct AppSettings {
     /// 快捷命令栏: the snippet button bar under the terminal, its own
     /// switch again.
     pub terminal_quick_bar: QuickBarSettings,
+    /// 时间戳行号: the timestamp and line-number gutter at the terminal's
+    /// left, its own switch again.
+    pub terminal_gutter: GutterSettings,
     /// 应用 → 窗口.
     pub window: WindowSettings,
     /// 应用 → 网络.
@@ -874,6 +877,19 @@ pub struct QuickBarSettings {
 }
 
 impl Default for QuickBarSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// 时间戳行号's switch, on unless turned off, as above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GutterSettings {
+    pub enabled: bool,
+}
+
+impl Default for GutterSettings {
     fn default() -> Self {
         Self { enabled: true }
     }
@@ -1760,15 +1776,18 @@ mod tests {
         let settings: AppSettings = serde_json::from_str("{}").unwrap();
         assert!(settings.terminal_semantic_highlight.enabled);
         assert!(settings.terminal_quick_bar.enabled);
+        assert!(settings.terminal_gutter.enabled);
         assert!(!settings.terminal_highlight.enabled);
         // Turned off, they stay off, each on its own.
         let settings: AppSettings = serde_json::from_str(
             r#"{"terminal_semantic_highlight":{"enabled":false},
-                "terminal_quick_bar":{"enabled":false}}"#,
+                "terminal_quick_bar":{"enabled":false},
+                "terminal_gutter":{"enabled":false}}"#,
         )
         .unwrap();
         assert!(!settings.terminal_semantic_highlight.enabled);
         assert!(!settings.terminal_quick_bar.enabled);
+        assert!(!settings.terminal_gutter.enabled);
     }
 
     #[test]

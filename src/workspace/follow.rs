@@ -1,4 +1,4 @@
-//! 目录跟随: the right sidebar's 文件 going where the terminal's shell says
+//! 目录跟随: the left sidebar's 文件 going where the terminal's shell says
 //! it is (OSC 7, see `terminal::ReportedDirectory`).
 //!
 //! When 文件 shows a terminal, a check run on the terminal's connection
@@ -11,7 +11,7 @@
 use gpui_kit::component::{WindowExt as _, dialog::DialogButtonProps, notification::Notification};
 use gpui_kit::*;
 
-use crate::app::{InstallDirectoryFollow, ToggleDirectoryFollow, ToolKind};
+use crate::app::{InstallDirectoryFollow, ToggleDirectoryFollow};
 use crate::explorer::ExplorerId;
 use crate::i18n::t;
 use crate::terminal::{
@@ -20,7 +20,7 @@ use crate::terminal::{
     directory_installed, exec_answer, parse_directory_check,
 };
 
-use super::Workspace;
+use super::{Workspace, layout::FileTarget};
 
 /// What 目录跟随 knows about one connection of a terminal: forgotten when
 /// the terminal connects again, which may be to another machine.
@@ -179,8 +179,7 @@ impl Workspace {
     ) {
         if !self.directory_follow_setting(cx)
             || !self.follows(terminal, cx)
-            || self.tool_showing(cx) != Some(ToolKind::Files)
-            || self.tool_terminal(cx).map(|shown| shown.id) != Some(terminal)
+            || self.file_target(cx) != Ok(FileTarget::Remote(terminal))
             || window.has_active_dialog(cx)
             || self
                 .follow_state(terminal, cx)

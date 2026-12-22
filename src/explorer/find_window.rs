@@ -702,10 +702,8 @@ impl Render for FindFiles {
             }
         })
         .child(
-            DataTable::new(&self.table)
-                .stripe(false)
-                .bordered(false)
-                .small(),
+            // Medium rows, as the file lists' are.
+            DataTable::new(&self.table).stripe(false).bordered(false),
         )
         .child(self.marquee.canvas())
         .children(self.marquee.rectangle(cx));

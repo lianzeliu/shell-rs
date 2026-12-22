@@ -741,6 +741,22 @@ settings.quick_bar.enabled_description:
   zh-CN: 终端下方横排显示命令片段按钮，点一下按片段设置执行或填入。只在终端标签显示。
   en: Shows command snippets as buttons under the terminal; a click runs or types one as the snippet says. Terminal tabs only.
   ja: ターミナルの下にコマンドスニペットのボタンを横並びに表示します。クリックでスニペットの設定どおり実行または入力します。ターミナルタブのみ。
+settings.gutter.title:
+  zh-CN: 时间戳行号
+  en: Timestamps and line numbers
+  ja: タイムスタンプと行番号
+settings.gutter.enabled:
+  zh-CN: 显示时间戳和行号
+  en: Show timestamps and line numbers
+  ja: タイムスタンプと行番号を表示する
+settings.gutter.enabled_description:
+  zh-CN: 终端左侧显示每行输出到达的时间和行号，折行不重复编号。全屏程序（vim、top 等）里不显示，复制的文本不带时间戳和行号。
+  en: Shows when each line of output arrived and its number at the terminal's left; wrapped lines are not numbered again. Hidden in full-screen programs such as vim and top, and copied text carries neither.
+  ja: ターミナルの左に各行の出力が届いた時刻と行番号を表示します。折り返し行には番号を付けません。vim や top などの全画面プログラムでは表示せず、コピーしたテキストにも含まれません。
+settings.gutter.keywords:
+  zh-CN: 时间戳,行号,时间,编号
+  en: timestamp,line number,time,gutter
+  ja: タイムスタンプ,行番号,時刻
 settings.window.title:
   zh-CN: 窗口
   en: Window

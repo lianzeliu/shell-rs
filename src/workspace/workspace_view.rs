@@ -96,15 +96,16 @@ use super::{
     compose::COMPOSE_HEIGHT,
     compose_pane::ComposePane,
     dock_skin::WorkspaceDockSkin,
+    layout::{FileTarget, RightPage, activation_terminal},
     local_shells::LocalShells,
     quick_bar::{quick_bar_visible, render_quick_bar},
     recent_hosts::RecentHosts,
-    sidebar::{Sidebar, SidebarMode},
+    sidebar::FileSidebar,
     sidebar_widths::opening_widths,
     status_bar::{StatusNote, WorkspaceStatus, WorkspaceStatusBar},
     title_bar::render_title_bar,
     tool_sidebar::{ToolSidebar, render_tool_switch},
-    tools::set_right_dock_open,
+    tools::set_dock_open,
     window_state::{WindowState, window_placement},
 };
 
@@ -183,10 +184,14 @@ pub struct Workspace {
     pub(super) store: Entity<HostStore>,
     pub(super) dock_area: Entity<DockArea>,
     pub(super) skin: Rc<WorkspaceDockSkin>,
-    /// The left dock's panel: the host tree or the forward list.
-    pub(super) sidebar: Entity<Sidebar>,
-    /// The right dock's panel: the tools for the host of the tab in front.
+    /// The left dock's panel: the files of the terminal in front.
+    pub(super) left_files: Entity<FileSidebar>,
+    /// The right dock's panel: the host list and the tools for the host
+    /// of the tab in front.
     pub(super) tools: Entity<ToolSidebar>,
+    /// When each remote terminal's current connection came up, for the
+    /// current-host block; watched here because no panel keeps it.
+    pub(super) connected_since: HashMap<RemoteTerminalId, std::time::Instant>,
     /// AI 助手's thread, client and conversations.
     pub(super) assistant: Entity<crate::assistant::AssistantService>,
     pub(super) host_panel: Entity<HostPanel>,
@@ -540,7 +545,22 @@ impl Workspace {
         });
         let credential_panel =
             cx.new(|cx| CredentialPanel::new(store.clone(), focus_handle.clone(), window, cx));
-        let sidebar = cx.new(|_| Sidebar::new(host_panel.clone(), forward_panel, credential_panel));
+        let left_files = cx.new(|cx| FileSidebar::new(cx));
+        // A click on a host switches to its terminal, or connects: the
+        // panel cannot tell the two apart, the workspace can. Deferred,
+        // so the workspace is not updated from inside the panel's own
+        // update, where it would reach back into the panel.
+        let workspace = cx.weak_entity();
+        host_panel.update(cx, |panel, _| {
+            panel.set_activate_handler(Rc::new(move |host, window, cx| {
+                let workspace = workspace.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = workspace.update(cx, |this, cx| {
+                        this.activate_host(host, window, cx);
+                    });
+                });
+            }));
+        });
         let assistant = cx.new(|_| crate::assistant::AssistantService::new());
         let assistant_panel = cx.new(|cx| {
             crate::assistant::AssistantPanel::new(
@@ -555,6 +575,9 @@ impl Workspace {
         let tools = cx.new(|cx| {
             ToolSidebar::new(
                 store.clone(),
+                host_panel.clone(),
+                forward_panel,
+                credential_panel,
                 assistant_panel.clone(),
                 focus_handle.clone(),
                 window,
@@ -581,22 +604,10 @@ impl Workspace {
             }),
             // Neither sidebar is dragged narrower than its minimum, nor
             // 撰写窗格 lower than a line or two.
-            cx.observe_in(&dock_area, window, move |this, area, window, cx| {
+            cx.observe_in(&dock_area, window, move |this, _, window, cx| {
                 this.hold_sidebar_widths(window, cx);
                 this.hold_compose_height(window, cx);
                 this.remember_sidebar_widths(cx);
-                // Keep every entry point, including search and the list
-                // switches that reopen the sidebar, for the next launch.
-                let collapsed = !area.read(cx).is_dock_open(DockPlacement::Left);
-                if this.settings.read(cx).settings().sidebar_collapsed != collapsed {
-                    // The title bar marks the list showing, none while the
-                    // sidebar is hidden, however it was hidden (a drag
-                    // too).
-                    cx.notify();
-                    this.settings.update(cx, |store, cx| {
-                        store.update(|settings| settings.sidebar_collapsed = collapsed, cx);
-                    });
-                }
             }),
             cx.observe_in(&store, window, |this, _, window, cx| {
                 this.sync_cli_server(cx);
@@ -810,18 +821,18 @@ impl Workspace {
             if !center_empty {
                 area.set_center(center, window, cx);
             }
+            // Both sidebars are fixed in the layout: open from the first
+            // frame, neither collapsible, whatever a previous layout
+            // left in the settings.
             area.set_dock(
                 DockPlacement::Left,
-                DockLayout::tabs().panel_view(panel_handle(sidebar.clone()), cx),
+                DockLayout::tabs().panel_view(panel_handle(left_files.clone()), cx),
                 window,
                 cx,
             );
             // Dock geometry is an API boundary that takes `Pixels`.
             area.set_dock_size(DockPlacement::Left, left_width, window, cx);
-            area.set_dock_collapsible(DockPlacement::Left, true, window, cx);
-            if launch_settings.sidebar_collapsed {
-                area.toggle_dock(DockPlacement::Left, window, cx);
-            }
+            set_dock_open(area, DockPlacement::Left, true, window, cx);
             area.set_dock(
                 DockPlacement::Right,
                 DockLayout::tabs().panel_view(panel_handle(tools.clone()), cx),
@@ -829,9 +840,7 @@ impl Workspace {
                 cx,
             );
             area.set_dock_size(DockPlacement::Right, right_width, window, cx);
-            // Hidden until a tool is picked; see `set_right_dock_open`.
-            set_right_dock_open(area, false, window, cx);
-            area.set_dock_collapsible(DockPlacement::Right, false, window, cx);
+            set_dock_open(area, DockPlacement::Right, true, window, cx);
         });
         // Settled before the first `LayoutChanged` arrives, so the handler
         // does not take the initial state for a tab having just closed.
@@ -862,8 +871,9 @@ impl Workspace {
             store,
             dock_area,
             skin,
-            sidebar,
+            left_files,
             tools,
+            connected_since: HashMap::new(),
             assistant,
             host_panel,
             forwards,
@@ -921,15 +931,9 @@ impl Workspace {
         if let Some(panel) = status_tab {
             this.follow_status_panel(panel, window, cx);
         }
-        if launch_settings.sidebar_collapsed {
-            // The hidden host panel cannot provide a keyboard dispatch path.
-            let focus = this
-                .visible_center_tabs(cx)
-                .first()
-                .and_then(|tab| this.tab_focus_handle(*tab, cx))
-                .unwrap_or_else(|| this.recent.read(cx).focus_handle(cx));
-            window.focus(&focus, cx);
-        }
+        // The files of the terminal in front, the current host and the
+        // host rows' marks, from the first frame.
+        this.sync_tool_sidebar(window, cx);
         this
     }
 
@@ -1604,6 +1608,39 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.open_remote_terminal(host_id, None, None, window, cx);
+    }
+
+    /// A click on a host in the list: switch to its terminal when one is
+    /// open (the one in front, else its newest), connect when none is.
+    /// The menu's 连接 and the other entry points still open a new tab
+    /// each time, through `connect_host`.
+    pub(super) fn activate_host(
+        &mut self,
+        host_id: HostId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let existing: Vec<RemoteTerminalId> = self
+            .terminals
+            .values()
+            .filter(|panel| panel.read(cx).host_id() == host_id)
+            .map(|panel| panel.read(cx).id())
+            .collect();
+        let front = match self.active_tab {
+            Some(CenterTab::Terminal(id)) => Some(id),
+            _ => None,
+        };
+        let Some(id) = activation_terminal(&existing, front) else {
+            self.connect_host(host_id, window, cx);
+            return;
+        };
+        if let Some(panel) = self.terminals.get(&id).cloned() {
+            let group = panel.read(cx).tab_group();
+            self.activate_tab(group, panel.entity_id(), window, cx);
+            self.set_active_tab(Some(CenterTab::Terminal(id)), window, cx);
+            let focus = panel.read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+        }
     }
 
     fn on_duplicate_terminal(
@@ -2855,9 +2892,10 @@ impl Workspace {
         if self.store.read(cx).saved_host(action.0).is_none() {
             return;
         }
-        self.show_sidebar(SidebarMode::Hosts, window, cx);
+        self.show_right_page(RightPage::Hosts, window, cx);
         self.host_panel
             .update(cx, |panel, cx| panel.reveal_host(action.0, window, cx));
+        self.tools.read(cx).focus_page(window, cx);
     }
 
     fn on_edit_host(&mut self, action: &EditHost, window: &mut Window, cx: &mut Context<Self>) {
@@ -3054,13 +3092,17 @@ impl Workspace {
             .update(cx, |store, cx| store.remove_group(id, cx));
     }
 
+    /// ⌘B: the host list, on the right. It used to hide the left
+    /// sidebar; the sidebars are fixed now, so it brings the list up
+    /// and gives it the keyboard.
     fn on_toggle_host_panel(
         &mut self,
         _: &ToggleHostPanel,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_sidebar(window, cx);
+        self.show_right_page(RightPage::Hosts, window, cx);
+        self.tools.read(cx).focus_page(window, cx);
     }
 
     fn on_maximize_window(
@@ -3240,6 +3282,7 @@ fn new_terminal_panel(
             }
             TerminalPanelEvent::Closed(terminal_id, host_id) => {
                 this.cancel_prompts_for_terminal(*terminal_id, window, cx);
+                this.connected_since.remove(terminal_id);
                 this.terminals.remove(terminal_id);
                 this.close_file_sidebar(*terminal_id, window, cx);
                 this.directory_follow.remove(terminal_id);
@@ -3249,13 +3292,25 @@ fn new_terminal_panel(
                     this.set_active_tab(None, window, cx);
                 }
                 this.forget_unused_temporary_host(*host_id, window, cx);
+                // The files and the current host move to what is in
+                // front now, or to the empty state.
+                this.sync_tool_sidebar(window, cx);
             }
-            TerminalPanelEvent::StatusChanged(..) => {
+            TerminalPanelEvent::StatusChanged(id, _) => {
+                if this.terminals.get(id).is_some_and(|panel| {
+                    panel.read(cx).connection_state(cx) == ConnectionState::Disconnected
+                }) {
+                    this.connected_since.remove(id);
+                }
                 this.sync_broadcast(cx);
-                this.sync_compose(window, cx);
+                // The left sidebar's empty state, the host rows' marks
+                // and the current host follow the connection.
+                this.sync_tool_sidebar(window, cx);
                 cx.notify();
             }
             TerminalPanelEvent::Connected(terminal_id, host_id) => {
+                this.connected_since
+                    .insert(*terminal_id, std::time::Instant::now());
                 this.count_connection(*host_id, false, cx);
                 this.store
                     .update(cx, |store, cx| store.record_connection(*host_id, cx));
@@ -3273,9 +3328,7 @@ fn new_terminal_panel(
                 if let Some(panel) = this.file_sidebar(*terminal_id).cloned() {
                     panel.update(cx, |panel, _| panel.forget_follow_target());
                 }
-                if this.tool_showing(cx) == Some(ToolKind::Files)
-                    && this.tool_terminal(cx).map(|shown| shown.id) == Some(*terminal_id)
-                {
+                if this.file_target(cx) == Ok(FileTarget::Remote(*terminal_id)) {
                     this.check_directory_follow(*terminal_id, window, cx);
                 }
                 // 文件 comes back with its terminal: a channel on the new
@@ -3284,6 +3337,9 @@ fn new_terminal_panel(
                 if let Some(panel) = this.file_sidebar(*terminal_id).cloned() {
                     panel.update(cx, |panel, cx| panel.terminal_connected(window, cx));
                 }
+                // The left sidebar shows this terminal's files now, if
+                // it is the one in front.
+                this.sync_tool_sidebar(window, cx);
             }
             // The server ended the shell, maybe for want of input (`TMOUT`):
             // 文件's transfers go on, and its connection with them.
@@ -3461,6 +3517,8 @@ fn subscribe_explorer(
                     this.store
                         .update(cx, |store, cx| store.record_connection(*host_id, cx));
                 }
+                // The host rows' 已连接 marks follow SFTP tabs too.
+                this.sync_tool_sidebar(window, cx);
             },
             ExplorerPanelEvent::StatusChanged(id) => {
                 if this.active_tab == Some(CenterTab::Explorer(*id)) {
@@ -3614,18 +3672,14 @@ impl Render for Workspace {
         };
         // 快捷命令栏: under the terminal, terminal tabs only.
         let quick_bar = quick_bar_visible(
-            self.settings
-                .read(cx)
-                .settings()
-                .terminal_quick_bar
-                .enabled,
+            self.settings.read(cx).settings().terminal_quick_bar.enabled,
             matches!(
                 self.active_tab,
                 Some(CenterTab::Terminal(_) | CenterTab::LocalTerminal(_))
             ),
         )
         .then(|| render_quick_bar(self.store.read(cx), &self.focus_handle, cx));
-        let sidebar = self.sidebar_showing(cx);
+        let page = self.right_page(cx);
         let running_forwards = self.forwards.read(cx).active_count();
         let tool = self.tool_showing(cx);
         let offered_tools = self.offered_tools(cx);
@@ -3886,7 +3940,7 @@ impl Render for Workspace {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(render_title_bar(
-                sidebar,
+                page,
                 running_forwards,
                 self.updater.read(cx).snapshot().badge(),
                 &self.local_shells,
@@ -3904,15 +3958,14 @@ impl Render for Workspace {
                             .h_full()
                             .child(self.dock_area.clone()),
                     )
-                    // The switch comes and goes with the SSH terminals.
-                    .when(!offered_tools.is_empty(), |area| {
-                        area.child(render_tool_switch(
-                            tool,
-                            &offered_tools,
-                            &self.focus_handle,
-                            cx,
-                        ))
-                    }),
+                    // The switch stays, empty while no terminal is in
+                    // front, so the layout does not jump.
+                    .child(render_tool_switch(
+                        tool,
+                        &offered_tools,
+                        &self.focus_handle,
+                        cx,
+                    )),
             )
             .when_some(quick_bar, |area, bar| area.child(bar))
             .child(WorkspaceStatusBar::new(status, self.status_note))

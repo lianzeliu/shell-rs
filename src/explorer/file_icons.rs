@@ -2,7 +2,7 @@
 //! 设置 › SFTP: the interface's own monochrome glyphs, or color ones that
 //! tell folders from files and a few types of files apart.
 
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
@@ -107,10 +107,9 @@ impl FileIconKind {
     }
 }
 
-/// The icon of a file or folder, in the style the settings ask for. A color
-/// icon is a little larger than a glyph, as a filled shape reads smaller
-/// than an outline; a link's carries a small arrow in its corner, as in
-/// Windows.
+/// The icon of a file or folder, in the style the settings ask for, at
+/// WindTerm's size: 18 by 22 pixels at the default interface size. A
+/// link's carries a small arrow in its corner, as in Windows.
 #[derive(IntoElement)]
 pub struct FileIcon {
     name: SharedString,
@@ -165,7 +164,8 @@ impl RenderOnce for FileIcon {
                 FileIconKind::FolderLink => Icon::new(CatalogIcon::FolderSymlink),
                 FileIconKind::FileLink => Icon::new(CatalogIcon::FileSymlink),
             }
-            .small()
+            .w(rems(1.125))
+            .h(rems(1.375))
             .flex_none()
             .text_color(cx.theme().muted_foreground)
             .when(self.dimmed, |icon| icon.opacity(0.6))
@@ -176,10 +176,11 @@ impl RenderOnce for FileIcon {
                     .id("color-icon")
                     .relative()
                     .flex_none()
-                    .size_4()
+                    .w(rems(1.125))
+                    .h(rems(1.375))
                     .when(self.dimmed, |icon| icon.opacity(0.6))
                     // Both sides, or the image's own ratio decides.
-                    .child(img(path).size_4())
+                    .child(img(path).w(rems(1.125)).h(rems(1.375)))
                     .when(kind.is_link(), |icon| {
                         icon.child(
                             div()

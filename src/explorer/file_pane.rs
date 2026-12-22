@@ -1102,13 +1102,15 @@ impl Render for FilePane {
         let selected = state.targets.len();
         let navigable = self.takes_commands();
         // A toolbar button dispatches the same command as its key binding,
-        // and its tooltip shows that binding.
+        // and its tooltip shows that binding. Large, as WindTerm's file
+        // toolbar is: about 38 pixels tall with a 20-pixel icon, a size up
+        // from the rest of the window's buttons.
         let tool = |id: &'static str, icon: Icon, tip: SharedString, command: ExplorerCommand| {
             let dispatch = self.dispatch.clone();
             let shortcut = ExplorerShortcut(command.clone());
             Button::new(id)
                 .ghost()
-                .small()
+                .large()
                 .icon(icon)
                 .accessibility_label(tip.clone())
                 .tooltip_with_action(tip, &shortcut, Some(context))
@@ -1132,7 +1134,14 @@ impl Render for FilePane {
         // fit wraps onto a second line that the height cuts off, so buttons
         // go whole, from the right, and the list never moves down. Their
         // commands stay on the menus and keys.
-        let toolbar = || h_flex().flex_wrap().gap_1().h_6().overflow_hidden();
+        let toolbar = || {
+            h_flex()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .h_10()
+                .overflow_hidden()
+        };
         let frame = |row: Div| {
             div()
                 .px_2()
@@ -1155,7 +1164,6 @@ impl Render for FilePane {
                     div().w(rems(10.)).flex_shrink_0().child(
                         Select::new(&self.path_select)
                             .id("path-select")
-                            .small()
                             .menu_width(rems(18.))
                             .accessibility_label(self.side.directory_select_name())
                             .disabled(!navigable),
@@ -1170,7 +1178,7 @@ impl Render for FilePane {
                 row.child(
                     DropdownButton::new("bookmarks-menu")
                         .ghost()
-                        .small()
+                        .large()
                         .button(
                             tool(
                                 "bookmarks",
@@ -1252,7 +1260,7 @@ impl Render for FilePane {
                 row.child(
                     Button::new("sync-browsing")
                         .ghost()
-                        .small()
+                        .large()
                         .icon(Icon::new(CatalogIcon::Link))
                         .selected(on)
                         .toggled(on)
@@ -1277,7 +1285,7 @@ impl Render for FilePane {
             .child(
                 Button::new("hidden-files")
                     .ghost()
-                    .small()
+                    .large()
                     .icon(Icon::new(if state.show_hidden {
                         CatalogIcon::Eye
                     } else {
@@ -1329,6 +1337,7 @@ impl Render for FilePane {
             )
         };
         let transfer = Button::new(id)
+            .large()
             .icon(Icon::new(icon))
             .label(label)
             .tooltip_with_action(tip, &transfer_shortcut, Some(context))
@@ -1344,11 +1353,11 @@ impl Render for FilePane {
                 }
             });
         let transfer = if remote {
-            transfer.ghost().small().into_any_element()
+            transfer.ghost().into_any_element()
         } else {
             DropdownButton::new("upload-menu")
                 .ghost()
-                .small()
+                .large()
                 .button(transfer)
                 .disabled(!state.can_transfer)
                 .dropdown_menu(move |menu, _, _| {
@@ -1364,7 +1373,7 @@ impl Render for FilePane {
             let dispatch = self.dispatch.clone();
             Button::new("choose-files")
                 .ghost()
-                .small()
+                .large()
                 .icon(Icon::new(CatalogIcon::Upload))
                 .label(t!("explorer.command.upload"))
                 .tooltip(t!("explorer.toolbar.choose_files"))
@@ -1414,7 +1423,7 @@ impl Render for FilePane {
                 let menu = state.clone();
                 Button::new("new")
                     .ghost()
-                    .small()
+                    .large()
                     .icon(Icon::new(CatalogIcon::FolderPlus))
                     .label(t!("explorer.command.new"))
                     .dropdown_caret(true)
@@ -1475,10 +1484,9 @@ impl Render for FilePane {
                 )
             })
             .child(
-                DataTable::new(&self.table)
-                    .stripe(false)
-                    .bordered(false)
-                    .small(),
+                // Medium rows, a size up with the toolbar and the file
+                // icons, as WindTerm's file list is.
+                DataTable::new(&self.table).stripe(false).bordered(false),
             )
             .child(self.marquee.canvas())
             .children(self.marquee.rectangle(cx)),

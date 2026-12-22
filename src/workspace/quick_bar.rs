@@ -48,11 +48,7 @@ fn button_label(name: &str, command: &str) -> SharedString {
 /// The bar itself. `dispatch` is the workspace's focus handle, as the
 /// title bar's buttons use, so every click lands on the workspace's
 /// handlers even when nothing is focused.
-pub(super) fn render_quick_bar(
-    store: &HostStore,
-    dispatch: &FocusHandle,
-    cx: &App,
-) -> AnyElement {
+pub(super) fn render_quick_bar(store: &HostStore, dispatch: &FocusHandle, cx: &App) -> AnyElement {
     let order = rows(
         store.snippet_categories(),
         store.snippets(),
@@ -148,7 +144,10 @@ mod tests {
 
     #[test]
     fn a_button_shows_the_name_or_the_command() {
-        assert_eq!(button_label("重启服务", "/etc/init.d/app restart"), "重启服务");
+        assert_eq!(
+            button_label("重启服务", "/etc/init.d/app restart"),
+            "重启服务"
+        );
         assert_eq!(button_label("  ", "iperf3 -s\n"), "iperf3 -s");
     }
 }
