@@ -202,12 +202,13 @@ async fn files_open_on_the_terminals_own_connection(cx: &mut TestAppContext) {
     });
     assert!(fixture.local.listed.lock().unwrap().is_empty());
 
-    // Hidden and shown again, it is the same one.
+    // The files live in the left sidebar now, always there; switching
+    // the right sidebar away and back neither remakes nor reopens them.
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
+        window.click("right-tab-tools", cx)
     });
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
+        window.click("right-tab-hosts", cx)
     });
     wait_for_path(cx, fixture.handle, FILES, "/home/tester").await;
     assert_eq!(*fixture.sftp.on_terminal.lock().unwrap(), 1);
