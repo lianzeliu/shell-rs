@@ -1209,12 +1209,13 @@ impl Render for FilePane {
         // item of its own. File operations live on the right-click
         // menu, not in a row of their own.
         let navigation = toolbar(rems(3.25))
+            .gap_0()
             // `Select` fills its parent (`size_full`), so it needs a sized
             // box of its own or it covers the whole toolbar row. Too wide for
             // the sidebar, where the path label opens 打开目录 instead.
             .when(!self.compact, |row| {
                 row.child(
-                    div().w(rems(10.)).flex_shrink_0().child(
+                    div().w(rems(10.)).min_w_0().child(
                         Select::new(&self.path_select)
                             .id("path-select")
                             .menu_width(rems(18.))
