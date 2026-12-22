@@ -7,7 +7,10 @@ use crate::app::{
     CatalogIcon, ExplorerAction, ExplorerCommand, SetFileSizeFormat, ToggleHiddenFiles,
 };
 use crate::i18n::t;
-use gpui_kit::component::{Icon, IconName, menu::PopupMenu};
+use gpui_kit::component::{
+    Icon, IconName,
+    menu::{PopupMenu, PopupMenuItem},
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -93,12 +96,48 @@ impl PaneMenuState {
     }
 }
 
-/// Right-click on a row: commands for the selection.
-pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
+/// Right-click on a row: commands for the selection. The file
+/// operations have no toolbar row of their own; they live here, in
+/// the order 上传… / 下载 / 编辑 / 重命名 / 属性 / 新建, with 删除
+/// last, red, behind a separator. What acts on a selection is
+/// disabled with none (or while the pane cannot modify/transfer).
+pub(super) fn item_menu(
+    menu: PopupMenu,
+    state: &PaneMenuState,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let remote = state.remote;
     let none = state.targets.is_empty() || !state.can_modify;
-    // A directory has no 打开: a double-click goes in.
-    let opens = state.edits_file.is_some() || state.link;
+    let create = state.clone();
+    // Upload first: on the remote side, picking files to upload here
+    // (the sidebar has no local pane to upload from); on the local
+    // side, uploading the selection. Then 下载 of the selection.
+    let menu = if state.alone {
+        menu
+    } else if remote {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.toolbar.choose_files"),
+            Icon::new(CatalogIcon::Upload),
+            state.action(ExplorerCommand::ChooseFiles),
+            !state.can_transfer,
+        )
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.download"),
+            Icon::new(CatalogIcon::Download),
+            state.action(ExplorerCommand::Transfer { remote }),
+            state.targets.is_empty() || !state.can_transfer,
+        )
+    } else {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.command.upload"),
+            Icon::new(CatalogIcon::Upload),
+            state.action(ExplorerCommand::Transfer { remote }),
+            state.targets.is_empty() || !state.can_transfer,
+        )
+    };
+    // 编辑 and its kin, for the single selected file. A directory has
+    // no 打开: a double-click goes in.
     let menu = if let Some(path) = state.edits_file.clone() {
         // A picture is only previewed: as text it would be refused. An SVG
         // is text, and is both edited and previewed.
@@ -106,23 +145,25 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
         let menu = if kind.is_some_and(|kind| kind.preview_only()) {
             menu
         } else {
-            menu.menu_with_icon(
+            menu.menu_with_icon_and_disabled(
                 t!("explorer.command.edit"),
                 Icon::new(CatalogIcon::FilePenLine),
                 state.action(ExplorerCommand::Edit {
                     remote,
                     path: Some(path.clone()),
                 }),
+                none,
             )
         };
         let menu = if state.external_editor {
-            menu.menu_with_icon(
+            menu.menu_with_icon_and_disabled(
                 t!("explorer.command.edit_externally"),
                 Icon::new(CatalogIcon::ExternalLink),
                 state.action(ExplorerCommand::EditExternally {
                     remote,
                     path: Some(path.clone()),
                 }),
+                none,
             )
         } else {
             menu
@@ -159,23 +200,33 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
     } else {
         menu
     };
-    let menu = if opens { menu.separator() } else { menu };
-    let (verb, icon) = if remote {
-        (t!("explorer.command.download"), CatalogIcon::Download)
-    } else {
-        (t!("explorer.command.upload"), CatalogIcon::Upload)
-    };
-    let menu = if state.alone {
-        menu
-    } else {
+    let menu = menu.separator().menu_with_icon_and_disabled(
+        t!("explorer.command.rename"),
+        Icon::new(CatalogIcon::SquarePen),
+        state.action(ExplorerCommand::Rename { remote }),
+        none || state.targets.len() != 1,
+    );
+    let menu = if remote {
         menu.menu_with_icon_and_disabled(
-            verb,
-            Icon::new(icon),
-            state.action(ExplorerCommand::Transfer { remote }),
-            state.targets.is_empty() || !state.can_transfer,
+            t!("explorer.command.move_to"),
+            Icon::new(CatalogIcon::FolderInput),
+            state.action(ExplorerCommand::MoveTo { remote }),
+            none || state.parent_selected,
         )
+    } else {
+        menu
     };
     let menu = menu
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.properties"),
+            Icon::new(IconName::Info),
+            state.action(ExplorerCommand::Properties { remote }),
+            none,
+        )
+        .submenu(t!("explorer.command.new"), window, cx, move |menu, _, _| {
+            new_menu(menu, &create)
+        })
+        .separator()
         .menu_with_icon_and_disabled(
             t!("explorer.command.copy_path"),
             Icon::new(IconName::Copy),
@@ -193,35 +244,13 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
         state,
         state.folder.clone(),
         state.target_paths.clone(),
-    )
-    .separator()
-    .menu_with_icon_and_disabled(
-        t!("common.delete"),
-        Icon::new(CatalogIcon::Trash),
-        state.action(ExplorerCommand::Delete { remote }),
-        none,
-    )
-    .menu_with_icon_and_disabled(
-        t!("explorer.command.rename"),
-        Icon::new(CatalogIcon::SquarePen),
-        state.action(ExplorerCommand::Rename { remote }),
-        none || state.targets.len() != 1,
     );
-    let menu = if remote {
-        menu.menu_with_icon_and_disabled(
-            t!("explorer.command.move_to"),
-            Icon::new(CatalogIcon::FolderInput),
-            state.action(ExplorerCommand::MoveTo { remote }),
-            none || state.parent_selected,
-        )
-    } else {
-        menu
-    };
-    menu.separator().menu_with_icon_and_disabled(
-        t!("explorer.command.properties"),
-        Icon::new(IconName::Info),
-        state.action(ExplorerCommand::Properties { remote }),
-        none,
+    menu.separator().item(
+        PopupMenuItem::new(t!("common.delete"))
+            .icon(Icon::new(CatalogIcon::Trash))
+            .disabled(none)
+            .danger()
+            .action(state.action(ExplorerCommand::Delete { remote })),
     )
 }
 
@@ -233,11 +262,29 @@ pub(super) fn directory_menu(
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let create = state.clone();
-    let mut menu = refresh_items(menu, state, window, cx).menu_with_check(
-        t!("explorer.command.show_hidden_files"),
-        state.show_hidden,
-        Box::new(ToggleHiddenFiles(PaneSide::from_remote(state.remote))),
-    );
+    // Blank space still offers the operations: 上传… (remote side),
+    // 新建 and 刷新 (in refresh_items) up top.
+    let menu = refresh_items(menu, state, window, cx);
+    let menu = if state.remote && !state.alone {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.toolbar.choose_files"),
+            Icon::new(CatalogIcon::Upload),
+            state.action(ExplorerCommand::ChooseFiles),
+            !state.can_transfer,
+        )
+    } else {
+        menu
+    };
+    let mut menu = menu
+        .submenu(t!("explorer.command.new"), window, cx, move |menu, _, _| {
+            new_menu(menu, &create)
+        })
+        .separator()
+        .menu_with_check(
+            t!("explorer.command.show_hidden_files"),
+            state.show_hidden,
+            Box::new(ToggleHiddenFiles(PaneSide::from_remote(state.remote))),
+        );
     if state.finds {
         menu = menu.menu_with_icon(
             t!("explorer.command.find_files"),
@@ -264,12 +311,7 @@ pub(super) fn directory_menu(
     let here = (!state.path.is_empty()).then(|| state.path.clone());
     let paths = here.iter().cloned().collect();
     let menu = terminal_items(menu, state, here, paths).separator();
-    add_bookmark_item(menu, state).separator().submenu(
-        t!("explorer.command.new"),
-        window,
-        cx,
-        move |menu, _, _| new_menu(menu, &create),
-    )
+    add_bookmark_item(menu, state)
 }
 
 /// 在新终端中打开 or 在终端中打开 for `folder`, and 插入路径 for `paths`:
@@ -433,40 +475,4 @@ pub(super) fn new_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
             !state.can_modify,
         )
     })
-}
-
-/// The toolbar's bookmark menu: this pane's bookmarks, then add or remove the
-/// current path.
-pub(super) fn bookmark_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
-    let remote = state.remote;
-    let menu = if state.bookmarks.is_empty() {
-        menu.label(t!("explorer.bookmarks.none"))
-    } else {
-        state.bookmarks.iter().fold(menu, |menu, path| {
-            menu.menu_with_check(
-                path.clone(),
-                *path == state.path,
-                state.action(ExplorerCommand::Navigate {
-                    remote,
-                    path: path.clone(),
-                }),
-            )
-        })
-    };
-    let menu = menu.separator();
-    if state.bookmarks.contains(&state.path) {
-        menu.menu(
-            t!("explorer.command.remove_bookmark"),
-            state.action(ExplorerCommand::RemoveBookmark {
-                remote,
-                path: state.path.clone(),
-            }),
-        )
-    } else {
-        menu.menu_with_disabled(
-            t!("explorer.command.add_bookmark"),
-            state.action(ExplorerCommand::AddBookmark { remote, path: None }),
-            state.path.is_empty(),
-        )
-    }
 }

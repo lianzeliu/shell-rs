@@ -1,7 +1,7 @@
-//! 设置: the tab, 外观 and the title bar's theme switch.
+//! 设置: its own window, 外观 and the title bar's theme switch.
 
 use crate::support::*;
-use shellrs::app::{Shortcut, SystemTitleBar};
+use shellrs::app::SystemTitleBar;
 use shellrs::settings::CompactMode;
 
 /// The app's list hover is in effect, not the theme's own (a 0.6 alpha):
@@ -42,7 +42,7 @@ fn theme_toggle_flips_mode(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn settings_open_from_the_title_bar_as_one_tab(cx: &mut TestAppContext) {
+fn settings_open_in_their_own_window_once(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -51,12 +51,19 @@ fn settings_open_from_the_title_bar_as_one_tab(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.run_until_parked();
+    let settings = settings_handle(cx, &workspace);
 
+    // In its own window, not a tab of the main one.
     cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("settings").is_none());
+        assert!(window.try_find("settings-tab").is_none());
+    })
+    .unwrap();
+    cx.update_window(settings.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("settings").visible());
         assert_eq!(window.find("settings").focused(), Some(true));
-        assert_eq!(window.find("settings-tab").label(), Some("设置"));
         // Two columns: the first category, 外观, is shown until another is
         // picked. `Settings` names its category rows by position.
         assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("简体中文"));
@@ -65,21 +72,17 @@ fn settings_open_from_the_title_bar_as_one_tab(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.run_until_parked();
-
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(settings.into(), |_, window, cx| {
         window.render_frame(cx);
         // 终端 is the second.
         assert!(window.find("terminal-font-preview").visible());
-        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
     })
     .unwrap();
-    cx.run_until_parked();
 
+    // Opening again, by the shortcut, brings the same window forward:
+    // no second window, and it keeps the category it showed.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find(("terminal", INITIAL_WEB_TERMINAL)).visible());
-        assert!(window.try_find("settings").is_none());
-        // Opening settings again brings the same tab forward.
         #[cfg(target_os = "macos")]
         window.press("cmd-,", cx);
         #[cfg(not(target_os = "macos"))]
@@ -87,50 +90,32 @@ fn settings_open_from_the_title_bar_as_one_tab(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.run_until_parked();
-
-    cx.update_window(handle.into(), |_, window, cx| {
+    assert_eq!(settings_handle(cx, &workspace), settings);
+    cx.update_window(settings.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("settings").visible());
-        assert_eq!(window.find("settings").focused(), Some(true));
-        // Back on the category it showed, 终端, not the first one.
         assert!(window.find("terminal-font-preview").visible());
     })
     .unwrap();
-    cx.update(|cx| {
-        let settings = workspace.read(cx).settings_tab().expect("settings open");
-        let group = settings.read(cx).tab_group().unwrap().upgrade().unwrap();
-        // The two host terminals and a single settings tab.
-        assert_eq!(group.read(cx).panels().len(), 3);
-    });
 
-    // Opening it while it is displayed changes nothing.
+    // Closing the window leaves the main one and its tabs alone, and
+    // settings open again in a fresh window.
+    cx.update_window(settings.into(), |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
+        assert!(window.find(("terminal", INITIAL_WEB_TERMINAL)).visible());
         window.click("open-settings", cx);
     })
     .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    let reopened = settings_handle(cx, &workspace);
+    cx.update_window(reopened.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("settings").visible());
-        assert_eq!(window.find("settings").focused(), Some(true));
-        // The platform close shortcut closes it like any other tab: ⌘W, or
-        // Ctrl+Shift+W on Windows and Linux.
-        let close = Shortcut::find("close-tab")
-            .expect("the close-tab shortcut")
-            .default_keys();
-        window.press(close, cx);
     })
     .unwrap();
-    cx.run_until_parked();
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find("settings-tab").is_none());
-        assert!(window.try_find("settings").is_none());
-    })
-    .unwrap();
-    cx.update(|cx| assert!(workspace.read(cx).settings_tab().is_none()));
 }
 
 /// Menus are not driven here: a dropdown's item writes the settings store,
@@ -1197,17 +1182,20 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
     })
     .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    let settings_window = settings_handle(cx, &workspace);
+    cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.within("settings").click("0-0", cx);
     })
     .unwrap();
     cx.run_until_parked();
+    cx.update_window(settings_window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
+    })
+    .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("settings-tab").label(), Some("设置"));
-        assert_eq!(window.find("show-hosts").label(), Some("主机"));
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
         // Set once when the list was made, and kept by the input.
         assert_eq!(window.find("host-search").label(), Some("搜索主机或分组"));
     })
@@ -1222,12 +1210,14 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     choose(InterfaceLanguage::English, cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("settings-tab").label(), Some("Settings"));
-        assert_eq!(window.find("show-hosts").label(), Some("Hosts"));
         assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("English"));
         assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("System"));
+    })
+    .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
         assert_eq!(
             window.find("host-search").label(),
             Some("Search hosts or groups")
@@ -1236,10 +1226,8 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
     .unwrap();
 
     choose(InterfaceLanguage::Japanese, cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("settings-tab").label(), Some("設定"));
-        assert_eq!(window.find("show-hosts").label(), Some("ホスト"));
         assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("日本語"));
         assert_eq!(
             appearance_dropdown(window, 1).as_deref(),
@@ -1247,11 +1235,9 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
         );
     })
     .unwrap();
-
     choose(InterfaceLanguage::SimplifiedChinese, cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("settings-tab").label(), Some("设置"));
         assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
     })
     .unwrap();

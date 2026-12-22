@@ -4,11 +4,9 @@ use std::rc::Rc;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, ThemeMode,
     button::{Button, ButtonVariants as _},
-    dock::{BasePanel, Panel, PanelEvent, TabGroup},
     group_box::GroupBoxVariant,
     h_flex,
     label::Label,
-    menu::PopupMenu,
     setting::{
         NumberFieldOptions, SelectIndex, SettingField, SettingGroup, SettingItem, SettingPage,
         Settings,
@@ -20,13 +18,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, CenterTab, CheckForUpdates, CloseSettings, DownloadUpdate, OpenDownloadPage,
-    OpenWebsite, ShowUpdate,
+    CatalogIcon, CheckForUpdates, DownloadUpdate, OpenDownloadPage, OpenWebsite, ShowUpdate,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
-use crate::shared::{ClosableTabTitle, Segment, SegmentedControl, close_tab_items, tab_bar_suffix};
+use crate::shared::{Segment, SegmentedControl};
 use crate::sync::SyncService;
 use crate::terminal::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalColors, TerminalCursorStyle, TerminalFont,
@@ -49,14 +46,8 @@ use super::{
     WindowSettings,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SettingsPanelEvent {
-    Activated,
-    Closed,
-}
-
-/// The 设置 tab in the center. There is at most one: opening settings again
-/// brings this tab forward.
+/// The 设置 window's contents. There is at most one window: opening
+/// settings again brings it forward.
 ///
 /// Two columns, from gpui-kit's `Settings`: the categories with a search
 /// field on the left, the selected category's settings on the right. The
@@ -90,14 +81,13 @@ pub struct SettingsPanel {
     /// the scan in the background comes back.
     font_families: &'static [SharedString],
     /// The category last shown, for coming back to it. `Settings` keeps its
-    /// choice in element state, which goes while the tab is hidden; its
+    /// choice in element state, which goes while the window is closed; its
     /// page header records the category it draws.
     shown_category: Rc<Cell<usize>>,
     /// How many times a category was shown by asking for it: part of the
     /// id `Settings` keeps its choice under.
     restarts: u64,
     focus_handle: FocusHandle,
-    tab_group: Option<WeakEntity<TabGroup>>,
     _subscriptions: [Subscription; 10],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
@@ -134,7 +124,7 @@ impl SettingsPanel {
             cx.observe(&sync, |_, _, cx| cx.notify()),
         ];
         // Loading every family takes a moment the first time; the process
-        // keeps the answer, so later tabs have it at once.
+        // keeps the answer, so later windows have it at once.
         let text_system = cx.text_system().clone();
         let font_scan = cx.spawn(async move |this, cx| {
             let families = cx
@@ -171,89 +161,14 @@ impl SettingsPanel {
             shown_category: Rc::default(),
             restarts: 0,
             focus_handle: cx.focus_handle(),
-            tab_group: None,
             _subscriptions: subscriptions,
             _font_scan: font_scan,
         }
     }
 
-    pub fn tab_group(&self) -> Option<WeakEntity<TabGroup>> {
-        self.tab_group.clone()
-    }
-
-    /// Take the focus, and tell the workspace this is the tab ⌘W closes.
-    /// Also called when the tab is opened again while already displayed,
-    /// which the tab group does not report.
+    /// Take the focus, when the window opens or is brought forward.
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
-        cx.emit(SettingsPanelEvent::Activated);
-    }
-}
-
-impl EventEmitter<PanelEvent> for SettingsPanel {}
-impl EventEmitter<SettingsPanelEvent> for SettingsPanel {}
-
-impl Focusable for SettingsPanel {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
-    }
-}
-
-impl BasePanel for SettingsPanel {
-    fn panel_name(&self) -> &'static str {
-        "SettingsPanel"
-    }
-
-    /// Closing goes through `CloseSettings`; see `ClosableTabTitle`.
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-
-    fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if active {
-            self.show(window, cx);
-        }
-    }
-
-    fn on_added_to(&mut self, group: WeakEntity<TabGroup>, _: &mut Window, _: &mut Context<Self>) {
-        self.tab_group = Some(group);
-    }
-
-    fn on_removed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.tab_group = None;
-        cx.emit(SettingsPanelEvent::Closed);
-    }
-}
-
-impl Panel for SettingsPanel {
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (group, panel) = (self.tab_group.clone(), cx.entity_id());
-        ClosableTabTitle::new(
-            "settings-tab",
-            Icon::new(CatalogIcon::Settings).small(),
-            t!("settings.tab.title"),
-        )
-        .closable("close-settings", Box::new(CloseSettings))
-        .listed(CenterTab::Settings, panel)
-        .context_menu(move |menu, _, cx| tab_menu(menu, group.clone(), panel, cx))
-    }
-
-    /// The list of the tabs that do not fit, when some do not.
-    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), None, cx)
-    }
-
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PopupMenu {
-        tab_menu(menu, self.tab_group.clone(), cx.entity_id(), cx)
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
     }
 }
 
@@ -275,7 +190,7 @@ impl Render for SettingsPanel {
                 // Split geometry is an API boundary that takes `Pixels`.
                 .sidebar_width(px(200.))
                 .with_group_variant(GroupBoxVariant::Outline)
-                // Used only when the tab comes back and `Settings`
+                // Used only when the window comes back and `Settings`
                 // starts over.
                 .default_selected_index(SelectIndex {
                     page_ix: self.shown_category.get(),
@@ -1746,17 +1661,6 @@ fn choice_field<T: Choice>(
         },
     )
     .default_value(read(&AppSettings::default()).key())
-}
-
-/// The settings tab's commands, shared by its context menu and the tab bar's
-/// 「…」 menu: only the close family.
-fn tab_menu(
-    menu: PopupMenu,
-    group: Option<WeakEntity<TabGroup>>,
-    panel: EntityId,
-    cx: &App,
-) -> PopupMenu {
-    close_tab_items(menu, CenterTab::Settings, group, panel, cx)
 }
 
 #[cfg(test)]

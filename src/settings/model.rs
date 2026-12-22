@@ -273,41 +273,19 @@ impl Default for FileSidebarSettings {
 /// one waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleBarButton {
-    Hosts,
-    Forwards,
-    Credentials,
-    Status,
-    LocalTerminal,
-    /// The ⌄ beside 新建本地终端: a terminal with another shell.
-    LocalShells,
     QuickConnect,
     TemporaryConnection,
     Theme,
 }
 
 impl TitleBarButton {
-    /// In the title bar's order: the left side, then the right.
-    pub const ALL: [Self; 9] = [
-        Self::Hosts,
-        Self::Forwards,
-        Self::Credentials,
-        Self::Status,
-        Self::LocalTerminal,
-        Self::LocalShells,
-        Self::QuickConnect,
-        Self::TemporaryConnection,
-        Self::Theme,
-    ];
+    /// In the title bar's order, all on the right: the left side's
+    /// buttons moved into the right sidebar's 工具 page.
+    pub const ALL: [Self; 3] = [Self::QuickConnect, Self::TemporaryConnection, Self::Theme];
 
     /// Its name in `settings.json`, which a release can't change.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Hosts => "hosts",
-            Self::Forwards => "forwards",
-            Self::Credentials => "credentials",
-            Self::Status => "status",
-            Self::LocalTerminal => "local-terminal",
-            Self::LocalShells => "local-shells",
             Self::QuickConnect => "quick-connect",
             Self::TemporaryConnection => "temporary-connection",
             Self::Theme => "theme",
@@ -1380,18 +1358,18 @@ mod tests {
         assert!(settings.title_bar.is_default());
 
         let mut buttons = TitleBarButtons::default();
-        buttons.set(TitleBarButton::Forwards, false);
-        buttons.set(TitleBarButton::LocalShells, false);
-        buttons.set(TitleBarButton::LocalShells, false);
-        assert!(!buttons.shows(TitleBarButton::Forwards));
-        assert!(!buttons.shows(TitleBarButton::LocalShells));
-        assert!(buttons.shows(TitleBarButton::LocalTerminal));
+        buttons.set(TitleBarButton::QuickConnect, false);
+        buttons.set(TitleBarButton::TemporaryConnection, false);
+        buttons.set(TitleBarButton::TemporaryConnection, false);
+        assert!(!buttons.shows(TitleBarButton::QuickConnect));
+        assert!(!buttons.shows(TitleBarButton::TemporaryConnection));
+        assert!(buttons.shows(TitleBarButton::Theme));
         assert_eq!(
             serde_json::to_value(&buttons).unwrap(),
-            serde_json::json!({"hidden": ["forwards", "local-shells"]})
+            serde_json::json!({"hidden": ["quick-connect", "temporary-connection"]})
         );
-        buttons.set(TitleBarButton::Forwards, true);
-        assert!(buttons.shows(TitleBarButton::Forwards));
+        buttons.set(TitleBarButton::QuickConnect, true);
+        assert!(buttons.shows(TitleBarButton::QuickConnect));
 
         // A key it doesn't know is kept, a value that is no name dropped,
         // and the rest of the settings read as ever.

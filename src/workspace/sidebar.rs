@@ -26,10 +26,10 @@ pub struct FileSidebar {
     files: Option<Entity<ExplorerPanel>>,
     /// Why there are no files, while `files` is `None`.
     empty: FileEmpty,
-    /// Whose files these are, for the title capsule: a host's address
+    /// Whose files these are, for the title: a host's address
     /// (its name when it has none), or a local terminal's.
     name: Option<SharedString>,
-    /// Whether that host is connected, for the capsule's dot.
+    /// Whether that host is connected, for the title's dot.
     connected: bool,
     focus_handle: FocusHandle,
 }
@@ -105,7 +105,7 @@ impl Panel for FileSidebar {
     /// may show, and the files follow the one in front.
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let (primary, success, muted) = (theme.primary, theme.success, theme.muted_foreground);
+        let (success, muted) = (theme.success, theme.muted_foreground);
         let connected = self.connected;
         h_flex()
             .id("file-sidebar-title")
@@ -120,8 +120,8 @@ impl Panel for FileSidebar {
                     .child(t!("workspace.layout.files")),
             )
             .when_some(self.name.clone(), |title, name| {
-                // The current host as a capsule: a status dot and its
-                // address, tinted from the theme either way.
+                // The current host as plain text: a status dot and its
+                // address, no capsule behind it.
                 title.child(
                     h_flex()
                         .id("file-sidebar-host")
@@ -130,10 +130,7 @@ impl Panel for FileSidebar {
                         .min_w_0()
                         .items_center()
                         .gap_1p5()
-                        .px_2p5()
-                        .py_0p5()
-                        .rounded_full()
-                        .bg(primary.opacity(0.16))
+                        .text_color(muted)
                         .child(
                             div()
                                 .size_2()

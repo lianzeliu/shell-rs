@@ -1,23 +1,18 @@
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
-    button::{Button, ButtonGroup, ButtonVariants as _},
+    ActiveTheme as _, IconName, Sizable as _, TitleBar,
+    button::{Button, ButtonVariants as _},
     h_flex,
-    menu::DropdownMenu as _,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, NewLocalTerminal, NewTemporaryConnection, OpenSettings, OpenStatus, QuickConnect,
-    STATUS_ICON, ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleTheme,
+    CatalogIcon, NewTemporaryConnection, OpenSettings, QuickConnect, ShowUpdate, ToggleTheme,
 };
 use crate::i18n::t;
 use crate::settings::{CompactMode, TitleBarButton, TitleBarButtons};
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
-
-use super::layout::RightPage;
-use super::local_shells::LocalShells;
 
 /// The window chrome's rem, the title bar's and the right tool switch's,
 /// whatever the user sets 界面字号 to: medium buttons of 32 pixels with
@@ -45,13 +40,14 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
     }
 }
 
-/// The custom title bar (issue #170). On the left the app name, the
-/// right sidebar's lists and a new local terminal; on the right the connections
-/// that need no saved host, the update when one waits, the theme and
-/// 设置. Every button dispatches an action on `target` (the workspace's
-/// focus handle) so the workspace handles it even when nothing is focused.
-/// Those 外观 → 标题栏功能 took out are left out (issue #228); 设置 and the
-/// update always show.
+/// The custom title bar (issue #170). On the left the app name alone:
+/// the lists, 状态 and the new local terminal that used to sit there
+/// live in the right sidebar's 工具 page now. On the right the
+/// connections that need no saved host, the update when one waits,
+/// the theme and 设置. Every button dispatches an action on `target`
+/// (the workspace's focus handle) so the workspace handles it even
+/// when nothing is focused. Those 外观 → 标题栏功能 took out are left
+/// out (issue #228); 设置 and the update always show.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
 /// tool switch does: small ones drew the icons too small. 紧凑模式, which the
@@ -60,15 +56,9 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// Linux included, is laid out at [`CHROME_REM`]: window chrome the same at
 /// every 界面字号, as the bar's height is.
 ///
-/// `page` is what the right sidebar is showing, whose list button is marked;
-/// `forwards` is how many port forwards are running, which only assistive
-/// technology is told; `update` is the newer ShellRS waiting to be
-/// installed, when there is one; `shells` fills the menu beside 新建本地终端.
+/// `update` is the newer ShellRS waiting to be installed, when there is one.
 pub fn render_title_bar(
-    page: RightPage,
-    forwards: usize,
     update: Option<UpdateBadge>,
-    shells: &Entity<LocalShells>,
     target: &FocusHandle,
     cx: &App,
 ) -> impl IntoElement {
@@ -79,88 +69,13 @@ pub fn render_title_bar(
         .cloned()
         .unwrap_or_default();
     let shows = |button| buttons.shows(button);
-    let status = target.clone();
-    let (shells, shell_target) = (shells.clone(), target.clone());
-    let (lists_target, new_local, quick, temporary, theme, show_update, settings) = (
-        target.clone(),
-        target.clone(),
+    let (quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
         target.clone(),
         target.clone(),
         target.clone(),
     );
-    // A list's button shows that list on the right sidebar and marks
-    // itself while it is up. The sidebar is fixed in the layout, so no
-    // button hides it.
-    let list_button = |id: &'static str, icon: CatalogIcon, list: RightPage, name: SharedString| {
-        let button = Button::new(id)
-            .icon(icon)
-            .selected(page == list)
-            .tooltip(name);
-        if compact { button.small() } else { button }
-    };
-    // The lists 标题栏功能 leaves in, in order: the group tells a click by
-    // the place of the button in it.
-    let lists: Vec<_> = [
-        (TitleBarButton::Hosts, RightPage::Hosts),
-        (TitleBarButton::Forwards, RightPage::Forwards),
-        (TitleBarButton::Credentials, RightPage::Credentials),
-    ]
-    .into_iter()
-    .filter(|(button, _)| shows(*button))
-    .map(|(_, mode)| mode)
-    .collect();
-    let list_buttons: Vec<Button> = lists
-        .iter()
-        .map(|mode| match mode {
-            RightPage::Hosts => list_button(
-                "show-hosts",
-                CatalogIcon::Server,
-                RightPage::Hosts,
-                t!("workspace.title_bar.hosts"),
-            )
-            .accessibility_label(t!("workspace.title_bar.hosts")),
-            RightPage::Forwards => list_button(
-                "show-forwards",
-                CatalogIcon::ArrowLeftRight,
-                RightPage::Forwards,
-                t!("workspace.title_bar.forwards"),
-            )
-            // An icon like the others, no count beside it (issue #170).
-            // Forwards run whether or not their list is showing, so assistive
-            // technology still hears how many.
-            .accessibility_label(match forwards {
-                0 => t!("workspace.title_bar.forwards"),
-                running => t!("workspace.title_bar.forwards_running", count = running),
-            }),
-            RightPage::Credentials => list_button(
-                "show-credentials",
-                CatalogIcon::KeyRound,
-                RightPage::Credentials,
-                t!("workspace.title_bar.credentials"),
-            )
-            .accessibility_label(t!("workspace.title_bar.credentials")),
-            // Never in `lists`: the tools page has no title-bar button.
-            RightPage::Tools => unreachable!("the tools page is not a list"),
-        })
-        .collect();
-    let list_group = (!lists.is_empty()).then(|| {
-        // Which list the right sidebar shows; the tools page marks none.
-        ButtonGroup::new("sidebar-mode")
-            .when(compact, |group| group.small())
-            .ghost()
-            .children(list_buttons)
-            .on_click(move |picked: &Vec<usize>, window, cx| {
-                let action: Box<dyn Action> = match picked.first().and_then(|ix| lists.get(*ix)) {
-                    Some(RightPage::Hosts) => Box::new(ToggleHostList),
-                    Some(RightPage::Forwards) => Box::new(ToggleForwardList),
-                    Some(RightPage::Credentials) => Box::new(ToggleCredentialList),
-                    Some(RightPage::Tools) | None => return,
-                };
-                lists_target.dispatch_action(action.as_ref(), window, cx);
-            })
-    });
     // The title bar drags the window on mouse down; keep clicks on its
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
@@ -169,97 +84,10 @@ pub fn render_title_bar(
             .when(compact, |bar| bar.h(COMPACT_TITLE_BAR_HEIGHT))
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
-                h_flex()
-                    .when(compact, |flex| flex.gap_2())
-                    .when(!compact, |flex| flex.gap_3())
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("ShellRS"),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .on_mouse_down(MouseButton::Left, no_drag)
-                            .children(list_group)
-                            .when(shows(TitleBarButton::Status), |bar| {
-                                // Commands beside the lists, not among them:
-                                // outside their group, so never marked. 状态
-                                // (issue #220), a tab like the settings, then
-                                // the new local terminal, last (user's call).
-                                bar.child(
-                                    Button::new("open-status")
-                                        .when(compact, |button| button.small())
-                                        .ghost()
-                                        .icon(Icon::default().path(STATUS_ICON))
-                                        .accessibility_label(t!("workspace.title_bar.status"))
-                                        .tooltip_with_action(
-                                            t!("workspace.title_bar.status"),
-                                            &OpenStatus,
-                                            None,
-                                        )
-                                        .on_click(move |_, window, cx| {
-                                            status.dispatch_action(&OpenStatus, window, cx)
-                                        }),
-                                )
-                            })
-                            .child(
-                                // The shell the settings name, or, from
-                                // the menu, any installed here. Not a
-                                // `DropdownButton`: its arrow is as wide as
-                                // the button, and reads as one more command.
-                                h_flex()
-                                    .when(shows(TitleBarButton::LocalTerminal), |pair| {
-                                        pair.child(
-                                            Button::new("new-local-terminal")
-                                                .when(compact, |button| button.small())
-                                                .ghost()
-                                                .icon(CatalogIcon::Terminal)
-                                                .accessibility_label(t!(
-                                                    "workspace.title_bar.local_terminal"
-                                                ))
-                                                .tooltip_with_action(
-                                                    t!("workspace.title_bar.new_local_terminal"),
-                                                    &NewLocalTerminal,
-                                                    None,
-                                                )
-                                                .on_click(move |_, window, cx| {
-                                                    new_local.dispatch_action(
-                                                        &NewLocalTerminal,
-                                                        window,
-                                                        cx,
-                                                    )
-                                                }),
-                                        )
-                                    })
-                                    .when(shows(TitleBarButton::LocalShells), |pair| {
-                                        pair.child(
-                                            Button::new("choose-local-shell")
-                                                .when(compact, |button| button.small())
-                                                .ghost()
-                                                // A child rather than `icon`, which
-                                                // the button sizes to its own size.
-                                                .child(Icon::new(IconName::ChevronDown).size_4())
-                                                .w_5()
-                                                .px_0()
-                                                .accessibility_label(t!(
-                                                    "workspace.title_bar.choose_shell"
-                                                ))
-                                                .tooltip(t!("workspace.title_bar.choose_shell"))
-                                                .dropdown_menu_with_anchor(
-                                                    Anchor::TopLeft,
-                                                    move |menu, window, cx| {
-                                                        let target = shell_target.clone();
-                                                        LocalShells::menu(
-                                                            &shells, target, menu, window, cx,
-                                                        )
-                                                    },
-                                                ),
-                                        )
-                                    }),
-                            ),
-                    ),
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child("ShellRS"),
             )
             .child(
                 h_flex()

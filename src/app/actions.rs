@@ -817,6 +817,25 @@ impl ToolKind {
         }
     }
 
+    /// The icon switch's label beside the icon: two characters in
+    /// Chinese, the full name staying in the tooltip.
+    pub fn short_label(self) -> SharedString {
+        match self {
+            ToolKind::Snippets => t!("tools.short.snippets"),
+            ToolKind::History => t!("tools.short.history"),
+            ToolKind::Files => t!("tools.short.files"),
+            ToolKind::Tmux => "tmux".into(),
+            ToolKind::Docker => t!("tools.short.docker"),
+            ToolKind::Kubernetes => t!("tools.short.kubernetes"),
+            ToolKind::Services => t!("tools.short.services"),
+            ToolKind::Processes => t!("tools.short.processes"),
+            ToolKind::Connections => t!("tools.short.connections"),
+            ToolKind::Monitor => t!("tools.short.monitor"),
+            ToolKind::Gpu => t!("tools.short.gpu"),
+            ToolKind::Projects => t!("tools.short.projects"),
+        }
+    }
+
     /// Lucide glyphs, but for Docker, which goes by its whale: a box said
     /// nothing about Docker.
     pub fn icon(self) -> Icon {

@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _, TitleBar, WindowExt as _,
+    ActiveTheme as _, Root, Sizable as _, TitleBar, WindowExt as _,
     button::ButtonVariant,
     dialog::DialogButtonProps,
     dock::{
@@ -68,8 +68,8 @@ use crate::i18n::t;
 use crate::instance::InstanceServer;
 use crate::promotion::{PromotionServices, Promotions};
 use crate::settings::{
-    Appearance, DEFAULT_INTERFACE_FONT_SIZE, InterfaceSettings, SettingsPanel, SettingsPanelEvent,
-    SettingsStore, SettingsStoreEvent, WindowSettings,
+    Appearance, DEFAULT_INTERFACE_FONT_SIZE, InterfaceSettings, SettingsPanel, SettingsStore,
+    SettingsStoreEvent, WindowSettings,
 };
 use crate::sftp::{
     SftpRoute, SharedLocalDirectoryProvider, SharedSftpTransportProvider, SshSftpTransportProvider,
@@ -215,8 +215,10 @@ pub struct Workspace {
     /// The saved terminal's tab in front last, for the next launch to put
     /// in front again.
     pub(super) front_saved_terminal: Option<LocalTerminalId>,
-    /// The settings tab, while it is open. There is only ever one.
-    settings_tab: Option<Entity<SettingsPanel>>,
+    /// The settings window, while it is open: its handle and the panel
+    /// in it, weakly, so closing the window drops both. There is only
+    /// ever one; opening settings again brings it forward.
+    pub(super) settings_window: Option<(WindowHandle<Root>, WeakEntity<SettingsPanel>)>,
     /// 状态, while it is open. There is only ever one.
     pub(super) status_tab: Option<Entity<crate::status::StatusPanel>>,
     /// 状态's connections, which outlive its tab a while.
@@ -504,6 +506,7 @@ impl Workspace {
         let credential_panel =
             cx.new(|cx| CredentialPanel::new(store.clone(), focus_handle.clone(), window, cx));
         let left_files = cx.new(FileSidebar::new);
+        let local_shells = cx.new(|_| LocalShells::new(local_terminal_provider.clone()));
         // A click on a host switches to its terminal, or connects: the
         // panel cannot tell the two apart, the workspace can. Deferred,
         // so the workspace is not updated from inside the panel's own
@@ -525,6 +528,7 @@ impl Workspace {
                 host_panel.clone(),
                 forward_panel,
                 credential_panel,
+                local_shells.clone(),
                 focus_handle.clone(),
                 window,
                 cx,
@@ -820,7 +824,7 @@ impl Workspace {
             local_terminals,
             saved_terminals,
             front_saved_terminal,
-            settings_tab: None,
+            settings_window: None,
             status_tab: None,
             status_monitors,
             settings,
@@ -831,7 +835,7 @@ impl Workspace {
             sync,
             analytics: None,
             network,
-            local_shells: cx.new(|_| LocalShells::new(local_terminal_provider.clone())),
+            local_shells,
             local_terminal_provider,
             host_terminals,
             sftp_provider,
@@ -1064,8 +1068,16 @@ impl Workspace {
         self.local_terminals.get(&id)
     }
 
-    pub fn settings_tab(&self) -> Option<&Entity<SettingsPanel>> {
-        self.settings_tab.as_ref()
+    /// The settings window's handle, while it is open.
+    pub fn settings_window(&self) -> Option<WindowHandle<Root>> {
+        self.settings_window.as_ref().map(|(window, _)| *window)
+    }
+
+    /// The settings panel in its window, while it is open.
+    pub fn settings_panel(&self) -> Option<WeakEntity<SettingsPanel>> {
+        self.settings_window
+            .as_ref()
+            .map(|(_, panel)| panel.clone())
     }
 
     pub fn settings(&self) -> &Entity<SettingsStore> {
@@ -1116,10 +1128,8 @@ impl Workspace {
                 .local_terminals
                 .get(&id)
                 .map(|panel| panel.read(cx).focus_handle(cx)),
-            CenterTab::Settings => self
-                .settings_tab
-                .as_ref()
-                .map(|panel| panel.read(cx).focus_handle(cx)),
+            // Settings live in their own window, never a center tab.
+            CenterTab::Settings => None,
             CenterTab::Editor(id) => self
                 .editors
                 .get(&id)
@@ -1825,63 +1835,69 @@ impl Workspace {
         id
     }
 
-    /// Open the settings tab, or bring the open one forward: settings are
-    /// one place, not one tab per visit.
+    /// Open the settings window, or bring the open one forward:
+    /// settings are one place, in a window of their own, not a tab.
     pub(super) fn on_open_settings(
         &mut self,
         _: &OpenSettings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(panel) = self.settings_tab.clone() {
-            let group = panel.read(cx).tab_group();
-            self.activate_tab(group, panel.entity_id(), window, cx);
-            // Already displayed, the group reports nothing, so the panel
-            // takes the focus itself.
-            panel.update(cx, |panel, cx| panel.show(window, cx));
+        if crate::app_lock::is_locked(cx) {
             return;
         }
+        if let Some((handle, panel)) = self.settings_window.clone()
+            && handle
+                .update(cx, |_, window, cx| {
+                    window.activate_window();
+                    if let Some(panel) = panel.upgrade() {
+                        panel.update(cx, |panel, cx| panel.show(window, cx));
+                    }
+                })
+                .is_ok()
+        {
+            return;
+        }
+        self.settings_window = None;
         let store = self.settings.clone();
         let updater = self.updater.clone();
         let sync = self.sync.clone();
-        let panel = cx.new(|cx| SettingsPanel::new(store, updater, sync, window, cx));
-        let subscription = cx.subscribe_in(
-            &panel,
-            window,
-            |this, _, event: &SettingsPanelEvent, window, cx| {
-                match event {
-                    SettingsPanelEvent::Activated => {
-                        this.set_active_tab(Some(CenterTab::Settings), window, cx);
-                    }
-                    SettingsPanelEvent::Closed => {
-                        this.settings_tab = None;
-                        if this.active_tab == Some(CenterTab::Settings) {
-                            this.set_active_tab(None, window, cx);
-                        }
-                    }
-                }
-                cx.notify();
-            },
-        );
-        self._subscriptions.push(subscription);
-        let focus = panel.read(cx).focus_handle(cx);
-        self._subscriptions
-            .push(follow_focus(CenterTab::Settings, &focus, window, cx));
-        self.settings_tab = Some(panel.clone());
-        self.dock_area.update(cx, |area, cx| {
-            area.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
+        // Window geometry is a platform boundary; `px` is the API's unit.
+        // Centered on the main window, sized for the two columns.
+        let size = gpui_kit::size(px(980.), px(720.));
+        let origin = window.bounds().center() - point(size.width / 2., size.height / 2.);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin, size })),
+            display_id: window.display(cx).map(|display| display.id()),
+            window_min_size: Some(gpui_kit::size(px(760.), px(520.))),
+            app_id: Some(crate::app::DESKTOP_APP_ID.into()),
+            window_decorations: crate::app::SystemTitleBar::get(cx).decorations(),
+            ..TitleBar::window_options()
+        };
+        let mut view = None;
+        let opened = cx.open_window(options, |window, cx| {
+            let panel = cx.new(|cx| SettingsPanel::new(store, updater, sync, window, cx));
+            window.set_window_title(&t!("settings.tab.title"));
+            window.activate_window();
+            panel.update(cx, |panel, cx| panel.show(window, cx));
+            view = Some(panel.downgrade());
+            cx.new(|cx| Root::new(panel, window, cx))
         });
+        match (opened, view) {
+            (Ok(handle), Some(panel)) => self.settings_window = Some((handle, panel)),
+            (Err(error), _) => window.push_notification(Notification::error(error.to_string()), cx),
+            (Ok(_), None) => {}
+        }
     }
 
     pub(super) fn on_close_settings(
         &mut self,
         _: &CloseSettings,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(panel) = self.settings_tab.clone() {
-            self.dock_area
-                .update(cx, |area, cx| area.remove_panel(panel, window, cx));
+        if let Some((handle, _)) = self.settings_window.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
     }
 
@@ -2242,10 +2258,8 @@ impl Workspace {
                 let panel = self.local_terminals.get(&id)?;
                 (panel.read(cx).tab_group(), panel.entity_id())
             }
-            CenterTab::Settings => {
-                let panel = self.settings_tab.as_ref()?;
-                (panel.read(cx).tab_group(), panel.entity_id())
-            }
+            // Settings live in their own window, never a center tab.
+            CenterTab::Settings => return None,
             CenterTab::Editor(id) => {
                 let panel = self.editors.get(&id)?;
                 (panel.read(cx).tab_group(), panel.entity_id())
@@ -2276,12 +2290,6 @@ impl Workspace {
                     .iter()
                     .find(|(_, entity)| is(entity.entity_id()))
                     .map(|(id, _)| CenterTab::LocalTerminal(*id))
-            })
-            .or_else(|| {
-                self.settings_tab
-                    .as_ref()
-                    .filter(|panel| is(panel.entity_id()))
-                    .map(|_| CenterTab::Settings)
             })
             .or_else(|| {
                 self.editors
@@ -3493,8 +3501,6 @@ impl Render for Workspace {
             ),
         )
         .then(|| render_quick_bar(self.store.read(cx), &self.focus_handle, cx));
-        let page = self.right_page(cx);
-        let running_forwards = self.forwards.read(cx).active_count();
         let tool = self.tool_showing(cx);
         let offered_tools = self.offered_tools(cx);
 
@@ -3726,10 +3732,7 @@ impl Render for Workspace {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(render_title_bar(
-                page,
-                running_forwards,
                 self.updater.read(cx).snapshot().badge(),
-                &self.local_shells,
                 &self.focus_handle,
                 cx,
             ))
@@ -3748,6 +3751,7 @@ impl Render for Workspace {
                     // front, so the layout does not jump.
                     .child(render_tool_switch(
                         tool,
+                        self.tools.read(cx).page() == super::layout::RightPage::Hosts,
                         &offered_tools,
                         &self.focus_handle,
                         cx,

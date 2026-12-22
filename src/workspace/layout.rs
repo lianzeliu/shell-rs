@@ -9,9 +9,9 @@ use std::time::Duration;
 use crate::host::ConnectionState;
 use crate::terminal::{LocalTerminalId, RemoteTerminalId};
 
-/// A page of the right sidebar. 主机 and 工具 are its two tabs; 端口转发
-/// and 凭据 have no tab of their own and are reached from the title bar,
-/// which used to switch the left sidebar's list to them.
+/// A page of the right sidebar. 主机 is its fixed page; 工具 comes from
+/// the icon switch at the window's edge, and 端口转发 / 凭据 from the
+/// tools page's fixed entries. Every other page carries a way back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum RightPage {
     #[default]
@@ -22,22 +22,13 @@ pub(super) enum RightPage {
 }
 
 impl RightPage {
-    /// The tab that stays marked while this page shows: the two lists the
-    /// title bar reaches mark neither tab.
-    pub(super) fn tab(self) -> Option<Self> {
-        match self {
-            Self::Hosts | Self::Tools => Some(self),
-            Self::Forwards | Self::Credentials => None,
-        }
-    }
-
     /// Picking a tool in the switch always lands on the tools page, even
     /// from a title-bar list.
     pub(super) fn after_tool_pick() -> Self {
         Self::Tools
     }
 
-    /// The tool sidebar's own toggle (its shortcut): between the two tabs,
+    /// The tool sidebar's own toggle (its shortcut): hosts or tools,
     /// never hiding the sidebar.
     pub(super) fn toggled(self) -> Self {
         match self {
@@ -234,16 +225,12 @@ mod tests {
     }
 
     #[test]
-    fn the_right_pages_toggle_between_the_two_tabs() {
+    fn the_right_pages_toggle_between_hosts_and_tools() {
         assert_eq!(RightPage::default(), RightPage::Hosts);
         assert_eq!(RightPage::Hosts.toggled(), RightPage::Tools);
         assert_eq!(RightPage::Tools.toggled(), RightPage::Hosts);
         assert_eq!(RightPage::Forwards.toggled(), RightPage::Tools);
         assert_eq!(RightPage::after_tool_pick(), RightPage::Tools);
-        assert_eq!(RightPage::Hosts.tab(), Some(RightPage::Hosts));
-        assert_eq!(RightPage::Tools.tab(), Some(RightPage::Tools));
-        assert_eq!(RightPage::Forwards.tab(), None);
-        assert_eq!(RightPage::Credentials.tab(), None);
     }
 
     #[test]

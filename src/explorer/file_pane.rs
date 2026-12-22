@@ -3,9 +3,7 @@ use super::{
     LoadIntent, NavigationHistory, PreviewKind, Selection, ShowHiddenFiles, child_path,
     file_listing::{ListPlaceholder, ListingContext, MenuHit, accept_drops, offer_drop},
     marquee::{self, ListMarquee, MarqueeList},
-    pane_menu::{
-        PaneMenuState, TerminalItems, directory_menu, item_menu, new_menu, size_format_menu,
-    },
+    pane_menu::{PaneMenuState, TerminalItems, directory_menu, item_menu, size_format_menu},
     path_ancestors,
 };
 use crate::app::ExplorerDispatch as _;
@@ -21,9 +19,8 @@ use crate::{
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
-    button::{Button, ButtonCustomVariant, ButtonVariants as _, DropdownButton},
+    button::{Button, ButtonVariants as _},
     h_flex,
-    menu::DropdownMenu as _,
     searchable_list::{SearchableGroup, SearchableListItem, SearchableVec},
     select::{Select, SelectEvent, SelectState},
     switch::Switch,
@@ -1122,38 +1119,31 @@ impl Render for FilePane {
                     )
                 })
         };
-        // The redesign's palette: a hue per action, lightened on a dark
-        // theme so the tinted buttons stay readable either way. The
-        // surfaces themselves are the theme's, never a fixed dark.
-        let dark = cx.theme().is_dark();
-        let hue = |light: u32, dark_hex: u32| Hsla::from(rgb(if dark { dark_hex } else { light }));
-        let (green, blue, red, orange, purple) = (
-            hue(0x15803d, 0x4ade80),
-            hue(0x2563eb, 0x60a5fa),
-            hue(0xdc2626, 0xf87171),
-            hue(0xb45309, 0xfbbf24),
-            hue(0x7c3aed, 0xa78bfa),
+        // Minimal navigation: a gray line icon over its name, no colored
+        // tiles; the theme accent marks the one state that is on
+        // (hidden files showing), disabled goes muted.
+        let theme = cx.theme();
+        let (foreground, muted, accent, border) = (
+            theme.foreground,
+            theme.muted_foreground,
+            theme.primary,
+            theme.border,
         );
-        let gray = cx.theme().muted_foreground;
-        // A navigation tile: a colored circle over its name, so nothing
-        // has to be guessed from a bare glyph. Disabled, the circle goes
-        // gray with the button.
-        let nav_tile = |id: &'static str,
+        let nav_item = |id: &'static str,
                         icon: Icon,
                         label: SharedString,
                         tip: SharedString,
                         command: ExplorerCommand,
-                        color: Hsla,
                         disabled: bool| {
             let dispatch = self.dispatch.clone();
             let shortcut = ExplorerShortcut(command.clone());
-            let circle = if disabled { gray } else { color };
+            let color = if disabled { muted } else { foreground };
             Button::new(id)
                 .ghost()
-                .h(rems(3.75))
+                .h(rems(3.25))
                 .flex_1()
                 .min_w_0()
-                .px_1()
+                .px_0()
                 .accessibility_label(tip.clone())
                 .tooltip_with_action(tip, &shortcut, Some(context))
                 .disabled(disabled)
@@ -1161,17 +1151,8 @@ impl Render for FilePane {
                     v_flex()
                         .items_center()
                         .gap_0p5()
-                        .child(
-                            div()
-                                .size_8()
-                                .rounded_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .bg(circle)
-                                .child(icon.large().text_color(Hsla::from(rgb(0xffffff)))),
-                        )
-                        .child(div().text_xs().child(label)),
+                        .child(icon.large().text_color(color))
+                        .child(div().text_xs().text_color(color).child(label)),
                 )
                 .on_click(move |_, window, cx| {
                     dispatch.dispatch_explorer_action(
@@ -1181,16 +1162,13 @@ impl Render for FilePane {
                     )
                 })
         };
-        // An operation button in its action's color: the tint behind,
-        // the hue in front, both themes.
-        let colored = |button: Button, color: Hsla| {
-            button.custom(
-                ButtonCustomVariant::new(cx)
-                    .color(color)
-                    .foreground(color)
-                    .hover(color.opacity(0.32))
-                    .active(color.opacity(0.4)),
-            )
+        // A hairline between navigation items.
+        let nav_sep = || {
+            div()
+                .h(rems(1.75))
+                .flex_shrink_0()
+                .border_l_1()
+                .border_color(border)
         };
         let file_count = self
             .table
@@ -1225,10 +1203,12 @@ impl Render for FilePane {
         } else {
             t!("explorer.command.show_hidden_files")
         };
-        // Navigation tiles: 主目录 / 上级 / 刷新 / 后退 / 前进 / 隐藏.
-        // 根目录 is the breadcrumb's first segment and 打开目录/书签 its
-        // manual-entry button, so neither needs a tile of its own.
-        let navigation = toolbar(rems(3.75))
+        // Navigation, in lian's order: 上级 / 后退 / 前进 / 刷新 /
+        // 主页 / 隐藏. 根目录 is the breadcrumb's first segment and
+        // 打开目录/书签 its manual-entry button, so neither needs an
+        // item of its own. File operations live on the right-click
+        // menu, not in a row of their own.
+        let navigation = toolbar(rems(3.25))
             // `Select` fills its parent (`size_full`), so it needs a sized
             // box of its own or it covers the whole toolbar row. Too wide for
             // the sidebar, where the path label opens 打开目录 instead.
@@ -1243,63 +1223,67 @@ impl Render for FilePane {
                     ),
                 )
             })
-            .child(nav_tile(
-                "home",
-                Icon::new(CatalogIcon::House),
-                t!("explorer.toolbar.home"),
-                t!("explorer.command.home"),
-                ExplorerCommand::Home { remote },
-                blue,
-                !navigable || !state.can_go_home,
-            ))
-            .child(nav_tile(
+            .child(nav_item(
                 "up",
                 Icon::new(CatalogIcon::FolderUp),
                 t!("explorer.toolbar.up"),
                 t!("explorer.command.up"),
                 ExplorerCommand::Up { remote },
-                gray,
                 !navigable || !state.can_go_up,
             ))
-            .child(nav_tile(
-                "refresh",
-                Icon::new(CatalogIcon::RefreshCw),
-                t!("explorer.toolbar.refresh"),
-                t!("explorer.command.refresh"),
-                ExplorerCommand::Refresh { remote },
-                green,
-                !navigable,
-            ))
-            .child(nav_tile(
+            .child(nav_sep())
+            .child(nav_item(
                 "back",
                 Icon::new(IconName::ArrowLeft),
                 t!("explorer.toolbar.back"),
                 t!("explorer.command.back"),
                 ExplorerCommand::Back { remote },
-                gray,
                 !navigable || !state.can_go_back,
             ))
-            .child(nav_tile(
+            .child(nav_sep())
+            .child(nav_item(
                 "forward",
                 Icon::new(IconName::ArrowRight),
                 t!("explorer.toolbar.forward"),
                 t!("explorer.command.forward"),
                 ExplorerCommand::Forward { remote },
-                gray,
                 !navigable || !state.can_go_forward,
             ))
-            // This side's switch, for every SFTP tab. Lit while hidden
-            // files show; the tooltip is what a click does.
+            .child(nav_sep())
+            .child(nav_item(
+                "refresh",
+                Icon::new(CatalogIcon::RefreshCw),
+                t!("explorer.toolbar.refresh"),
+                t!("explorer.command.refresh"),
+                ExplorerCommand::Refresh { remote },
+                !navigable,
+            ))
+            .child(nav_sep())
+            .child(nav_item(
+                "home",
+                Icon::new(CatalogIcon::House),
+                t!("explorer.toolbar.home"),
+                t!("explorer.command.home"),
+                ExplorerCommand::Home { remote },
+                !navigable || !state.can_go_home,
+            ))
+            .child(nav_sep())
+            // This side's switch, for every SFTP tab. Lit in the accent
+            // while hidden files show; the tooltip is what a click does.
             .child({
                 let dispatch = self.dispatch.clone();
                 let side = self.side;
-                let circle = if state.show_hidden { purple } else { gray };
+                let color = if state.show_hidden {
+                    accent
+                } else {
+                    foreground
+                };
                 Button::new("hidden-files")
                     .ghost()
-                    .h(rems(3.75))
+                    .h(rems(3.25))
                     .flex_1()
                     .min_w_0()
-                    .px_1()
+                    .px_0()
                     .selected(state.show_hidden)
                     .toggled(state.show_hidden)
                     .accessibility_label(hidden_files_tip.clone())
@@ -1309,24 +1293,20 @@ impl Render for FilePane {
                             .items_center()
                             .gap_0p5()
                             .child(
-                                div()
-                                    .size_8()
-                                    .rounded_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(circle)
-                                    .child(
-                                        Icon::new(if state.show_hidden {
-                                            CatalogIcon::Eye
-                                        } else {
-                                            CatalogIcon::EyeOff
-                                        })
-                                        .large()
-                                        .text_color(Hsla::from(rgb(0xffffff))),
-                                    ),
+                                Icon::new(if state.show_hidden {
+                                    CatalogIcon::Eye
+                                } else {
+                                    CatalogIcon::EyeOff
+                                })
+                                .large()
+                                .text_color(color),
                             )
-                            .child(div().text_xs().child(t!("explorer.toolbar.hidden"))),
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(color)
+                                    .child(t!("explorer.toolbar.hidden")),
+                            ),
                     )
                     .on_click(move |_, window, cx| {
                         let dispatch = dispatch.clone();
@@ -1377,170 +1357,7 @@ impl Render for FilePane {
                     .disabled(!navigable),
                 )
             });
-        // Operations, one color each: 上传 green, 下载 blue, 删除 red,
-        // 编辑 orange, 属性 gray, 新建 purple. 重命名 stays on the
-        // right-click menu and its key. Nothing selected, the ones that
-        // act on a selection are grayed out.
-        let transfer_shortcut = ExplorerShortcut(ExplorerCommand::Transfer { remote });
-        let (id, icon, label, tip, transfer_color) = if remote {
-            (
-                "download",
-                CatalogIcon::Download,
-                t!("explorer.toolbar.download"),
-                t!("explorer.toolbar.download_tip"),
-                blue,
-            )
-        } else {
-            (
-                "upload",
-                CatalogIcon::Upload,
-                t!("explorer.toolbar.upload"),
-                t!("explorer.toolbar.upload_tip"),
-                green,
-            )
-        };
-        let transfer = colored(
-            Button::new(id)
-                .large()
-                .flex_1()
-                .min_w_0()
-                .px_1()
-                .icon(Icon::new(icon))
-                .label(label)
-                .tooltip_with_action(tip, &transfer_shortcut, Some(context))
-                .disabled(selected == 0 || !state.can_transfer)
-                .on_click({
-                    let dispatch = self.dispatch.clone();
-                    move |_, window, cx| {
-                        dispatch.dispatch_explorer_action(
-                            &ExplorerAction::new(sid, ExplorerCommand::Transfer { remote }),
-                            window,
-                            cx,
-                        )
-                    }
-                }),
-            transfer_color,
-        );
-        let transfer = if remote {
-            transfer.into_any_element()
-        } else {
-            DropdownButton::new("upload-menu")
-                .large()
-                .flex_1()
-                .min_w_0()
-                .button(transfer)
-                .disabled(!state.can_transfer)
-                .dropdown_menu(move |menu, _, _| {
-                    menu.menu(
-                        t!("explorer.toolbar.choose_files"),
-                        Box::new(ExplorerAction::new(sid, ExplorerCommand::ChooseFiles)),
-                    )
-                })
-                .into_any_element()
-        };
-        // With no local pane beside it, the sidebar picks what to upload.
-        let choose = (self.compact && remote).then(|| {
-            let dispatch = self.dispatch.clone();
-            colored(
-                Button::new("choose-files")
-                    .large()
-                    .flex_1()
-                    .min_w_0()
-                    .px_1()
-                    .icon(Icon::new(CatalogIcon::Upload))
-                    .label(t!("explorer.toolbar.upload"))
-                    .tooltip(t!("explorer.toolbar.choose_files"))
-                    .disabled(!state.can_transfer)
-                    .on_click(move |_, window, cx| {
-                        dispatch.dispatch_explorer_action(
-                            &ExplorerAction::new(sid, ExplorerCommand::ChooseFiles),
-                            window,
-                            cx,
-                        )
-                    }),
-                green,
-            )
-        });
-        // Alone, there is nowhere to transfer to.
-        let transfer = (!self.alone).then_some(transfer);
-        let op = |id: &'static str,
-                  icon: Icon,
-                  label: SharedString,
-                  tip: SharedString,
-                  command: ExplorerCommand,
-                  color: Hsla,
-                  disabled: bool| {
-            let dispatch = self.dispatch.clone();
-            let shortcut = ExplorerShortcut(command.clone());
-            colored(
-                Button::new(id)
-                    .large()
-                    .flex_1()
-                    .min_w_0()
-                    .px_1()
-                    .icon(icon)
-                    .label(label)
-                    .accessibility_label(tip.clone())
-                    .tooltip_with_action(tip, &shortcut, Some(context))
-                    .disabled(disabled)
-                    .on_click(move |_, window, cx| {
-                        dispatch.dispatch_explorer_action(
-                            &ExplorerAction::new(sid, command.clone()),
-                            window,
-                            cx,
-                        )
-                    }),
-                color,
-            )
-        };
-        let operations = toolbar(rems(2.5))
-            .children(choose)
-            .children(transfer)
-            .child(op(
-                "delete",
-                Icon::new(CatalogIcon::Trash),
-                t!("common.delete"),
-                t!("common.delete"),
-                ExplorerCommand::Delete { remote },
-                red,
-                selected == 0 || !state.can_modify,
-            ))
-            .child(op(
-                "edit",
-                Icon::new(CatalogIcon::Pencil),
-                t!("explorer.command.edit"),
-                t!("explorer.command.edit"),
-                ExplorerCommand::Edit { remote, path: None },
-                orange,
-                state.edits_file.is_none() || !state.can_modify,
-            ))
-            .child(op(
-                "properties",
-                Icon::new(IconName::Info),
-                t!("explorer.toolbar.properties"),
-                t!("explorer.command.properties"),
-                ExplorerCommand::Properties { remote },
-                gray,
-                selected == 0 || !state.can_modify,
-            ))
-            .child({
-                let menu = state.clone();
-                colored(
-                    Button::new("new")
-                        .large()
-                        .flex_1()
-                        .min_w_0()
-                        .px_1()
-                        .icon(Icon::new(CatalogIcon::FolderPlus))
-                        .label(t!("explorer.command.new"))
-                        .dropdown_caret(true)
-                        .disabled(!state.can_modify),
-                    purple,
-                )
-                .dropdown_menu(move |popup, _, _| new_menu(popup, &menu))
-            });
         let navigation = frame(navigation);
-        let operations = frame(operations);
         let pane = cx.entity().downgrade();
         let menu_hit = self.menu_hit.clone();
         // One menu for rows, column titles and empty space, on the list,
@@ -1606,7 +1423,7 @@ impl Render for FilePane {
                 };
                 let hit = menu_hit.borrow().clone();
                 match hit {
-                    Some(MenuHit::Item(_)) => item_menu(menu, &state),
+                    Some(MenuHit::Item(_)) => item_menu(menu, &state, window, cx),
                     Some(MenuHit::Column(key)) if key.as_ref() == "size" => {
                         let current = cx.try_global::<FileSizeFormat>().copied();
                         size_format_menu(menu, current.unwrap_or_default())
@@ -1624,7 +1441,6 @@ impl Render for FilePane {
             .size_full()
             .min_w_0()
             .child(navigation)
-            .child(operations)
             .child(self.render_path_label(window, cx))
             .child(list)
             .child(self.render_status(file_count, selected, cx))

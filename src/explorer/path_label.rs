@@ -74,7 +74,6 @@ impl FilePane {
         let theme = cx.theme();
         // Both labels look alike: an underline for the current pane read as
         // "this side is active" and fell behind where commands went.
-        let background = theme.list_active;
         let border = theme.border;
         let bar = h_flex()
             .id(self.side.path_id())
@@ -87,7 +86,6 @@ impl FilePane {
             .when(!self.loading, |this| this.aria_value(self.path.clone()))
             .px_2()
             .py_1()
-            .bg(background)
             .border_b_1()
             .border_color(border);
 
@@ -125,48 +123,46 @@ impl FilePane {
                     }
                 };
                 let strong = enabled && (current || hot.is_some_and(|hot| ix <= hot));
-                // A pill per directory: the current one filled, the rest
-                // outlined by their tint. The trailing separator the
-                // label carries is the gap between pills now.
+                // Plain text segments with a › between them, no pills:
+                // the current directory (and the hovered stretch) in
+                // the foreground, the rest muted.
                 let label = if ix == 0 {
                     part.label.clone()
                 } else {
                     part.label.trim_end_matches(separator(remote)).to_string()
                 };
-                div()
-                    .id(SharedString::from(format!("path:{}", part.path)))
-                    .test_support()
-                    .role(Role::Link)
-                    .px_2()
-                    .py_0p5()
-                    .rounded_full()
-                    .bg(if current {
-                        theme.primary.opacity(0.18)
-                    } else if strong {
-                        theme.accent
-                    } else {
-                        theme.muted
-                    })
-                    .text_color(if strong { foreground } else { muted })
-                    .map(|this| {
-                        if current {
-                            this.min_w_0().truncate()
-                        } else {
-                            this.flex_shrink_0()
-                        }
-                    })
-                    .when(enabled, |this| {
-                        let path = part.path.clone();
-                        this.cursor_pointer()
-                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                                this.hover_part(&path, *hovered, cx)
-                            }))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.dispatch_command(command.clone(), window, cx);
-                            }))
-                    })
-                    .child(label)
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .when(ix > 0, |row| row.child(div().text_color(muted).child("›")))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("path:{}", part.path)))
+                            .test_support()
+                            .role(Role::Link)
+                            .py_0p5()
+                            .when(current, |this| this.font_weight(FontWeight::SEMIBOLD))
+                            .text_color(if strong { foreground } else { muted })
+                            .map(|this| {
+                                if current {
+                                    this.min_w_0().truncate()
+                                } else {
+                                    this.flex_shrink_0()
+                                }
+                            })
+                            .when(enabled, |this| {
+                                let path = part.path.clone();
+                                this.cursor_pointer()
+                                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                                        this.hover_part(&path, *hovered, cx)
+                                    }))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.dispatch_command(command.clone(), window, cx);
+                                    }))
+                            })
+                            .child(label),
+                    )
             }))
             // So does double-clicking beside the path.
             .when(enabled, |this| {
@@ -254,10 +250,10 @@ impl FilePane {
                     .shape_line(text.to_string().into(), font_size, &[run], None);
             f32::from(line.width)
         };
-        // Each part also wears its pill's padding and the gap after it.
+        // Each part also wears the › and gaps around it.
         let widths: Vec<f32> = parts
             .iter()
-            .map(|part| measure(&part.label) + 20.)
+            .map(|part| measure(&part.label) + 18.)
             .collect();
         let ellipsis = format!("…{}", separator(remote));
         // A pixel of slack for rounding between measuring and layout.

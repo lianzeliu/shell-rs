@@ -1175,9 +1175,9 @@ async fn sftp_panes_open_half_and_half(cx: &mut TestAppContext) {
             (local.size.width - remote.size.width).abs() <= px(1.),
             "{local:?} {remote:?}"
         );
-        for (pane, transfer) in [("local-pane", "upload"), ("remote-pane", "download")] {
+        for pane in ["local-pane", "remote-pane"] {
             let scope = window.within((pane, SFTP_TAB));
-            for id in ["path-select", "forward", transfer, "new"] {
+            for id in ["path-select", "up", "forward", "hidden-files"] {
                 assert!(scope.find(id).visible(), "{pane} {id}");
             }
         }
@@ -2668,24 +2668,18 @@ async fn sftp_controls_fit_small_window_in_light_dark_and_zoom(cx: &mut TestAppC
                 };
                 let (local, remote) = (top("local-pane"), top("remote-pane"));
                 assert_eq!(local, remote, "zoom {zoom}");
-                for (pane, transfer) in [("local-pane", "upload"), ("remote-pane", "download")] {
+                for pane in ["local-pane", "remote-pane"] {
                     let bounds = window.find((pane, SFTP_TAB)).bounds();
                     let scope = window.within((pane, SFTP_TAB));
                     assert!(scope.find("path-select").visible(), "{pane} at zoom {zoom}");
                     for id in [
                         "path-select",
-                        "bookmarks",
                         "up",
-                        "root",
-                        "home",
-                        "refresh",
                         "back",
                         "forward",
-                        transfer,
-                        "delete",
-                        "rename",
-                        "properties",
-                        "new",
+                        "refresh",
+                        "home",
+                        "hidden-files",
                     ] {
                         // Shown whole, or not at all when the pane is too
                         // narrow for it.

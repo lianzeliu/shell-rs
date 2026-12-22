@@ -154,14 +154,14 @@ workspace.layout.files:
   zh-CN: 文件管理
   en: Files
   ja: ファイル
-workspace.layout.hosts_tab:
+workspace.layout.hosts:
   zh-CN: 主机
   en: Hosts
   ja: ホスト
-workspace.layout.tools_tab:
-  zh-CN: 工具
-  en: Tools
-  ja: ツール
+workspace.layout.back_to_hosts:
+  zh-CN: 返回主机列表
+  en: Back to hosts
+  ja: ホスト一覧に戻る
 workspace.layout.empty_no_session:
   zh-CN: 还没有打开终端。连接一台主机后，这里显示它的文件。
   en: No terminal is open yet. Connect to a host and its files show here.

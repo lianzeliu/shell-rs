@@ -242,7 +242,7 @@ explorer.toolbar.hide_hidden_files:
   en: Hide hidden files
   ja: 隠しファイルを表示しない
 explorer.toolbar.home:
-  zh-CN: 主目录
+  zh-CN: 主页
   en: Home
   ja: ホーム
 explorer.toolbar.up:
@@ -265,18 +265,6 @@ explorer.toolbar.hidden:
   zh-CN: 隐藏
   en: Hidden
   ja: 隠し
-explorer.toolbar.upload:
-  zh-CN: 上传
-  en: Upload
-  ja: アップロード
-explorer.toolbar.download:
-  zh-CN: 下载
-  en: Download
-  ja: ダウンロード
-explorer.toolbar.properties:
-  zh-CN: 属性
-  en: Properties
-  ja: プロパティ
 explorer.command.upload:
   zh-CN: 上传…
   en: Upload…
@@ -293,18 +281,10 @@ explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
   en: The clipboard has no files. Copy the files or folders to upload in your file manager first
   ja: クリップボードにファイルがありません。アップロードするファイルやフォルダーを、先にファイルマネージャーでコピーしてください
-explorer.toolbar.upload_tip:
-  zh-CN: 上传所选项目
-  en: Upload the selected items
-  ja: 選択した項目をアップロード
 explorer.command.download:
   zh-CN: 下载…
   en: Download…
   ja: ダウンロード…
-explorer.toolbar.download_tip:
-  zh-CN: 下载所选项目
-  en: Download the selected items
-  ja: 選択した項目をダウンロード
 explorer.toolbar.choose_files:
   zh-CN: 选择文件上传…
   en: Choose files to upload…

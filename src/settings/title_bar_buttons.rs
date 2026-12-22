@@ -15,7 +15,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::app::{CatalogIcon, STATUS_ICON};
+use crate::app::CatalogIcon;
 use crate::i18n::t;
 
 use super::settings_panel::keywords;
@@ -196,12 +196,6 @@ fn tile(
 /// The button's icon, the title bar's.
 fn icon(button: TitleBarButton, cx: &App) -> Icon {
     match button {
-        TitleBarButton::Hosts => CatalogIcon::Server.into(),
-        TitleBarButton::Forwards => CatalogIcon::ArrowLeftRight.into(),
-        TitleBarButton::Credentials => CatalogIcon::KeyRound.into(),
-        TitleBarButton::Status => Icon::default().path(STATUS_ICON),
-        TitleBarButton::LocalTerminal => CatalogIcon::Terminal.into(),
-        TitleBarButton::LocalShells => IconName::ChevronDown.into(),
         TitleBarButton::QuickConnect => IconName::Search.into(),
         TitleBarButton::TemporaryConnection => CatalogIcon::Zap.into(),
         TitleBarButton::Theme if cx.theme().is_dark() => IconName::Sun.into(),
@@ -212,12 +206,6 @@ fn icon(button: TitleBarButton, cx: &App) -> Icon {
 /// The button's name, as its tooltip in the title bar has it.
 fn label(button: TitleBarButton) -> SharedString {
     match button {
-        TitleBarButton::Hosts => t!("workspace.title_bar.hosts"),
-        TitleBarButton::Forwards => t!("workspace.title_bar.forwards"),
-        TitleBarButton::Credentials => t!("workspace.title_bar.credentials"),
-        TitleBarButton::Status => t!("workspace.title_bar.status"),
-        TitleBarButton::LocalTerminal => t!("workspace.title_bar.new_local_terminal"),
-        TitleBarButton::LocalShells => t!("workspace.title_bar.choose_shell"),
         TitleBarButton::QuickConnect => t!("settings.title_bar.quick_connect"),
         TitleBarButton::TemporaryConnection => t!("settings.title_bar.temporary_connection"),
         TitleBarButton::Theme => t!("settings.title_bar.theme"),

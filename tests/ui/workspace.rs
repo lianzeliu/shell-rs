@@ -2026,26 +2026,43 @@ fn the_sidebars_keep_their_widths_until_reset(cx: &mut TestAppContext) {
 /// window down, including clicking the page already showing and switching
 /// back and forth.
 #[gpui_kit::test]
-fn right_sidebar_tabs_switch_pages(cx: &mut TestAppContext) {
+fn right_sidebar_tools_open_from_the_switch(cx: &mut TestAppContext) {
     let (handle, _workspace) = open_workspace(cx);
 
-    // Starts on the host page; clicking it again is a no-op.
+    // Fixed on the host list, no 主机/工具 tabs.
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("current-host").is_some());
-        window.click("right-tab-hosts", cx);
+        assert!(window.try_find("right-tab-hosts").is_none());
+        assert!(window.try_find("right-tab-tools").is_none());
+        window.click("tool-snippets", cx);
+    });
+    // The tool panel replaces the host list, with the fixed entries
+    // the title bar used to hold and a way back.
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_none());
+        for id in [
+            "show-forwards",
+            "show-credentials",
+            "open-status",
+            "new-local-terminal",
+            "choose-local-shell",
+        ] {
+            assert!(window.try_find(id).is_some(), "{id}");
+        }
+        window.click("show-forwards", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_none());
+        window.click("back-to-hosts", cx);
     });
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("current-host").is_some());
-        window.click("right-tab-tools", cx);
-    });
-    // The tools page replaces the host page; clicking it again is a no-op.
-    in_frame(cx, handle, |window, cx| {
-        assert!(window.try_find("current-host").is_none());
-        window.click("right-tab-tools", cx);
+        // The same tool icon again also returns to the hosts.
+        window.click("tool-snippets", cx);
     });
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("current-host").is_none());
-        window.click("right-tab-hosts", cx);
+        window.click("tool-snippets", cx);
     });
     in_frame(cx, handle, |window, _| {
         assert!(window.try_find("current-host").is_some());

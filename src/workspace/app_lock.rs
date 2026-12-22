@@ -52,6 +52,11 @@ impl Workspace {
         for explorer in self.explorers.values() {
             explorer.update(cx, |explorer, cx| explorer.close_find(cx));
         }
+        // The settings window is its own window, outside the lock
+        // screen's cover: it closes with the lock.
+        if let Some((handle, _)) = self.settings_window.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
         lock.update(cx, |lock, cx| lock.lock(cx));
     }
 

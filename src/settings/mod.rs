@@ -29,5 +29,5 @@ pub use model::{
     TerminalHighlightSettings, TerminalThemeSettings, TitleBarButton, TitleBarButtons,
     UpdateSettings, WindowSettings,
 };
-pub use settings_panel::{SettingsPanel, SettingsPanelEvent};
+pub use settings_panel::SettingsPanel;
 pub use store::{SettingsProblem, SettingsStore, SettingsStoreEvent};

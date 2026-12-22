@@ -251,6 +251,20 @@ pub fn mark_state(window: &gpui_kit::Window, mark: impl Into<ElementId>) -> Opti
 }
 
 /// Draw a frame, run `body` against it, and let what it started settle.
+/// The settings window's handle, once settings are open: they live in
+/// a window of their own, not a tab of the main one.
+pub fn settings_handle(
+    cx: &mut TestAppContext,
+    workspace: &Entity<Workspace>,
+) -> WindowHandle<Root> {
+    cx.update(|cx| {
+        workspace
+            .read(cx)
+            .settings_window()
+            .expect("settings window open")
+    })
+}
+
 pub fn in_frame<R>(
     cx: &mut TestAppContext,
     handle: WindowHandle<Root>,

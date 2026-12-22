@@ -178,10 +178,17 @@ async fn files_open_on_the_terminals_own_connection(cx: &mut TestAppContext) {
         assert!(window.try_find(("local-pane", FILES)).is_none());
         assert!(window.try_find(("explorer-tab", FILES)).is_none());
         let pane = window.within(("remote-pane", FILES));
-        // Narrow: no 目录列表 or 查找, and an upload button of its own.
+        // Narrow: no 目录列表 or 查找; uploads live on the right-click
+        // menu, and the navigation is 上级 first, 隐藏 last.
         assert!(pane.try_find("path-select").is_none());
         assert!(pane.try_find("find-files").is_none());
-        assert!(pane.try_find("choose-files").is_some());
+        assert!(pane.try_find("choose-files").is_none());
+        let nav = ["up", "back", "forward", "refresh", "home", "hidden-files"];
+        let lefts: Vec<_> = nav
+            .iter()
+            .map(|id| pane.find(*id).bounds().left())
+            .collect();
+        assert!(lefts.windows(2).all(|pair| pair[0] < pair[1]), "{lefts:?}");
     });
     cx.update(|cx| {
         let panel = sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).unwrap();
@@ -202,10 +209,10 @@ async fn files_open_on_the_terminals_own_connection(cx: &mut TestAppContext) {
     // The files live in the left sidebar now, always there; switching
     // the right sidebar away and back neither remakes nor reopens them.
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("right-tab-tools", cx)
+        window.click("tool-snippets", cx)
     });
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("right-tab-hosts", cx)
+        window.click("back-to-hosts", cx)
     });
     wait_for_path(cx, fixture.handle, FILES, "/home/tester").await;
     assert_eq!(*fixture.sftp.on_terminal.lock().unwrap(), 1);
@@ -666,7 +673,6 @@ async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppCont
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window.find("workspace-sidebar").bounds().right();
         assert!(window.find(("queue-entry", 1u64)).bounds().right() <= edge);
-        assert!(window.find("choose-files").bounds().right() <= edge);
     });
 
     let close = |cx: &mut TestAppContext| {
@@ -917,10 +923,10 @@ async fn files_asks_once_per_connection_to_set_up_folder_reporting(cx: &mut Test
 
     // Not again on this connection, shown again or not.
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("right-tab-tools", cx)
+        window.click("tool-snippets", cx)
     });
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("right-tab-hosts", cx)
+        window.click("back-to-hosts", cx)
     });
     settle(cx);
     in_frame(cx, fixture.handle, |window, _| {
