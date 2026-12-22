@@ -422,7 +422,8 @@ pub(super) fn description(tool: ToolKind) -> SharedString {
     match tool {
         ToolKind::Snippets => t!("settings.sidebar_tools.snippets"),
         ToolKind::History => t!("settings.sidebar_tools.history"),
-        ToolKind::Files => t!("settings.sidebar_tools.files"),
+        // Files lives in the left sidebar now; it is never offered here.
+        ToolKind::Files => SharedString::default(),
         ToolKind::Tmux => t!("settings.sidebar_tools.tmux"),
         ToolKind::Docker => t!("settings.sidebar_tools.docker"),
         ToolKind::Kubernetes => t!("settings.sidebar_tools.kubernetes"),

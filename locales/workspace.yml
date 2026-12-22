@@ -99,10 +99,6 @@ workspace.title_bar.credentials:
   zh-CN: 凭据
   en: Credentials
   ja: 認証情報
-workspace.title_bar.hide_sidebar:
-  zh-CN: 隐藏侧栏
-  en: Hide sidebar
-  ja: サイドバーを非表示
 workspace.title_bar.quick_connect:
   zh-CN: 快速连接…
   en: Find a host…
