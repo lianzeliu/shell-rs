@@ -268,7 +268,7 @@ impl ToolSidebar {
 
     /// Give the keyboard to the page showing: a list, ready to type in
     /// its search field, or the sidebar itself for the tools.
-    pub fn focus_page(&self, window: &mut Window, cx: &App) {
+    pub fn focus_page(&self, window: &mut Window, cx: &mut App) {
         let handle = match self.page {
             RightPage::Hosts => self.hosts.read(cx).focus_handle(cx),
             RightPage::Forwards => self.forwards.read(cx).focus_handle(cx),

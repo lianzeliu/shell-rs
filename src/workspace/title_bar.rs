@@ -141,6 +141,8 @@ pub fn render_title_bar(
                 t!("workspace.title_bar.credentials"),
             )
             .accessibility_label(t!("workspace.title_bar.credentials")),
+            // Never in `lists`: the tools page has no title-bar button.
+            RightPage::Tools => unreachable!("the tools page is not a list"),
         })
         .collect();
     let list_group = (!lists.is_empty()).then(|| {
@@ -154,7 +156,7 @@ pub fn render_title_bar(
                     Some(RightPage::Hosts) => Box::new(ToggleHostList),
                     Some(RightPage::Forwards) => Box::new(ToggleForwardList),
                     Some(RightPage::Credentials) => Box::new(ToggleCredentialList),
-                    None => return,
+                    Some(RightPage::Tools) | None => return,
                 };
                 lists_target.dispatch_action(action.as_ref(), window, cx);
             })

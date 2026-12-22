@@ -2109,7 +2109,7 @@ impl TerminalRuntime {
             let mut term = term.lock();
             let mut gutter = lock_gutter(&gutter);
             let before = gutter.before(&term, &replay);
-            parser.processor.advance(&mut term, &replay);
+            parser.processor.advance(&mut *term, &replay);
             gutter.after(&term, before, "", true);
         }
         thread::Builder::new()
@@ -2205,7 +2205,7 @@ impl TerminalRuntime {
                             let mut term = parser.term.lock();
                             let mut gutter = lock_gutter(&parser.gutter);
                             let before = gutter.before(&term, &bytes);
-                            parser.processor.advance(&mut term, &bytes);
+                            parser.processor.advance(&mut *term, &bytes);
                             gutter.after(&term, before, "", true);
                             drop(gutter);
                             drop(term);
