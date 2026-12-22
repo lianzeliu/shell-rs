@@ -680,7 +680,7 @@ fn open_link(
     url: &str,
     tab: Option<&str>,
 ) {
-    let link = shellrs::cli::OpenLink {
+    let link = shellrs::instance::OpenLink {
         url: url.into(),
         tab: tab.map(str::to_string),
         session: None,
@@ -1205,7 +1205,7 @@ async fn an_xshell_session_file_opens_a_terminal_as_a_link_does(cx: &mut TestApp
     let text = "[CONNECTION]\r\nPort=50022\r\nProtocol=SSH\r\nHost=10.0.0.9\r\n\
         [CONNECTION:AUTHENTICATION]\r\nPassword=dGVzdC1wYXNzd29yZA==\r\nMethod=2\r\n\
         UserName=test-user#test-verification\r\n";
-    let link = shellrs::cli::OpenLink {
+    let link = shellrs::instance::OpenLink {
         url: String::new(),
         tab: Some("测试会话".into()),
         session: Some(shellrs::host::SessionFile::from_read(
@@ -1255,7 +1255,7 @@ async fn a_session_file_that_cannot_be_read_says_why_and_opens_nothing(cx: &mut 
         Arc::new(RecordingRemoteProvider::default()),
         Arc::new(FakeConnectionTester::default()),
     );
-    let link = shellrs::cli::OpenLink {
+    let link = shellrs::instance::OpenLink {
         url: String::new(),
         tab: None,
         session: Some(shellrs::host::SessionFile::from_read(
@@ -1606,8 +1606,7 @@ async fn a_reconnected_terminal_keeps_what_it_showed(cx: &mut TestAppContext) {
                 .read(cx)
                 .terminal()
                 .read(cx)
-                .recent_text(100, cx)
-                .text
+                .screen_text(cx)
         })
     };
     cx.update_window(handle.into(), |_, window, cx| {
@@ -1625,8 +1624,7 @@ async fn a_reconnected_terminal_keeps_what_it_showed(cx: &mut TestAppContext) {
                 .read(cx)
                 .terminal()
                 .read(cx)
-                .recent_text(100, cx)
-                .text
+                .screen_text(cx)
                 .contains("run:2$")
     })
     .await;

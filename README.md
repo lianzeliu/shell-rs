@@ -154,20 +154,6 @@ Once installed, ShellRS keeps itself up to date: it checks, downloads and verifi
 4. The three icons after "ShellRS" in the title bar switch the sidebar between hosts, port forwards and credentials; click the one showing again to hide the sidebar.
 5. ⌘T (Ctrl+Shift+T) opens a local terminal. Drag a tab to the top, bottom, left or right edge of the tab area to split it.
 
-## For AI agents
-
-In Settings › External CLI, turn on Enable external CLI, then install the `shellrs` command and the Agent Skills. Your agent can then use the hosts you have saved:
-
-```sh
-shellrs hosts list -q web                          # list hosts and their IDs
-shellrs exec <ID> "uptime && df -h"                # run a command; the exit code is the remote one
-shellrs upload <ID> ./dist/app.tar.gz /opt/app/    # upload
-shellrs download <ID> /var/log/syslog ./logs/      # download
-shellrs sync <ID> ./dist /opt/app --delete         # sync a folder, skipping unchanged files
-```
-
-The command hands each request to the running ShellRS, which logs in with the saved settings and keychain. An unknown host or a missing password fails right away with a stable error code instead of a prompt that would hang the agent. See the [user manual](https://shellrs.com/docs/external-cli) for details.
-
 ## Building from source
 
 Install [rustup](https://rustup.rs). The repository's `rust-toolchain.toml` pins Rust 1.100.1, which rustup installs on the first build.
@@ -196,7 +182,6 @@ Not implemented yet:
 - Directory sync, filtering and a directory tree in SFTP
 - Keeping the Dock layout across restarts
 - Combining a jump host chain with a proxy, and HTTPS proxies
-- Managing port forwards and credentials through the external CLI
 - Code signing for the Windows installer
 
 ## Contributing

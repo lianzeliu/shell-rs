@@ -41,7 +41,6 @@ icon_assets!(
         // 插入路径 and 移动到… in the file lists (issue #198).
         TextCursorInput,
         FolderInput,
-        // The AI assistant's calls that run no command.
         ScrollText,
         FolderSymlink,
         FileSymlink,
@@ -111,11 +110,6 @@ icon_assets!(
         SquareDashedText,
         CopyPlus,
         CloudSync,
-        BotMessageSquare,
-        // AI 助手's 批准方式.
-        Hand,
-        ShieldCheck,
-        ShieldAlert,
         // Icons a promotion's text link may start with (`promotion::ICONS`).
         Smartphone,
         TabletSmartphone,

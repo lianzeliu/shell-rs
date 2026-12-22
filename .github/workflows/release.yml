@@ -230,17 +230,17 @@ jobs:
           # folder; Compress-Archive would drop it.
           $folder = Join-Path $env:RUNNER_TEMP "portable"
           New-Item -ItemType Directory -Force -Path (Join-Path $folder "data") | Out-Null
-          $files = "shellrs.exe", "shellrs-cli.exe", "conpty.dll", "OpenConsole.exe"
+          $files = "shellrs.exe", "conpty.dll", "OpenConsole.exe"
           Copy-Item ($files | ForEach-Object { "target\release\$_" }) $folder
           $zip = "$env:GITHUB_WORKSPACE\dist\ShellRS-$env:VERSION-windows-x86_64-portable.zip"
           Push-Location $folder
-          7z a -tzip -mx=9 $zip shellrs.exe shellrs-cli.exe conpty.dll OpenConsole.exe data
+          7z a -tzip -mx=9 $zip shellrs.exe conpty.dll OpenConsole.exe data
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           # The first path listed is the archive itself.
           $entries = 7z l -slt $zip | Select-String '^Path = ' |
             ForEach-Object { $_.Line.Substring(7) } | Select-Object -Skip 1
-          if (Compare-Object @($entries) @('OpenConsole.exe', 'conpty.dll', 'data', 'shellrs-cli.exe', 'shellrs.exe')) {
+          if (Compare-Object @($entries) @('OpenConsole.exe', 'conpty.dll', 'data', 'shellrs.exe')) {
             Write-Error "The portable zip holds: $($entries -join ', ')"
             exit 1
           }

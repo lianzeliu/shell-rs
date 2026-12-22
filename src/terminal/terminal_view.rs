@@ -680,19 +680,8 @@ impl TerminalView {
         self.engine.read(cx).exec(command)
     }
 
-    /// Take up an `exec --terminal` run; see [`TerminalEngine::run_command`].
-    pub fn run_command(&self, run: super::RunHandle, cx: &App) -> Result<(), super::RunFailure> {
-        self.engine.read(cx).run_command(run)
-    }
-
     pub fn screen_text(&self, cx: &App) -> String {
         self.engine.read(cx).snapshot().visible_text()
-    }
-
-    /// The last `lines` rows of output, as plain text, for the AI
-    /// assistant: history and screen, not just what is in view.
-    pub fn recent_text(&self, lines: usize, cx: &App) -> crate::terminal::TerminalText {
-        self.engine.read(cx).recent_text(lines)
     }
 
     /// Copy what is selected, and say whether anything was. The status bar

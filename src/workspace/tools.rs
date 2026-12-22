@@ -176,8 +176,7 @@ impl Workspace {
                             && shown.shows(*tool)
                             && tool.works_on(os)
                             && !(shell_only && tool.runs_commands())
-                            // Not beside Telnet or a serial line.
-                            && (*tool != ToolKind::Assistant || terminal.ssh)
+                        // Not beside Telnet or a serial line.
                     })
                     .collect()
             }
@@ -1073,7 +1072,6 @@ impl Workspace {
                 .update(cx, |tools, cx| tools.show(tool, window, cx));
         }
         // Before the page shows, so it never shows at the other width.
-        self.fit_right_sidebar(window, cx);
         let shown = self.tools.read(cx).page() == RightPage::Tools && target.is_some();
         self.tools
             .update(cx, |tools, cx| tools.set_target(target, shown, cx));

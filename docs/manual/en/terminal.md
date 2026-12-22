@@ -9,7 +9,7 @@ Each remote terminal and SFTP tab shows its own connection state. A colored icon
 
 **Verify the host key on the first connection.** “Trust and connect” saves the key in ShellRS’s own `known_hosts`. There’s no further prompt while the key matches.
 
-A different fingerprint can mean a reinstall, a key change or an impersonator. Choose “Cancel” if unsure. After verifying the new fingerprint, use “Update and connect” to replace the old keys. “Test connection”, the external CLI and automatic port forward retries report the mismatch without prompting. Connect in ShellRS to review it first.
+A different fingerprint can mean a reinstall, a key change or an impersonator. Choose “Cancel” if unsure. After verifying the new fingerprint, use “Update and connect” to replace the old keys. “Test connection” and automatic port forward retries report the mismatch without prompting. Connect in ShellRS to review it first.
 
 **Disconnecting and reconnecting**
 
@@ -211,7 +211,7 @@ Use XMODEM or YMODEM with U-Boot (`loadx`, `loady`), microcontroller boot loader
 **Neither protocol escapes control characters.** XON/XOFF serial flow control and programs like tmux, screen and telnet clients can prevent transfers. Turn off software flow control, leave the interfering program or use ZMODEM where supported.
 
 1. Start the send or receive command on the other end first. ShellRS cannot detect the start automatically.
-2. Right-click the terminal, choose “Transfer files” and select an action below. These items are unavailable during another transfer or a command from the CLI or AI assistant.
+2. Right-click the terminal, choose “Transfer files” and select an action below. These items are unavailable during another transfer.
 3. Watch progress and results in the terminal. Ctrl+C cancels, all other keys are ignored and incomplete files are deleted.
 
 | Menu item | Action and result |

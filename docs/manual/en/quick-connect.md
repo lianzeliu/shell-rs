@@ -21,4 +21,4 @@ Use “Quick connect” for a one-time direct connection. To save a host or use 
 
 The usual tools for the protocol remain available. For SSH you can duplicate the session, open SFTP, reconnect and use the right sidebar. The tab menu omits “Edit host…”.
 
-The connection stays out of the host list, Recent and the database. While any of its terminal or SFTP tabs remain open, the [external CLI](external-cli.md) lists its ID in `shellrs hosts list` with `"temporary": true` in JSON or “(not saved)” in the group column. Closing the last tab removes the connection.
+The connection stays out of the host list, Recent and the database. Closing the last tab removes the connection.

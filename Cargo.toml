@@ -8,19 +8,12 @@ license = "GPL-3.0-only"
 repository = "https://github.com/since2006/shell-rs"
 default-run = "shellrs"
 
-# The app. On macOS and Linux it doubles as the `shellrs` command when
-# started with arguments.
+# The app.
 [[bin]]
 name = "shellrs"
 path = "src/main.rs"
 
-# The `shellrs` command on its own, as a console program: Windows needs it,
-# because the app is a GUI program there and has no console to print to.
-[[bin]]
-name = "shellrs-cli"
-path = "src/bin/shellrs-cli.rs"
-
-# The sync, SSH, hosts, assistant and monitor cores are crates of their own,
+# The sync, SSH, hosts and monitor cores are crates of their own,
 # under MIT, so the mobile apps can link them as well. Cargo commands here
 # build, test and lint them too.
 [workspace]
@@ -30,7 +23,6 @@ members = [
     "crates/shellrs-sync",
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
-    "crates/shellrs-assistant",
     "crates/shellrs-monitor",
     "crates/shellrs-mobile",
 ]
@@ -39,7 +31,6 @@ default-members = [
     "crates/shellrs-sync",
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
-    "crates/shellrs-assistant",
     "crates/shellrs-monitor",
 ]
 # Upstream crates with a patch of ours, see vendor/README.md: not ours to
@@ -93,7 +84,6 @@ base64 = "0.22"
 # Xshell session files (`.xsh`), in UTF-16 or a Chinese Windows' GBK.
 encoding_rs = "0.8"
 flate2 = "1"
-clap = { version = "4", features = ["derive"] }
 dirs = "6"
 # Canonical local paths without the `\\?\` prefix std adds on Windows.
 dunce = "1"
@@ -135,9 +125,6 @@ shellrs-ssh = { path = "crates/shellrs-ssh" }
 # The hosts, their database and the sync rounds; its own crate, under MIT,
 # so the mobile apps can link it too.
 shellrs-hosts = { path = "crates/shellrs-hosts" }
-# The AI assistant's model protocols, loop and conversations; its own crate,
-# under MIT, so the mobile apps can link it too.
-shellrs-assistant = { path = "crates/shellrs-assistant" }
 # What a host is asked about its load and processes, and what the answers
 # say; its own crate, under MIT, so the mobile apps can link it too.
 shellrs-monitor = { path = "crates/shellrs-monitor" }
@@ -248,7 +235,6 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 tar = { version = "0.4", default-features = false }
 # The hosts core's fixtures, such as a database in memory.
 shellrs-hosts = { path = "crates/shellrs-hosts", features = ["testing"] }
-shellrs-assistant = { path = "crates/shellrs-assistant", features = ["testing"] }
 
 # What the release workflow ships: smaller and faster than the default, at
 # the cost of a longer build.

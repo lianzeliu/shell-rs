@@ -5,10 +5,9 @@
 //! `/sessionname=名称` in front, or OSMS's `ShellRS /ini=… user@host:port
 //! /rawsettings PasswordPlain=…` without the scheme.
 //!
-//! Only told apart from the `shellrs` command's arguments here; the link
-//! itself is read by the app (`host::SshLink`), which says what is wrong
-//! with it in a notification. Opened again, ShellRS hands the link to the
-//! one already running, inside [`super::Request::Activate`].
+//! The link itself is read by the app (`host::SshLink`), which says what
+//! is wrong with it in a notification. Opened again, ShellRS hands the
+//! link to the one already running (see `super`).
 
 use std::ffi::OsString;
 use std::fmt;
@@ -92,9 +91,8 @@ const SESSION_NAME: &str = "sessionname";
 const RAW_SETTINGS: &str = "rawsettings";
 const PASSWORD_PLAIN: &str = "passwordplain";
 
-/// The link `args` (without the program) open, or `None` when they are the
-/// `shellrs` command's. Only the first argument decides, so `shellrs exec
-/// web "curl http://x"` stays a command: a link launch starts with one of
+/// The link `args` (without the program) open, or `None` when they name
+/// none. Only the first argument decides: a link launch starts with one of
 /// Xshell's options, one of WinSCP's switches, the link itself or a
 /// session file. A session file is read here, without a link.
 pub fn link_arguments(args: &[OsString]) -> Option<OpenLink> {
@@ -529,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_arguments_are_left_to_the_command() {
+    fn arguments_naming_no_link_open_none() {
         for args in [
             &[][..],
             &["list"],

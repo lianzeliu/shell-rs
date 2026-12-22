@@ -216,7 +216,6 @@ mod tests {
         let written = store.update_unnotified(|settings| {
             settings.appearance = Appearance::Dark;
             settings.app_lock_idle_minutes = 15;
-            settings.app_lock_allow_cli = true;
             settings.window.close_to_tray = true;
             settings.language = InterfaceLanguage::English;
             settings.terminal_interaction.cursor_style = crate::terminal::TerminalCursorStyle::Beam;
@@ -233,7 +232,6 @@ mod tests {
         assert!(problem.is_none());
         assert_eq!(reloaded.settings().appearance, Appearance::Dark);
         assert_eq!(reloaded.settings().app_lock_idle_minutes, 15);
-        assert!(reloaded.settings().app_lock_allow_cli);
         let folders = reloaded.settings().local_folders;
         assert_eq!(folders.start.as_deref(), Some("~/work"));
         assert_eq!(folders.download.as_deref(), Some("/picked"));

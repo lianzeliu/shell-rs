@@ -49,7 +49,7 @@ ShellRS 使用发布密钥验证更新清单的签名，再按清单核对安装
 
 ## Windows 便携版
 
-下载 `ShellRS-<版本>-windows-x86_64-portable.zip`。压缩包包含 `shellrs.exe`、`shellrs-cli.exe`、本地终端使用的 `conpty.dll` 和 `OpenConsole.exe`，以及空的 `data` 文件夹。
+下载 `ShellRS-<版本>-windows-x86_64-portable.zip`。压缩包包含 `shellrs.exe`、本地终端使用的 `conpty.dll` 和 `OpenConsole.exe`，以及空的 `data` 文件夹。
 
 **请先解压整个压缩包。** 直接在 zip 内运行 `shellrs.exe` 时，程序找不到旁边的 `data`，会将数据写入 `%APPDATA%\shellrs`。
 
@@ -69,12 +69,11 @@ ShellRS 使用发布密钥验证更新清单的签名，再按清单核对安装
 
 - 密码和私钥口令保存在 Windows 凭据管理器中，换电脑后需要重新输入。在他人电脑上使用时，如不希望留下密码，请将密码留空，每次连接时再输入。
 - 安装版和便携版共用凭据管理器。在其中一版删除主机或凭据、更改地址或用户名，可能清除另一版仍在使用的密码。下次连接时需要重新输入。
-- 安装外部 CLI 时添加的用户 PATH 条目和用户目录中的 Agent Skills 不随文件夹迁移。
 - Windows 首次发送系统通知时，会在注册表中记录通知身份（`HKCU\Software\Classes\AppUserModelId\com.shellrs.ShellRS.Portable`）。
 
 **更新便携版**
 
-更新程序按原文件名替换文件，请勿重命名 `shellrs.exe`。便携版在后台下载并校验更新。选择「重启并安装」或退出时，程序替换 `shellrs.exe`、`shellrs-cli.exe` 等文件，保留 `data` 和 `bin`。旧文件会临时改为 `.shellrs.exe.old-…` 这样的隐藏名称，新版本启动后删除。
+更新程序按原文件名替换文件，请勿重命名 `shellrs.exe`。便携版在后台下载并校验更新。选择「重启并安装」或退出时，程序替换 `shellrs.exe` 等文件，保留 `data`。旧文件会临时改为 `.shellrs.exe.old-…` 这样的隐藏名称，新版本启动后删除。
 
 目录不可写时无法自动更新。「前往下载页」提供便携版 zip。
 
@@ -104,7 +103,6 @@ tar -xzf ShellRS-<版本>-linux-x86_64-portable.tar.gz
 
 - 密码和私钥口令保存在系统钥匙串（Secret Service）中，换电脑后需要重新输入。在他人电脑上使用时，如不希望留下密码，请将密码留空，每次连接时再输入。
 - 便携版和 AppImage 共用钥匙串。在其中一版删除主机或凭据、更改地址或用户名，可能清除另一版仍在使用的密码。下次连接时需要重新输入。
-- Agent Skills 保存在用户目录中。安装外部 CLI 时创建的 `~/.local/bin/shellrs` 链接指向这份便携版的 `shellrs`。移动文件夹后需要重新安装 CLI。
 
 **更新便携版**
 

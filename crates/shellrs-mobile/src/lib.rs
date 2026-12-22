@@ -1,6 +1,6 @@
 //! ShellRS for the mobile apps: the SSH core (`shellrs-ssh`), the hosts
-//! core (`shellrs-hosts`), AI 助手's (`shellrs-assistant`) and the monitor
-//! core (`shellrs-monitor`) behind an interface Swift and Kotlin bindings are
+//! core (`shellrs-hosts`) and the monitor core (`shellrs-monitor`) behind
+//! an interface Swift and Kotlin bindings are
 //! generated from (UniFFI). This is the one interface the apps rely on,
 //! kept stable; the cores under it change as the desktop app needs.
 //!
@@ -15,7 +15,6 @@
 
 #[cfg(target_os = "android")]
 mod android;
-mod assistant;
 mod connection;
 mod core;
 mod events;
@@ -32,14 +31,6 @@ mod task;
 mod terminal;
 mod update;
 
-pub use assistant::{
-    AiPreset, AiPresetService, AiProtocol, AiProvider, AiProviderDraft, AiProviderProblem,
-    Approval, AssistantCall, AssistantContext, AssistantError, AssistantEvent, AssistantFailure,
-    AssistantMessage, AssistantSession, AssistantStart, AssistantToolCall, AssistantToolResult,
-    AssistantUsage, CallStatus, ConversationInfo, MessageRole, ProviderErrorKind, TurnEnd,
-    ai_common_models, ai_endpoint, ai_preset_of, ai_preset_service, ai_presets,
-    assistant_command_kinds,
-};
 pub use connection::{Connection, ConnectionEvent, ExecOutput};
 pub use core::{Core, CoreConfig, CoreError};
 pub use failure::*;

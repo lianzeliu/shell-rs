@@ -896,7 +896,7 @@ async fn a_local_terminals_shared_tools_are_where_a_remote_ones_are(cx: &mut Tes
 }
 
 #[gpui_kit::test]
-async fn projects_files_and_snippets_hidden_in_the_settings_leave_local_terminals_without_a_sidebar(
+async fn projects_and_snippets_hidden_in_the_settings_leave_local_terminals_without_a_sidebar(
     cx: &mut TestAppContext,
 ) {
     let (handle, workspace) = open_with_local(cx, projects_store(), fake_local_terminals());
@@ -914,15 +914,11 @@ async fn projects_files_and_snippets_hidden_in_the_settings_leave_local_terminal
         assert!(window.try_find("tool-snippets").is_some());
         assert!(window.try_find(("tool-sidebar-local", 1_u64)).is_none());
     });
-    // 文件 is still there, then nothing is.
+    // Then nothing is: 文件 is the left sidebar's, not this switch's.
     hide(ToolKind::Snippets, cx);
     in_frame(cx, handle, |window, _| {
         assert!(window.try_find("tool-snippets").is_none());
-        assert!(window.try_find("tool-files").is_some());
-    });
-    hide(ToolKind::Files, cx);
-    in_frame(cx, handle, |window, _| {
-        assert!(window.try_find("tool-switch").is_none());
+        assert!(window.try_find("tool-files").is_none());
         assert!(window.try_find(("tool-sidebar-local", 1_u64)).is_none());
     });
 }
@@ -938,7 +934,7 @@ async fn a_link_after_the_launch_opens_its_terminal_in_front(cx: &mut TestAppCon
     );
     // As `main` does once the window is open.
     cx.update_window(handle.into(), |_, window, cx| {
-        let link = shellrs::cli::OpenLink {
+        let link = shellrs::instance::OpenLink {
             url: "ssh://root@10.0.0.9".into(),
             tab: None,
             session: None,

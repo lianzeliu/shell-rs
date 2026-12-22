@@ -32,21 +32,19 @@ use crate::app::ExplorerDispatch as _;
 use crate::app::{
     CenterTab, ClearTerminal, CloseActiveTab, CloseEndedTerminal, CloseExplorer,
     CloseLocalTerminal, CloseSettings, CloseTabs, CloseTerminal, CollapseAllGroups, ConnectGroup,
-    ConnectHost, CopyAgentSkill, CopyHostAddress, CopyHostId, CopyTerminal, DeleteGroup,
-    DeleteHost, DisconnectTerminal, DismissTerminalFind, DuplicateFrontTerminal, DuplicateHost,
+    ConnectHost, CopyHostAddress, CopyHostId, CopyTerminal, DeleteGroup, DeleteHost,
+    DisconnectTerminal, DismissTerminalFind, DuplicateFrontTerminal, DuplicateHost,
     DuplicateTerminal, EditHost, ExpandAllGroups, ExplorerAction, ExplorerCommand,
-    ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal,
-    InstallAgentSkill, InstallCliCommand, MaximizeWindow, MoveHostNode, NewChildGroup, NewGroup,
-    NewHost, NewHostInGroup, NewLocalTerminal, NewLocalTerminalWith, NewTemporaryConnection,
-    OpenExplorer, OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal,
-    PasteTerminal, QuickConnect, ReconnectFrontTerminal, ReconnectTerminal, RefreshCliIntegration,
-    RemoveAgentSkill, RemoveCliCommand, RenameExplorer, RenameGroup, RenameLocalTerminal,
+    ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, MaximizeWindow,
+    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, NewLocalTerminal,
+    NewLocalTerminalWith, NewTemporaryConnection, OpenExplorer, OpenFrontTerminalSftp,
+    OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal, QuickConnect,
+    ReconnectFrontTerminal, ReconnectTerminal, RenameExplorer, RenameGroup, RenameLocalTerminal,
     RenameTerminal, RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown,
     ScrollTerminalPageUp, SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp,
     ToggleFrontSyncBrowsing, ToggleHiddenFiles, ToggleHostDetails, ToggleHostPanel, ToggleTheme,
     ToolKind, ZoomIn, ZoomOut, ZoomReset, ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
 };
-use crate::cli::{CliIntegration, CliServer, IntegrationPaths, SshCliBackend};
 use crate::connection::{
     ConnectionPrompt, ConnectionPromptField, ConnectionPromptKind, ConnectionPromptReply,
     ConnectionSecret, RememberedSecrets, SharedConnectionTester,
@@ -67,6 +65,7 @@ use crate::host::{
     open_quick_connect_dialog, open_temporary_connection_dialog,
 };
 use crate::i18n::t;
+use crate::instance::InstanceServer;
 use crate::promotion::{PromotionServices, Promotions};
 use crate::settings::{
     Appearance, DEFAULT_INTERFACE_FONT_SIZE, InterfaceSettings, SettingsPanel, SettingsPanelEvent,
@@ -192,8 +191,6 @@ pub struct Workspace {
     /// When each remote terminal's current connection came up, for the
     /// current-host block; watched here because no panel keeps it.
     pub(super) connected_since: HashMap<RemoteTerminalId, std::time::Instant>,
-    /// AI 助手's thread, client and conversations.
-    pub(super) assistant: Entity<crate::assistant::AssistantService>,
     pub(super) host_panel: Entity<HostPanel>,
     /// The port forwards that are running, each on a connection of its own.
     pub(super) forwards: Entity<ForwardManager>,
@@ -226,14 +223,10 @@ pub struct Workspace {
     pub(super) status_monitors: Entity<crate::status::StatusMonitors>,
     /// What the settings tab edits; the workspace applies it to the window.
     settings: Entity<SettingsStore>,
-    /// Where the `shellrs` command and the agent skills go, and whether
-    /// they are there. No paths in UI tests, so nothing reaches the home
-    /// directory unless a test hands it a temporary one.
-    cli_integration: Entity<CliIntegration>,
-    /// Answers the `shellrs` command. Production only: UI tests never
-    /// listen on the real socket.
-    pub(super) cli_server: Option<CliServer>,
-    pub(super) locked_links: Vec<crate::cli::OpenLink>,
+    /// Hears a second launch handing over its link. Production only: UI
+    /// tests never listen on the real socket.
+    pub(super) instance_server: Option<InstanceServer>,
+    pub(super) locked_links: Vec<crate::instance::OpenLink>,
     /// Looks for, downloads and installs newer versions. Without services
     /// in UI tests, so it never reaches the network unless a test hands it
     /// fakes.
@@ -245,8 +238,8 @@ pub struct Workspace {
     pub(super) sync: Entity<SyncService>,
     /// 应用 › 网络. Without a keychain and a network in UI tests.
     pub(super) network: super::network::NetworkServices,
-    /// 匿名使用统计. Production only, like the CLI server: UI tests hand in
-    /// one that only records.
+    /// 匿名使用统计. Production only, like the instance server: UI tests
+    /// hand in one that only records.
     pub(super) analytics: Option<super::analytics::Reporting>,
     local_terminal_provider: SharedLocalTerminalTransportProvider,
     /// What the title bar offers to open a local terminal with.
@@ -289,8 +282,6 @@ pub struct Workspace {
     /// `sidebar_widths.rs`.
     pub(super) sidebar_widths: crate::settings::SidebarWidths,
     pub(super) sidebar_widths_save: Option<Task<()>>,
-    /// The right sidebar is sized for AI 助手, which is wider.
-    pub(super) assistant_width: bool,
     /// Where 导入 reads `~/.ssh/config` and `known_hosts`. Production only:
     /// UI tests hand in a temporary one, so nothing reads the home
     /// directory.
@@ -315,14 +306,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_cli_server(store, settings, None, window, cx)
+        Self::new_with_instance_server(store, settings, None, window, cx)
     }
 
     /// Take over the activation listener reserved by the startup password gate.
-    pub fn new_with_cli_server(
+    pub fn new_with_instance_server(
         store: Entity<HostStore>,
         settings: Entity<SettingsStore>,
-        server: Option<CliServer>,
+        server: Option<InstanceServer>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -361,32 +352,21 @@ impl Workspace {
         );
         this.ssh_dir = dirs::home_dir().map(|home| home.join(".ssh"));
         this.set_status_provider(status, cx);
-        this.cli_integration.update(cx, |integration, cx| {
-            integration.set_paths(IntegrationPaths::system(), cx);
-            integration.update_outdated(cx);
-        });
-        let secrets = this.store.read(cx).secrets();
-        let backend = Arc::new(SshCliBackend::new(connector, sftp, secrets));
         let server = match server {
-            Some(server) => {
-                server.set_backend(backend);
-                Ok(server)
-            }
-            None => CliServer::start(crate::app::cli_socket_path(), backend),
+            Some(server) => Ok(server),
+            None => InstanceServer::reserve(crate::app::instance_socket_path()),
         };
         match server {
             Ok(server) => {
-                this.cli_server = Some(server);
-                this.serve_cli(window, cx);
-                this.serve_cli_runs(window, cx);
+                this.instance_server = Some(server);
+                this.serve_instance(window, cx);
             }
             Err(error) => notify_once_open(
-                Notification::error(error.to_string()).title(t!("workspace.cli.start_failed")),
+                Notification::error(error.to_string()).title(t!("workspace.instance.start_failed")),
                 window,
                 cx,
             ),
         }
-        this.sync_cli_server(cx);
         this.keep_window_place_on_quit(window, cx);
         this.compose.update(cx, |pane, _| {
             pane.keep_history(crate::app::compose_history_path())
@@ -404,10 +384,6 @@ impl Workspace {
             sync.set_services(crate::sync::system_services(proxy.clone()), cx)
         });
         this.set_promotion_services(PromotionServices::system(proxy.clone()), cx);
-        this.set_assistant_services(
-            crate::assistant::AssistantServices::system(&crate::app::data_dir(), proxy.clone()),
-            cx,
-        );
         if let Some(services) = AnalyticsServices::system(proxy) {
             let enabled = this.settings.read(cx).settings().analytics.enabled;
             this.set_analytics(Analytics::start(services, enabled), window, cx);
@@ -454,24 +430,6 @@ impl Workspace {
                 Some(STATUS_NOTE_DURATION),
                 cx,
             );
-        }
-    }
-
-    /// Tell the CLI server what it may use: whether 启用外部 CLI is on, and
-    /// the hosts as they are now.
-    fn sync_cli_server(&self, cx: &App) {
-        if let Some(server) = &self.cli_server {
-            let ready =
-                crate::app_lock::AppLock::global(cx).is_none_or(|lock| lock.read(cx).is_ready());
-            server.set_enabled(
-                ready
-                    && self
-                        .settings
-                        .read(cx)
-                        .settings()
-                        .is_external_cli_allowed(crate::app_lock::is_locked(cx)),
-            );
-            server.set_hosts(self.store.read(cx));
         }
     }
 
@@ -545,7 +503,7 @@ impl Workspace {
         });
         let credential_panel =
             cx.new(|cx| CredentialPanel::new(store.clone(), focus_handle.clone(), window, cx));
-        let left_files = cx.new(|cx| FileSidebar::new(cx));
+        let left_files = cx.new(FileSidebar::new);
         // A click on a host switches to its terminal, or connects: the
         // panel cannot tell the two apart, the workspace can. Deferred,
         // so the workspace is not updated from inside the panel's own
@@ -561,24 +519,12 @@ impl Workspace {
                 });
             }));
         });
-        let assistant = cx.new(|_| crate::assistant::AssistantService::new());
-        let assistant_panel = cx.new(|cx| {
-            crate::assistant::AssistantPanel::new(
-                store.clone(),
-                settings.clone(),
-                assistant.clone(),
-                focus_handle.clone(),
-                window,
-                cx,
-            )
-        });
         let tools = cx.new(|cx| {
             ToolSidebar::new(
                 store.clone(),
                 host_panel.clone(),
                 forward_panel,
                 credential_panel,
-                assistant_panel.clone(),
                 focus_handle.clone(),
                 window,
                 cx,
@@ -610,7 +556,6 @@ impl Workspace {
                 this.remember_sidebar_widths(cx);
             }),
             cx.observe_in(&store, window, |this, _, window, cx| {
-                this.sync_cli_server(cx);
                 // The system a host runs decides which tools it is offered.
                 this.sync_tool_sidebar(window, cx);
                 cx.notify()
@@ -646,7 +591,6 @@ impl Workspace {
                 if !settings.read(cx).settings().local_terminal.keep_output {
                     this.store.read(cx).forget_kept_outputs();
                 }
-                this.sync_cli_server(cx);
                 this.sync_network(cx);
                 this.sync_updater(cx);
                 this.follow_sync_settings(cx);
@@ -811,9 +755,7 @@ impl Workspace {
         }
         let center_empty =
             terminals.is_empty() && local_terminals.is_empty() && status_tab.is_none();
-        // No tool is shown yet: the right sidebar is sized for AI 助手 as
-        // it comes to show it.
-        let (left_width, right_width) = opening_widths(launch_settings.sidebar_widths, false);
+        let (left_width, right_width) = opening_widths(launch_settings.sidebar_widths);
 
         dock_area.update(cx, |area, cx| {
             // With nothing to show, the center keeps the empty layout the
@@ -849,7 +791,6 @@ impl Workspace {
             lock.update(cx, |lock, cx| lock.record_activity(cx));
             Self::watch_idle_lock(lock.clone(), window, cx);
             subscriptions.push(cx.observe_in(&lock, window, |this, _, window, cx| {
-                this.sync_cli_server(cx);
                 if !crate::app_lock::is_locked(cx) {
                     for link in std::mem::take(&mut this.locked_links) {
                         this.open_link(link, window, cx);
@@ -861,12 +802,6 @@ impl Workspace {
         // arrives as events, once the workspace is there to show it.
         forwards.update(cx, |forwards, cx| forwards.start_automatic(cx));
 
-        subscriptions.push(cx.subscribe(
-            &assistant_panel,
-            |this, _, event: &crate::assistant::AssistantPanelEvent, _| match event {
-                crate::assistant::AssistantPanelEvent::Count(counter) => this.count(*counter),
-            },
-        ));
         let mut this = Self {
             store,
             dock_area,
@@ -874,7 +809,6 @@ impl Workspace {
             left_files,
             tools,
             connected_since: HashMap::new(),
-            assistant,
             host_panel,
             forwards,
             recent,
@@ -890,8 +824,7 @@ impl Workspace {
             status_tab: None,
             status_monitors,
             settings,
-            cli_integration: cx.new(|_| CliIntegration::new(None)),
-            cli_server: None,
+            instance_server: None,
             locked_links: Vec::new(),
             updater,
             promotions,
@@ -921,7 +854,6 @@ impl Workspace {
             notice_times: HashMap::new(),
             sidebar_widths: launch_settings.sidebar_widths,
             sidebar_widths_save: None,
-            assistant_width: false,
             ssh_dir: None,
             recording_folder: None,
             status_note: None,
@@ -1143,11 +1075,6 @@ impl Workspace {
     /// The running port forwards, for tests.
     pub fn forwards(&self) -> &Entity<ForwardManager> {
         &self.forwards
-    }
-
-    /// Tests hand it a temporary home and bin directory.
-    pub fn cli_integration(&self) -> &Entity<CliIntegration> {
-        &self.cli_integration
     }
 
     pub fn updater(&self) -> &Entity<Updater> {
@@ -1915,14 +1842,9 @@ impl Workspace {
             return;
         }
         let store = self.settings.clone();
-        let integration = self.cli_integration.clone();
-        // Something may have been installed or removed since last time.
-        integration.update(cx, |integration, cx| integration.refresh(cx));
         let updater = self.updater.clone();
         let sync = self.sync.clone();
-        let hosts = self.store.clone();
-        let panel =
-            cx.new(|cx| SettingsPanel::new(store, hosts, integration, updater, sync, window, cx));
+        let panel = cx.new(|cx| SettingsPanel::new(store, updater, sync, window, cx));
         let subscription = cx.subscribe_in(
             &panel,
             window,
@@ -1949,116 +1871,6 @@ impl Workspace {
         self.dock_area.update(cx, |area, cx| {
             area.add_panel_view(panel_handle(panel), DockPlacement::Center, None, window, cx);
         });
-    }
-
-    fn on_install_cli_command(
-        &mut self,
-        _: &InstallCliCommand,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.change_cli_integration(
-            t!("workspace.cli.install_command_failed"),
-            crate::cli::install_binary,
-            window,
-            cx,
-        );
-    }
-
-    fn on_remove_cli_command(
-        &mut self,
-        _: &RemoveCliCommand,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.change_cli_integration(
-            t!("workspace.cli.remove_command_failed"),
-            crate::cli::remove_binary,
-            window,
-            cx,
-        );
-    }
-
-    fn on_install_agent_skill(
-        &mut self,
-        action: &InstallAgentSkill,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let agent = action.0;
-        self.change_cli_integration(
-            t!("workspace.cli.install_skill_failed"),
-            move |paths| crate::cli::install_skill(paths, agent),
-            window,
-            cx,
-        );
-    }
-
-    fn on_remove_agent_skill(
-        &mut self,
-        action: &RemoveAgentSkill,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let agent = action.0;
-        self.change_cli_integration(
-            t!("workspace.cli.remove_skill_failed"),
-            move |paths| crate::cli::remove_skill(paths, agent),
-            window,
-            cx,
-        );
-    }
-
-    fn on_refresh_cli_integration(
-        &mut self,
-        _: &RefreshCliIntegration,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.cli_integration
-            .update(cx, |integration, cx| integration.refresh(cx));
-    }
-
-    fn on_copy_agent_skill(
-        &mut self,
-        _: &CopyAgentSkill,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.write_to_clipboard(ClipboardItem::new_string(crate::cli::SKILL.to_string()));
-        window.push_notification(Notification::success(t!("workspace.cli.skill_copied")), cx);
-    }
-
-    /// Install or remove part of the external CLI off the main thread, then
-    /// look again at what is there. Installing the command can wait on the
-    /// system's administrator prompt.
-    fn change_cli_integration(
-        &mut self,
-        failure: SharedString,
-        change: impl FnOnce(&IntegrationPaths) -> std::io::Result<()> + Send + 'static,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let integration = self.cli_integration.clone();
-        let Some(paths) = integration.read(cx).paths().cloned() else {
-            return;
-        };
-        cx.spawn_in(window, async move |_, cx| {
-            let result = cx.background_spawn(async move { change(&paths) }).await;
-            let _ = cx.update(|window, cx| {
-                match result {
-                    // The user closed the administrator prompt.
-                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                    Err(error) => window.push_notification(
-                        Notification::error(error.to_string()).title(failure),
-                        cx,
-                    ),
-                    Ok(()) => {}
-                }
-                integration.update(cx, |integration, cx| integration.refresh(cx));
-            });
-        })
-        .detach();
     }
 
     pub(super) fn on_close_settings(
@@ -3776,14 +3588,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_reconnect_status_host))
             .on_action(cx.listener(Self::on_open_terminal_from_status))
             .on_action(cx.listener(Self::on_open_sftp_from_status))
-            .on_action(cx.listener(Self::on_install_cli_command))
-            .on_action(cx.listener(Self::on_remove_cli_command))
-            .on_action(cx.listener(Self::on_install_agent_skill))
             .on_action(cx.listener(Self::on_set_file_size_format))
             .on_action(cx.listener(Self::on_toggle_hidden_files))
             .on_action(cx.listener(Self::on_toggle_host_details))
-            .on_action(cx.listener(Self::on_remove_agent_skill))
-            .on_action(cx.listener(Self::on_refresh_cli_integration))
             .on_action(cx.listener(Self::on_check_for_updates))
             .on_action(cx.listener(Self::on_download_update))
             .on_action(cx.listener(Self::on_show_update))
@@ -3804,7 +3611,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_change_sync_password))
             .on_action(cx.listener(Self::on_turn_off_sync))
             .on_action(cx.listener(Self::on_remove_sync_device))
-            .on_action(cx.listener(Self::on_copy_agent_skill))
             .on_action(cx.listener(Self::on_close_settings))
             .on_action(cx.listener(Self::on_close_active_tab))
             .on_action(cx.listener(Self::on_next_tab))
@@ -3861,28 +3667,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_end_process))
             .on_action(cx.listener(Self::on_show_process))
             .on_action(cx.listener(Self::on_refresh_services))
-            .on_action(cx.listener(Self::on_new_ai_provider))
-            .on_action(cx.listener(Self::on_edit_ai_provider))
-            .on_action(cx.listener(Self::on_delete_ai_provider))
-            .on_action(cx.listener(Self::on_set_default_ai_model))
-            .on_action(cx.listener(Self::on_set_assistant_approval))
-            .on_action(cx.listener(Self::on_set_conversation_approval))
-            .on_action(cx.listener(Self::on_set_conversation_run_in))
-            .on_action(cx.listener(Self::on_use_ai_model))
-            .on_action(cx.listener(Self::on_open_assistant_settings))
-            .on_action(cx.listener(Self::on_send_assistant_message))
-            .on_action(cx.listener(Self::on_stop_assistant))
-            .on_action(cx.listener(Self::on_continue_assistant))
-            .on_action(cx.listener(Self::on_new_assistant_conversation))
-            .on_action(cx.listener(Self::on_open_assistant_conversation))
-            .on_action(cx.listener(Self::on_delete_assistant_conversation))
-            .on_action(cx.listener(Self::on_delete_all_assistant_conversations))
-            .on_action(cx.listener(Self::on_run_assistant_call))
-            .on_action(cx.listener(Self::on_deny_assistant_call))
-            .on_action(cx.listener(Self::on_insert_assistant_call))
-            .on_action(cx.listener(Self::on_toggle_assistant_call_details))
-            .on_action(cx.listener(Self::on_open_assistant_link))
-            .on_action(cx.listener(Self::on_copy_assistant_text))
             .on_action(cx.listener(Self::on_show_service))
             .on_action(cx.listener(Self::on_control_service))
             .on_action(cx.listener(Self::on_refresh_history))

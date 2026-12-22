@@ -10,21 +10,20 @@ use shellrs_sync::DeviceId;
 use super::{CatalogIcon, DOCKER_ICON};
 use crate::i18n::t;
 use crate::{
-    cli::AgentKind,
     docker::{ContainerCommand, ContainerSubject, DockerObject},
     editor::EditorId,
     explorer::{ExplorerId, FileSizeFormat, PaneSide},
     host::{
-        AiProviderId, CredentialId, ForwardId, GroupId, HostId, HostNode, NodeDrop,
-        SavedTerminalId, SnippetCategoryId, SnippetDrop, SnippetId, SnippetNode, TerminalDrop,
-        TerminalGroupId, TerminalNode,
+        CredentialId, ForwardId, GroupId, HostId, HostNode, NodeDrop, SavedTerminalId,
+        SnippetCategoryId, SnippetDrop, SnippetId, SnippetNode, TerminalDrop, TerminalGroupId,
+        TerminalNode,
     },
     kubernetes::KubernetesCommand,
     monitor::MonitorDetail,
     network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
-    settings::{AssistantApproval, AssistantRunIn, StatusGroupFilter, StatusView},
+    settings::{StatusGroupFilter, StatusView},
     status::{ContainerOrder, ProcessOrder, StatusRing},
     terminal::{LocalTerminalId, RemoteTerminalId},
 };
@@ -169,20 +168,6 @@ gpui_kit::actions!(
         RefreshGpu,
         /// 应用 › 网络: open 代理服务器.
         EditProxyServer,
-        /// AI 助手: open 新建模型服务.
-        NewAiProvider,
-        /// AI 助手: open 设置 › AI 助手, where it is set up and turned on.
-        OpenAssistantSettings,
-        /// AI 助手: send what the panel's composer holds.
-        SendAssistantMessage,
-        /// AI 助手: stop the turn going on and the commands it runs.
-        StopAssistant,
-        /// AI 助手: go on after a limit stopped the turn.
-        ContinueAssistant,
-        /// AI 助手: start a new conversation beside the terminal in front.
-        NewAssistantConversation,
-        /// Ask first, then delete every conversation of AI 助手.
-        DeleteAllAssistantConversations,
         /// 全部展开 in GPU/NPU, or 全部收起 when every device is unfolded.
         ToggleAllGpuDevices,
         /// Read the tmux sessions of the SSH terminal's host again.
@@ -307,14 +292,6 @@ gpui_kit::actions!(
         FitPreview,
         /// Show the previewed image at its own size (100%).
         ActualSizePreview,
-        /// Put the `shellrs` command on the PATH.
-        InstallCliCommand,
-        /// Take the `shellrs` command off the PATH.
-        RemoveCliCommand,
-        /// Look again at what of the external CLI is installed.
-        RefreshCliIntegration,
-        /// Copy the agent skill's text to the clipboard.
-        CopyAgentSkill,
         /// Look for a newer ShellRS now.
         CheckForUpdates,
         /// Download the newer ShellRS that was found.
@@ -359,14 +336,6 @@ gpui_kit::actions!(
     ]
 );
 
-/// One model of a model service: the service by its public id, and the
-/// model by its name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AiModelChoice {
-    pub provider: String,
-    pub model: String,
-}
-
 /// Commands that carry the id of what they act on.
 macro_rules! id_actions {
     ($($(#[$doc:meta])* $name:ident($id:ty);)*) => {
@@ -380,39 +349,9 @@ macro_rules! id_actions {
 }
 
 id_actions! {
-    /// Open the edit dialog of a model service.
-    EditAiProvider(AiProviderId);
-    /// Ask first, then delete a model service and its key.
-    DeleteAiProvider(AiProviderId);
-    /// Make a model the one new conversations use.
-    SetDefaultAiModel(AiModelChoice);
-    /// Use a model in the conversation in front.
-    UseAiModel(AiModelChoice);
     /// 应用 › 网络 › 代理; 手动设置 asks for the server first when there is
     /// none.
     SetProxyMode(ProxyMode);
-    /// 批准方式 in the settings; asks first before full access.
-    SetAssistantApproval(AssistantApproval);
-    /// 批准方式 of the conversation in front; asks first before full access.
-    SetConversationApproval(AssistantApproval);
-    /// 执行方式 of the conversation in front.
-    SetConversationRunIn(AssistantRunIn);
-    /// Open a saved conversation, by its public id, beside the terminal in
-    /// front.
-    OpenAssistantConversation(String);
-    /// Ask first, then delete a saved conversation, by its public id.
-    DeleteAssistantConversation(String);
-    /// Turn a call down.
-    DenyAssistantCall(String);
-    /// Put a command the assistant asks to run into the terminal instead.
-    InsertAssistantCall(String);
-    /// Show or hide what a call read or printed.
-    ToggleAssistantCallDetails(String);
-    /// Ask first, then open a link of the assistant's answer.
-    OpenAssistantLink(String);
-    /// Copy text of the assistant's conversation: what is selected in it,
-    /// a message or a command.
-    CopyAssistantText(String);
     /// Open a new terminal connection for a host.
     ConnectHost(HostId);
     /// Open a new SFTP tab for a host, like a new terminal connection.
@@ -543,10 +482,6 @@ id_actions! {
     /// goes.
     RemoveSyncDevice(DeviceId);
 
-    /// Install (or update) the agent skill for one agent.
-    InstallAgentSkill(AgentKind);
-    /// Remove the agent skill of one agent.
-    RemoveAgentSkill(AgentKind);
 
     /// Show the SFTP 大小 column in another format, from its title's menu.
     SetFileSizeFormat(FileSizeFormat);
@@ -709,15 +644,6 @@ pub struct EndProcess {
     pub force: bool,
 }
 
-/// Run a call the assistant asks about; with `remember`, the same call is
-/// not asked about again in the conversation.
-#[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = shellrs, no_json)]
-pub struct RunAssistantCall {
-    pub id: String,
-    pub remember: bool,
-}
-
 /// Start, stop or restart a service of the host of the SSH terminal in
 /// front, or enable or disable it at boot; asks first before stopping or
 /// restarting it.
@@ -814,8 +740,6 @@ pub enum ToolKind {
     Snippets,
     History,
     Files,
-    /// AI 助手, beside SSH terminals.
-    Assistant,
     Tmux,
     Docker,
     Kubernetes,
@@ -829,11 +753,10 @@ pub enum ToolKind {
 }
 
 impl ToolKind {
-    pub const ALL: [ToolKind; 13] = [
+    pub const ALL: [ToolKind; 12] = [
         ToolKind::Snippets,
         ToolKind::History,
         ToolKind::Files,
-        ToolKind::Assistant,
         ToolKind::Tmux,
         ToolKind::Docker,
         ToolKind::Kubernetes,
@@ -853,7 +776,6 @@ impl ToolKind {
             ToolKind::Snippets => "snippets",
             ToolKind::History => "history",
             ToolKind::Files => "files",
-            ToolKind::Assistant => "assistant",
             ToolKind::Tmux => "tmux",
             ToolKind::Docker => "docker",
             ToolKind::Kubernetes => "kubernetes",
@@ -883,7 +805,6 @@ impl ToolKind {
             ToolKind::Snippets => t!("tools.kind.snippets"),
             ToolKind::History => t!("tools.kind.history"),
             ToolKind::Files => t!("tools.kind.files"),
-            ToolKind::Assistant => t!("tools.kind.assistant"),
             ToolKind::Tmux => "tmux".into(),
             ToolKind::Docker => "Docker".into(),
             ToolKind::Kubernetes => "Kubernetes".into(),
@@ -909,7 +830,6 @@ impl ToolKind {
             ToolKind::History => CatalogIcon::RotateCcwClock,
             // Not the SFTP button's folder tree, which opens a tab.
             ToolKind::Files => CatalogIcon::Folder,
-            ToolKind::Assistant => CatalogIcon::BotMessageSquare,
             ToolKind::Tmux => CatalogIcon::Layers,
             ToolKind::Docker => return DOCKER_ICON.into(),
             ToolKind::Kubernetes => CatalogIcon::ShipWheel,

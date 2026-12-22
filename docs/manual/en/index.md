@@ -38,7 +38,7 @@ Only one instance can use a data folder at a time. This prevents concurrent chan
 
 | System | Closing the window | Restore or quit |
 | --- | --- | --- |
-| macOS | Hides the window and keeps tabs, connections, SFTP transfers, forwards and the external CLI active. | Click the Dock icon to restore. Press ⌘Q or right-click the Dock icon and choose “Quit” to exit. |
+| macOS | Hides the window and keeps tabs, connections, SFTP transfers and forwards active. | Click the Dock icon to restore. Press ⌘Q or right-click the Dock icon and choose “Quit” to exit. |
 | Windows | Quits by default. “Minimize to tray on close” keeps connections, transfers and forwards running. | Click the tray icon or choose “Show window” to restore. Choose “Quit” to exit. |
 | Linux | Quits ShellRS. | Launch ShellRS again. |
 

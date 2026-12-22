@@ -509,8 +509,9 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
 
 /// 设置 › 终端 › 侧栏功能: a drag onto another tool lines them up, the
 /// switch beside a remote terminal follows while the one beside a local
-/// terminal keeps its three where they were, a drop on its own row's space
-/// goes to the row's end, and 恢复默认 takes the order back as well.
+/// terminal keeps its own where they were, a drop on its own row's space
+/// goes to the row's end, and 恢复默认 takes the order back as well. 文件
+/// is the left sidebar's and has no tile here.
 #[gpui_kit::test]
 fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);
@@ -530,9 +531,13 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
         });
     };
     open(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("sidebar-tool-files").is_none());
+        assert!(window.try_find("sidebar-tool-assistant").is_none());
+    });
     in_frame(cx, handle, |window, cx| {
-        // 文件 onto 命令片段: a drop on its left half puts it before.
-        window.drag_to("sidebar-tool-files", "sidebar-tool-snippets", cx)
+        // 历史命令 onto 命令片段: a drop on its left half puts it before.
+        window.drag_to("sidebar-tool-history", "sidebar-tool-snippets", cx)
     });
     let order = workspace.read_with(cx, |workspace, cx| {
         workspace
@@ -542,9 +547,9 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
             .sidebar_tools
             .order()
     });
-    assert_eq!(order[0], ToolKind::Files);
+    assert_eq!(order[0], ToolKind::History);
     assert_eq!(order[1], ToolKind::Snippets);
-    assert_eq!(order[2], ToolKind::History);
+    assert!(!order.contains(&ToolKind::Files));
 
     in_frame(cx, handle, |window, cx| {
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
@@ -552,15 +557,13 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, _| {
         // The switch, top to bottom, follows the order.
         assert!(
-            window.find("tool-files").bounds().top() < window.find("tool-snippets").bounds().top()
+            window.find("tool-history").bounds().top()
+                < window.find("tool-snippets").bounds().top()
         );
-        assert!(
-            window.find("tool-snippets").bounds().top()
-                < window.find("tool-history").bounds().top()
-        );
+        assert!(window.try_find("tool-files").is_none());
     });
 
-    // A local terminal keeps 命令片段, 项目, 文件, whatever the drag did.
+    // A local terminal keeps 命令片段 and 项目, whatever the drag did.
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
@@ -569,9 +572,7 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
             window.find("tool-snippets").bounds().top()
                 < window.find("tool-projects").bounds().top()
         );
-        assert!(
-            window.find("tool-projects").bounds().top() < window.find("tool-files").bounds().top()
-        );
+        assert!(window.try_find("tool-files").is_none());
     });
 
     // Let go on its own row's space, a tool goes to the row's end, after
@@ -585,7 +586,7 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
         );
         let blank = point(row.right() - px(8.), last.center().y);
         assert!(blank.x > last.right() + px(8.), "room after 项目");
-        let from = window.find("sidebar-tool-files").bounds().center();
+        let from = window.find("sidebar-tool-history").bounds().center();
         window.drag(from, blank, cx);
     });
     let order = workspace.read_with(cx, |workspace, cx| {
@@ -597,12 +598,12 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
             .order()
     });
     assert_eq!(order[0], ToolKind::Snippets);
-    assert_eq!(&order[11..], [ToolKind::Projects, ToolKind::Files]);
+    assert_eq!(&order[9..], [ToolKind::Projects, ToolKind::History]);
     in_frame(cx, handle, |window, _| {
         assert!(
             window
                 .within("sidebar-tools-shown")
-                .try_find("sidebar-tool-files")
+                .try_find("sidebar-tool-history")
                 .is_some()
         );
     });
@@ -617,7 +618,8 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
     });
     in_frame(cx, handle, |window, _| {
         assert!(
-            window.find("tool-snippets").bounds().top() < window.find("tool-files").bounds().top(),
+            window.find("tool-snippets").bounds().top()
+                < window.find("tool-history").bounds().top(),
             "back to the usual order"
         );
     });

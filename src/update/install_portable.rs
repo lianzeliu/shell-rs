@@ -1,6 +1,6 @@
 //! A portable copy, on Windows or Linux: a folder holding the program and
 //! the `data` folder, updated from the release's portable package. On
-//! Windows that is a zip of `shellrs.exe`, its console program and ConPTY;
+//! Windows that is a zip of `shellrs.exe` and ConPTY;
 //! on Linux a tar.gz of `shellrs` in a `ShellRS` folder, the folder a
 //! person gets by unpacking it.
 //!
@@ -12,8 +12,8 @@
 //! program. The version that starts then deletes what was moved aside, the
 //! old process being gone by then. Linux would let the files be replaced
 //! outright; moving them aside there too keeps a failed step undoable.
-//! Nothing under `data`, or `bin` with the `shellrs` command on the PATH,
-//! is ever touched.
+//! Nothing under `data`, or `bin` from a copy that had the `shellrs`
+//! command on the PATH, is ever touched.
 
 use std::ffi::OsString;
 use std::fs;
@@ -152,7 +152,8 @@ impl Installer for PortableInstaller {
 }
 
 /// Whether a part of the package is left out: the person's data, the
-/// command on the PATH, and hidden names, which are for moving things aside.
+/// `bin` an older copy put on the PATH, and hidden names, which are for
+/// moving things aside.
 fn left_out(name: &str) -> bool {
     name.starts_with('.')
         || name.eq_ignore_ascii_case(PORTABLE_DATA)
@@ -415,7 +416,7 @@ mod tests {
     fn portable() -> (tempfile::TempDir, PathBuf) {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("shellrs.exe"), "old").unwrap();
-        fs::write(root.path().join("shellrs-cli.exe"), "old cli").unwrap();
+        fs::write(root.path().join("helper.exe"), "old helper").unwrap();
         fs::create_dir_all(root.path().join("data/updates/0.2.0")).unwrap();
         fs::write(root.path().join("data/shellrs.db"), "hosts").unwrap();
         fs::create_dir(root.path().join("bin")).unwrap();
@@ -497,7 +498,7 @@ mod tests {
             &download,
             &[
                 ("shellrs.exe", Some("new")),
-                ("shellrs-cli.exe", Some("new cli")),
+                ("helper.exe", Some("new helper")),
                 ("data/", None),
                 ("Data/shellrs.db", Some("empty")),
                 ("bin/shellrs.exe", Some("other")),
@@ -506,7 +507,7 @@ mod tests {
         );
         let installer = PortableInstaller::new(root.path().to_path_buf(), Package::Zip);
         let staged = installer.stage(&download, &release()).unwrap();
-        assert_eq!(names(&staged.path), ["shellrs-cli.exe", "shellrs.exe"]);
+        assert_eq!(names(&staged.path), ["helper.exe", "shellrs.exe"]);
         assert_eq!(read(root.path().join("shellrs.exe")), "old");
 
         assert_eq!(
@@ -514,7 +515,7 @@ mod tests {
             Ok(Relaunch::Restart(root.path().join("shellrs.exe")))
         );
         assert_eq!(read(root.path().join("shellrs.exe")), "new");
-        assert_eq!(read(root.path().join("shellrs-cli.exe")), "new cli");
+        assert_eq!(read(root.path().join("helper.exe")), "new helper");
         assert_eq!(read(root.path().join("data/shellrs.db")), "hosts");
         assert_eq!(read(root.path().join("bin/shellrs.exe")), "command");
         assert!(!staged.path.exists());
@@ -532,7 +533,7 @@ mod tests {
         installer.clean_up(&Version::new(0, 2, 0));
         assert_eq!(
             names(root.path()),
-            ["bin", "data", "shellrs-cli.exe", "shellrs.exe"]
+            ["bin", "data", "helper.exe", "shellrs.exe"]
         );
     }
 
@@ -545,13 +546,13 @@ mod tests {
         assert_eq!(installer.apply(&staged, false), Ok(Relaunch::Nothing));
         assert_eq!(read(root.path().join("shellrs.exe")), "new");
         // A file only the old version had stays.
-        assert_eq!(read(root.path().join("shellrs-cli.exe")), "old cli");
+        assert_eq!(read(root.path().join("helper.exe")), "old helper");
     }
 
     #[test]
     fn a_package_without_the_program_is_refused() {
         let (root, download) = portable();
-        package(&download, &[("shellrs-cli.exe", Some("new cli"))]);
+        package(&download, &[("helper.exe", Some("new helper"))]);
         let installer = PortableInstaller::new(root.path().to_path_buf(), Package::Zip);
         assert!(matches!(
             installer.stage(&download, &release()),
@@ -595,7 +596,7 @@ mod tests {
         package(
             &download,
             &[
-                ("shellrs-cli.exe", Some("new cli")),
+                ("helper.exe", Some("new helper")),
                 ("shellrs.exe", Some("new")),
                 ("zzz.dll", Some("new dll")),
             ],
@@ -615,15 +616,15 @@ mod tests {
             Err(UpdateError::Install(_))
         ));
         assert_eq!(read(root.path().join("shellrs.exe")), "old");
-        assert_eq!(read(root.path().join("shellrs-cli.exe")), "old cli");
+        assert_eq!(read(root.path().join("helper.exe")), "old helper");
         assert_eq!(
             names(root.path()),
-            ["bin", "data", "shellrs-cli.exe", "shellrs.exe"]
+            ["bin", "data", "helper.exe", "shellrs.exe"]
         );
         // Still staged, for the next try.
         assert_eq!(
             names(&staged.path),
-            ["shellrs-cli.exe", "shellrs.exe", "zzz.dll"]
+            ["helper.exe", "shellrs.exe", "zzz.dll"]
         );
         assert_eq!(read(staged.path.join("shellrs.exe")), "new");
     }
@@ -638,7 +639,7 @@ mod tests {
             .clean_up(&Version::new(0, 2, 0));
         assert_eq!(
             names(root.path()),
-            [".keep", "bin", "data", "shellrs-cli.exe", "shellrs.exe"]
+            [".keep", "bin", "data", "helper.exe", "shellrs.exe"]
         );
     }
 

@@ -1,19 +1,18 @@
 //! 应用 › 网络: the proxy ShellRS's own requests go through (issue #204).
 
-use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _,
-    button::Button,
-    h_flex,
-    menu::DropdownMenu as _,
-    setting::{SettingField, SettingGroup, SettingItem},
-};
-use gpui_kit::*;
-
-use super::assistant_page::dropdown_button;
 use super::{Choice as _, SettingsStore};
 use crate::app::{EditProxyServer, SetProxyMode};
 use crate::i18n::t;
 use crate::network::ProxyMode;
+use gpui_kit::component::{
+    ActiveTheme as _, AxisExt as _, Disableable as _, Sizable as _,
+    button::Button,
+    h_flex,
+    menu::DropdownMenu as _,
+    setting::{RenderOptions, SettingField, SettingGroup, SettingItem},
+};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
 
 pub(super) fn network_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
     let network = store.read(cx).settings().network;
@@ -83,4 +82,22 @@ pub(super) fn network_group(store: &Entity<SettingsStore>, cx: &App) -> SettingG
                 )
         }),
     ))
+}
+
+/// A dropdown field's button, drawn as `SettingField::dropdown` draws its
+/// own, for a choice that is not written at once.
+fn dropdown_button(
+    id: &'static str,
+    title: SharedString,
+    value: SharedString,
+    options: &RenderOptions,
+) -> Button {
+    Button::new(id)
+        .when(options.layout().is_vertical(), |this| this.w_full())
+        .accessibility_label(format!("{title}: {value}"))
+        .label(value)
+        .dropdown_caret(true)
+        .outline()
+        .disabled(options.is_disabled())
+        .with_size(options.size())
 }

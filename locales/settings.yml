@@ -64,14 +64,6 @@ settings.category.shortcuts:
   zh-CN: 键盘快捷键
   en: Keyboard shortcuts
   ja: キーボードショートカット
-settings.category.external_cli:
-  zh-CN: 外部 CLI
-  en: External CLI
-  ja: 外部 CLI
-settings.category.assistant:
-  zh-CN: AI 助手
-  en: AI assistant
-  ja: AI アシスタント
 settings.category.sync:
   zh-CN: 云同步
   en: Cloud sync
@@ -357,9 +349,9 @@ settings.sidebar_tools.title:
   en: Sidebar tools
   ja: サイドバーのツール
 settings.sidebar_tools.description:
-  zh-CN: 点击图标，或把它拖到另一排，即可显示或隐藏。把图标拖到另一个图标的前后可调整顺序，远程终端旁的右侧栏按这个顺序排列。主机系统用不了的工具不显示，例如 Windows 主机上的系统监控；外部调用打开的连接只显示命令片段和 AI 助手；本地终端旁只有命令片段、项目和文件，顺序固定。
-  en: Click an icon, or drag it to the other row, to show or hide it. Drag it before or after another icon to reorder them; the sidebar beside remote terminals follows that order. A tool the host’s system can’t run doesn’t appear, such as Monitor on a Windows host; an external connection shows only Snippets and the AI assistant, and local terminals always have Snippets, Projects and Files, in that order.
-  ja: アイコンをクリックするか、もう一方の欄にドラッグすると、表示・非表示を切り替えられます。ほかのアイコンの前後にドラッグすると順序を変えられ、リモートターミナルの横の右サイドバーはその順序で表示します。ホストのシステムで使えないツール（Windows ホストの「システム監視」など）は表示されません。外部接続では「スニペット」と「AI アシスタント」だけが、ローカルターミナルの横には「スニペット」「プロジェクト」「ファイル」だけがこの順序で表示されます。
+  zh-CN: 点击图标，或把它拖到另一排，即可显示或隐藏。把图标拖到另一个图标的前后可调整顺序，远程终端旁的右侧栏按这个顺序排列。主机系统用不了的工具不显示，例如 Windows 主机上的系统监控；外部调用打开的连接只显示命令片段；本地终端旁只有命令片段和项目，顺序固定；文件在左侧栏。
+  en: Click an icon, or drag it to the other row, to show or hide it. Drag it before or after another icon to reorder them; the sidebar beside remote terminals follows that order. A tool the host’s system can’t run doesn’t appear, such as Monitor on a Windows host; an external connection shows only Snippets, and local terminals always have Snippets and Projects, in that order; Files is in the left sidebar.
+  ja: アイコンをクリックするか、もう一方の欄にドラッグすると、表示・非表示を切り替えられます。ほかのアイコンの前後にドラッグすると順序を変えられ、リモートターミナルの横の右サイドバーはその順序で表示します。ホストのシステムで使えないツール（Windows ホストの「システム監視」など）は表示されません。外部接続では「スニペット」だけが、ローカルターミナルの横には「スニペット」と「プロジェクト」だけがこの順序で表示されます。「ファイル」は左サイドバーにあります。
 settings.sidebar_tools.reset:
   zh-CN: 恢复默认
   en: Restore defaults
@@ -400,14 +392,6 @@ settings.sidebar_tools.history:
   zh-CN: 主机上 bash、zsh 或 fish 的历史命令。
   en: The host’s bash, zsh or fish history.
   ja: ホスト上の bash、zsh、fish のコマンド履歴を表示します。
-settings.sidebar_tools.files:
-  zh-CN: 终端连接上的远程文件列表，可以跟随终端目录。
-  en: The host’s files over the terminal’s connection, following its folder.
-  ja: ターミナルの接続でリモートのファイル一覧を表示します。ターミナルのフォルダーに追従できます。
-settings.sidebar_tools.assistant:
-  zh-CN: 和模型对话，模型可以读取终端、在这台主机上执行命令。
-  en: Talk with a model that can read the terminal and run commands on this host.
-  ja: モデルと会話します。モデルはターミナルを読み取り、このホストでコマンドを実行できます。
 settings.sidebar_tools.tmux:
   zh-CN: 主机上的 tmux 会话：新建、连接、退出、重命名和结束。
   en: The host’s tmux sessions, to start, attach, detach, rename and end.
@@ -806,9 +790,9 @@ settings.network.proxy:
   en: Proxy
   ja: プロキシ
 settings.network.proxy_description:
-  zh-CN: 用于检查更新、云同步、AI 助手等 ShellRS 自己的网络请求，不影响主机连接。
-  en: For ShellRS’s own requests, such as update checks, sync and the AI assistant. Connections to hosts aren’t affected.
-  ja: アップデートの確認、クラウド同期、AI アシスタントなど、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
+  zh-CN: 用于检查更新、云同步等 ShellRS 自己的网络请求，不影响主机连接。
+  en: For ShellRS’s own requests, such as update checks and sync. Connections to hosts aren’t affected.
+  ja: アップデートの確認、クラウド同期など、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
 settings.network.proxy.system:
   zh-CN: 跟随系统
   en: System
@@ -833,123 +817,6 @@ settings.window.close_to_tray_description:
   zh-CN: 关闭窗口后继续在后台运行，可从托盘恢复窗口或退出。
   en: Keep running in the background when the window is closed. Restore the window or quit from the tray.
   ja: ウィンドウを閉じてもバックグラウンドで動き続けます。トレイからウィンドウを戻したり、終了したりできます。
-
-settings.cli.access:
-  zh-CN: 访问控制
-  en: Access
-  ja: アクセス制御
-settings.cli.enabled:
-  zh-CN: 启用外部 CLI
-  en: Enable external CLI
-  ja: 外部 CLI を有効にする
-settings.cli.enabled_description:
-  zh-CN: 开启后，本机当前用户下的程序（如 AI Agent）可以通过 shellrs 命令，在已保存的主机上执行命令、传输和同步文件，并查看、新建、修改和删除主机与凭据，无需知道密码。
-  en: When on, programs running as you on this computer, such as AI agents, can use the shellrs command to run commands and transfer and sync files on saved hosts, and to view, create, change and delete hosts and credentials, without knowing any password.
-  ja: オンにすると、このコンピューターの現在のユーザーで動くプログラム（AI エージェントなど）が shellrs コマンドを使って、保存済みのホストでのコマンドの実行、ファイルの転送と同期、ホストと認証情報の表示・作成・変更・削除を、パスワードを知らずに行えるようになります。
-settings.cli.binary:
-  zh-CN: CLI 二进制
-  en: Command
-  ja: CLI コマンド
-settings.cli.binary_description:
-  zh-CN: 把 shellrs 命令加入 PATH，方便在终端和 Agent 中直接调用。
-  en: Puts the shellrs command on the PATH so terminals and agents can call it directly.
-  ja: shellrs コマンドを PATH に追加し、ターミナルやエージェントから直接呼び出せるようにします。
-settings.cli.binary_description_windows:
-  zh-CN: 把 shellrs 命令加入当前用户的 PATH，方便在终端和 Agent 中直接调用。重新打开的终端和 Agent 才能找到它。
-  en: Puts the shellrs command on your user PATH so terminals and agents can call it directly. Terminals and agents find it once reopened.
-  ja: shellrs コマンドを現在のユーザーの PATH に追加し、ターミナルやエージェントから直接呼び出せるようにします。開き直したターミナルとエージェントから使えるようになります。
-settings.cli.binary_description_portable:
-  zh-CN: 把 shellrs 命令复制到 ShellRS 文件夹里的 bin，并把它加入当前用户的 PATH，方便在终端和 Agent 中直接调用。重新打开的终端和 Agent 才能找到它。移动 ShellRS 文件夹或盘符变了以后，要再安装一次。
-  en: Copies the shellrs command into the bin folder inside the ShellRS folder and puts it on your user PATH so terminals and agents can call it directly. Terminals and agents find it once reopened. After moving the ShellRS folder or a change of drive letter, install it again.
-  ja: shellrs コマンドを ShellRS フォルダー内の bin にコピーし、現在のユーザーの PATH に追加して、ターミナルやエージェントから直接呼び出せるようにします。開き直したターミナルとエージェントから使えるようになります。ShellRS フォルダーを移動したときやドライブ文字が変わったときは、もう一度インストールしてください。
-settings.cli.skills_description:
-  zh-CN: 安装 shellrs skill，让外部 Agent 在连接服务器、执行远程命令和传输文件时使用 shellrs CLI。可安装到通用目录或指定 Agent 的专用目录。
-  en: Install the shellrs skill so agents use the shellrs CLI to connect to servers, run remote commands and transfer files. Install it to the shared folder or to a particular agent’s own folder.
-  ja: shellrs スキルをインストールすると、外部のエージェントがサーバーへの接続、リモートでのコマンドの実行、ファイルの転送に shellrs CLI を使うようになります。共通のフォルダーにも、特定のエージェント専用のフォルダーにもインストールできます。
-settings.cli.status:
-  zh-CN: 状态：
-  en: "Status:"
-  ja: 状態：
-settings.cli.checking:
-  zh-CN: 正在检查…
-  en: Checking…
-  ja: 確認中…
-settings.cli.binary_unsupported:
-  zh-CN: 此系统暂不支持安装 shellrs 命令
-  en: The shellrs command can’t be installed on this system yet
-  ja: このシステムでは shellrs コマンドのインストールにまだ対応していません
-settings.cli.skill_unsupported:
-  zh-CN: 此系统暂不支持安装
-  en: Can’t be installed on this system yet
-  ja: このシステムでは、まだインストールできません
-settings.cli.missing:
-  zh-CN: 未安装（%{path}）
-  en: Not installed (%{path})
-  ja: 未インストール（%{path}）
-settings.cli.outdated:
-  zh-CN: 已安装旧版本（%{path}）
-  en: An older version is installed (%{path})
-  ja: 古いバージョンがインストールされています（%{path}）
-settings.cli.binary_stale:
-  zh-CN: "%{path} 指向 %{target}，已失效或不是这个 ShellRS"
-  en: "%{path} points to %{target}, which is gone or isn’t this ShellRS"
-  ja: "%{path} は %{target} を指していますが、存在しないか、この ShellRS のものではありません"
-settings.cli.binary_occupied_by:
-  zh-CN: "%{path} 已被其他程序占用（指向 %{target}）"
-  en: "%{path} is taken by another program (it points to %{target})"
-  ja: "%{path} はほかのプログラムが使用しています（%{target} を指しています）"
-settings.cli.binary_occupied:
-  zh-CN: "%{path} 已被其他程序占用"
-  en: "%{path} is taken by another program"
-  ja: "%{path} はほかのプログラムが使用しています"
-settings.cli.binary_not_on_path:
-  zh-CN: "%{path} 所在的文件夹不在 PATH 中"
-  en: The folder of %{path} isn’t on the PATH
-  ja: "%{path} のあるフォルダーが PATH に含まれていません"
-settings.cli.binary_unavailable:
-  zh-CN: 找不到 shellrs-cli.exe：它应在 ShellRS 程序旁边（开发时请先 cargo build）
-  en: Can’t find shellrs-cli.exe. It belongs next to the ShellRS program (in development, run cargo build first).
-  ja: shellrs-cli.exe が見つかりません。ShellRS のプログラムと同じ場所にあるはずです（開発時は先に cargo build を実行してください）
-settings.cli.installed_at:
-  zh-CN: 已安装于
-  en: Installed at
-  ja: インストール先
-settings.cli.installed_at_path:
-  zh-CN: 已安装于 %{path}
-  en: Installed at %{path}
-  ja: "%{path} にインストール済み"
-settings.cli.install:
-  zh-CN: 安装
-  en: Install
-  ja: インストール
-settings.cli.reinstall:
-  zh-CN: 重新安装
-  en: Reinstall
-  ja: 再インストール
-settings.cli.update:
-  zh-CN: 更新
-  en: Update
-  ja: アップデート
-settings.cli.remove:
-  zh-CN: 移除
-  en: Remove
-  ja: アンインストール
-settings.cli.binary_keywords:
-  zh-CN: CLI,PATH,shellrs,命令,安装
-  en: CLI,PATH,shellrs,command,install
-  ja: CLI,PATH,shellrs,コマンド,インストール
-settings.cli.check:
-  zh-CN: 检查状态
-  en: Check status
-  ja: 状態を確認
-settings.cli.copy_skills:
-  zh-CN: 复制 skills
-  en: Copy skills
-  ja: スキルをコピー
-settings.cli.skills_keywords:
-  zh-CN: skill,Agent,检查,复制
-  en: skill,agent,check,copy
-  ja: スキル,skill,エージェント,Agent,確認,コピー
 
 settings.about.updates:
   zh-CN: 应用更新
@@ -1343,117 +1210,3 @@ settings.sync.change:
   en: Change…
   ja: 変更…
 
-settings.assistant.access:
-  zh-CN: AI 助手
-  en: AI assistant
-  ja: AI アシスタント
-settings.assistant.enabled:
-  zh-CN: 启用 AI 助手
-  en: Enable AI assistant
-  ja: AI アシスタントを有効にする
-settings.assistant.enabled_description:
-  zh-CN: 打开后才能在 SSH 终端旁的右侧栏里使用 AI 助手。
-  en: Turn on to use the AI assistant in the right sidebar beside SSH terminals.
-  ja: オンにすると、SSH ターミナルの横の右サイドバーで AI アシスタントを使えるようになります。
-settings.assistant.default_model:
-  zh-CN: 默认模型
-  en: Default model
-  ja: 既定のモデル
-settings.assistant.default_model_description:
-  zh-CN: 新对话用这个模型，每个对话里也可以换。
-  en: New conversations use this model. Each conversation can change it.
-  ja: 新しい会話ではこのモデルを使います。会話ごとに変更することもできます。
-settings.assistant.providers:
-  zh-CN: 模型服务
-  en: Model services
-  ja: モデルプロバイダー
-settings.assistant.providers_description:
-  zh-CN: 模型服务和它们的 API Key 开启同步时会同步到其他设备。
-  en: Model services and their API keys sync to your other devices with sync on.
-  ja: 同期がオンのとき、モデルプロバイダーとその API キーはほかのデバイスに同期されます。
-settings.assistant.providers_empty:
-  zh-CN: 还没有模型服务。添加 Anthropic、OpenAI 或兼容它们的服务，如 DeepSeek、本地的 Ollama。
-  en: There’s no model service yet. Add Anthropic, OpenAI or a service compatible with them, such as DeepSeek or Ollama on this computer.
-  ja: モデルプロバイダーがまだありません。Anthropic、OpenAI、またはそれらと互換性のあるサービス（DeepSeek、このコンピューターの Ollama など）を追加してください。
-settings.assistant.provider_detail.one:
-  en: "%{protocol} · 1 model · %{address}"
-settings.assistant.provider_detail.other:
-  zh-CN: "%{protocol} · %{count} 个模型 · %{address}"
-  en: "%{protocol} · %{count} models · %{address}"
-  ja: "%{protocol} · モデル %{count} 個 · %{address}"
-settings.assistant.edit:
-  zh-CN: 编辑…
-  en: Edit…
-  ja: 編集…
-settings.assistant.new_provider:
-  zh-CN: 新建模型服务
-  en: New model service
-  ja: 新しいモデルプロバイダー
-settings.assistant.new_provider_button:
-  zh-CN: 新建…
-  en: New…
-  ja: 新規作成…
-settings.assistant.new_provider_description:
-  zh-CN: 选接口类型，填地址、API Key 和模型。
-  en: Pick its API type, then enter the address, the API key and its models.
-  ja: API の種類を選び、アドレス、API キー、モデルを入力します。
-settings.assistant.approval:
-  zh-CN: 批准方式
-  en: Approval
-  ja: 承認モード
-settings.assistant.approval.ask:
-  zh-CN: 请求批准
-  en: Ask for approval
-  ja: 毎回確認
-settings.assistant.approval.ask_description:
-  zh-CN: 执行每条命令、读取每个文件前都先问。
-  en: Ask before every command and every file read.
-  ja: コマンドを実行する前とファイルを読み込む前に、毎回確認します。
-settings.assistant.approval.approve_for_me:
-  zh-CN: 帮我批准
-  en: Approve for me
-  ja: 自動承認
-settings.assistant.approval.approve_for_me_description:
-  zh-CN: 直接执行，只有删除、改写、停止、重启这类危险的命令才问。
-  en: Run without asking, except dangerous commands such as deleting, overwriting, stopping or rebooting.
-  ja: 確認せずに実行します。削除、上書き、停止、再起動などの危険なコマンドのときだけ確認します。
-settings.assistant.approval.full_access:
-  zh-CN: 完全访问权限
-  en: Full access
-  ja: フルアクセス
-settings.assistant.approval.full_access_description:
-  zh-CN: 什么都不问，危险的命令也直接执行。
-  en: Never ask, dangerous commands included.
-  ja: 何も確認せず、危険なコマンドもそのまま実行します。
-settings.assistant.run_in:
-  zh-CN: 执行方式
-  en: Run commands
-  ja: 実行方法
-settings.assistant.run_in_description:
-  zh-CN: 后台执行另开一个通道，不打扰终端；在终端中执行打进你的终端，先按 Ctrl+C。只许一个通道的连接总在终端中执行。每个对话里也可以单独改。
-  en: In the background they run on a channel of their own; in the terminal they’re typed into yours, after Ctrl+C. Connections that allow one channel always run them in the terminal. Each conversation can change this.
-  ja: バックグラウンドで実行する場合は別のチャネルを開くので、ターミナルの邪魔をしません。ターミナルで実行する場合は、Ctrl+C を押してからお使いのターミナルに入力します。チャネルを 1 つしか許可しない接続では、常にターミナルで実行します。会話ごとに個別に変更することもできます。
-settings.assistant.run_in.background:
-  zh-CN: 后台执行
-  en: In the background
-  ja: バックグラウンドで実行
-settings.assistant.run_in.terminal:
-  zh-CN: 在终端中执行
-  en: In the terminal
-  ja: ターミナルで実行
-settings.assistant.conversations:
-  zh-CN: 对话
-  en: Conversations
-  ja: 会話
-settings.assistant.delete_all:
-  zh-CN: 删除全部对话
-  en: Delete all conversations
-  ja: すべての会話を削除
-settings.assistant.delete_all_button:
-  zh-CN: 删除全部对话…
-  en: Delete all conversations…
-  ja: すべての会話を削除…
-settings.assistant.delete_all_description:
-  zh-CN: 对话只存在这台电脑上，不同步。
-  en: Conversations are kept on this computer only and don’t sync.
-  ja: 会話はこのコンピューターにだけ保存され、同期されません。

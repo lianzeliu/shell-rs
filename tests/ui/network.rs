@@ -44,7 +44,7 @@ fn open_network_settings(cx: &mut TestAppContext) -> Fixture {
     workspace.update(cx, |workspace, _| workspace.set_network_services(services));
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
     in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-8", cx)
+        window.within("settings").click("0-6", cx)
     });
     Fixture {
         handle,

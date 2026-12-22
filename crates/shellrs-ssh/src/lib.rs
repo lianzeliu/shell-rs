@@ -13,7 +13,6 @@ pub mod algorithms;
 mod connection;
 mod ending;
 mod error;
-mod exec;
 mod latency;
 mod log;
 mod login;
@@ -42,7 +41,6 @@ pub use error::{
     KnownHostsError, MissingCredential, PasswordWanted, ProxyError, RouteFailure, WrapErr, Wrapped,
     find_cause, link_as, wrap, wrap_shared,
 };
-pub use exec::{ExecError, ExecErrorKind, ExecExit, ExecFailure, ExecStream, run_command};
 pub use latency::{LATENCY_INTERVAL, Latency, LatencyLevel, round_trip};
 pub use log::{AuthAnswer, AuthAttempt, HostKeyTrust, LogEntry, LogEvent, LogSink, safe_banner};
 pub use login::{
@@ -59,7 +57,7 @@ pub use prompt::{
 pub use proxy_command::program_search_path;
 pub use secret::{RememberedSecrets, SecretRef, SecretSource, SharedSecretSource, read_secret};
 pub use session::{
-    ChannelStream, ExecChannel, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, PtySize, SftpChannel,
-    open_exec, open_probe, open_sftp_channel, open_shell, resize_pty, run_exec, write_shell,
+    ChannelStream, PtySize, SftpChannel, open_probe, open_sftp_channel, open_shell, resize_pty,
+    run_exec, write_shell,
 };
 pub use x11::{X11Forwarding, X11Location};

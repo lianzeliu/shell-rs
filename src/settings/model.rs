@@ -43,8 +43,6 @@ pub struct AppSettings {
     pub sidebar_tools: SidebarTools,
     /// 外观 → 标题栏功能: which buttons the title bar leaves out.
     pub title_bar: TitleBarButtons,
-    /// The left sidebar's visibility, restored on the next launch.
-    pub sidebar_collapsed: bool,
     /// How wide the two sidebars were dragged, for the next launch to open
     /// them so; 应用 → 窗口 → 侧栏宽度 puts them back.
     pub sidebar_widths: SidebarWidths,
@@ -62,7 +60,6 @@ pub struct AppSettings {
     pub host_details: bool,
     /// 终端 → 本地终端.
     pub local_terminal: LocalTerminalSettings,
-    pub external_cli: ExternalCliSettings,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,
@@ -109,13 +106,8 @@ pub struct AppSettings {
     pub network: NetworkSettings,
     /// 应用 → 应用锁: zero disables locking after inactivity.
     pub app_lock_idle_minutes: u32,
-    /// Keep the external CLI available behind the password gate, if enabled.
-    pub app_lock_allow_cli: bool,
     /// 键盘快捷键: what the user changed of them.
     pub shortcuts: ShortcutOverrides,
-    /// AI 助手: this device's own choices; the model services sync, these
-    /// do not.
-    pub assistant: AssistantSettings,
     /// 状态: whether its tab was open, and how it shows its hosts.
     pub status: StatusPageSettings,
 }
@@ -178,123 +170,6 @@ pub struct StatusRings {
     pub disk_busy: bool,
 }
 
-/// AI 助手's settings.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AssistantSettings {
-    /// 启用 AI 助手: off until the user turns it on. Off, the panel beside
-    /// an SSH terminal only says where to set it up and turn it on.
-    pub enabled: bool,
-    /// The model service a new conversation uses, by its public id; the
-    /// first in the list when it is `None` or names one that is gone.
-    pub provider: Option<String>,
-    /// Which of that service's models, by name; its first when it is
-    /// `None` or names one the service no longer lists.
-    pub model: Option<String>,
-    /// 批准方式, for a conversation that has none of its own.
-    pub approval: AssistantApproval,
-    /// 执行方式, for a conversation that has none of its own.
-    pub run_in: AssistantRunIn,
-}
-
-/// 批准方式: how commands and file reads are approved.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AssistantApproval {
-    /// 请求批准: every call is asked about.
-    Ask,
-    /// 帮我批准: only those marked dangerous are asked about.
-    #[default]
-    ApproveForMe,
-    /// 完全访问权限: nothing is asked about.
-    FullAccess,
-}
-
-impl AssistantApproval {
-    pub fn core(self) -> shellrs_assistant::Approval {
-        match self {
-            Self::Ask => shellrs_assistant::Approval::Ask,
-            Self::ApproveForMe => shellrs_assistant::Approval::ApproveForMe,
-            Self::FullAccess => shellrs_assistant::Approval::FullAccess,
-        }
-    }
-
-    pub fn of(approval: shellrs_assistant::Approval) -> Self {
-        match approval {
-            shellrs_assistant::Approval::Ask => Self::Ask,
-            shellrs_assistant::Approval::ApproveForMe => Self::ApproveForMe,
-            shellrs_assistant::Approval::FullAccess => Self::FullAccess,
-        }
-    }
-
-    /// What the choice does, under its name.
-    pub fn description(self) -> SharedString {
-        match self {
-            Self::Ask => t!("settings.assistant.approval.ask_description"),
-            Self::ApproveForMe => t!("settings.assistant.approval.approve_for_me_description"),
-            Self::FullAccess => t!("settings.assistant.approval.full_access_description"),
-        }
-    }
-}
-
-impl Choice for AssistantApproval {
-    const ALL: &'static [Self] = &[Self::Ask, Self::ApproveForMe, Self::FullAccess];
-
-    fn key(self) -> &'static str {
-        self.core().key()
-    }
-
-    fn label(self) -> SharedString {
-        match self {
-            Self::Ask => t!("settings.assistant.approval.ask"),
-            Self::ApproveForMe => t!("settings.assistant.approval.approve_for_me"),
-            Self::FullAccess => t!("settings.assistant.approval.full_access"),
-        }
-    }
-}
-
-/// 执行方式: where the assistant's commands run.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AssistantRunIn {
-    /// 后台执行: on a channel of its own beside the terminal.
-    #[default]
-    Background,
-    /// 在终端中执行: typed into the terminal.
-    Terminal,
-}
-
-impl AssistantRunIn {
-    pub fn core(self) -> shellrs_assistant::RunIn {
-        match self {
-            Self::Background => shellrs_assistant::RunIn::Background,
-            Self::Terminal => shellrs_assistant::RunIn::Terminal,
-        }
-    }
-
-    pub fn of(run_in: shellrs_assistant::RunIn) -> Self {
-        match run_in {
-            shellrs_assistant::RunIn::Background => Self::Background,
-            shellrs_assistant::RunIn::Terminal => Self::Terminal,
-        }
-    }
-}
-
-impl Choice for AssistantRunIn {
-    const ALL: &'static [Self] = &[Self::Background, Self::Terminal];
-
-    fn key(self) -> &'static str {
-        self.core().key()
-    }
-
-    fn label(self) -> SharedString {
-        match self {
-            Self::Background => t!("settings.assistant.run_in.background"),
-            Self::Terminal => t!("settings.assistant.run_in.terminal"),
-        }
-    }
-}
-
 /// What 界面字号 offers, in pixels.
 pub const INTERFACE_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 12.0..=20.0;
 /// gpui-kit's own base font, which the interface had before it could change;
@@ -330,14 +205,11 @@ impl Default for InterfaceSettings {
 
 /// The left and right sidebars' widths in pixels as the user dragged
 /// them: `None` for one at its default width, which the workspace knows.
-/// The right sidebar has two: AI 助手 is wider, for a conversation, and
-/// keeps its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SidebarWidths {
     pub left: Option<f32>,
     pub right: Option<f32>,
-    pub assistant: Option<f32>,
 }
 
 impl SidebarWidths {
@@ -355,7 +227,6 @@ impl SidebarWidths {
         Self {
             left: width(self.left),
             right: width(self.right),
-            assistant: width(self.assistant),
         }
     }
 }
@@ -503,9 +374,11 @@ impl TitleBarButtons {
 /// that is not a yes or no is dropped on its own.
 ///
 /// `order` is how the user lined the tools up by dragging them in 侧栏功能,
-/// first to last, kept only while it differs from `ToolKind::ALL`'s, so an
+/// first to last, kept only while it differs from the usual order, so an
 /// unchanged page writes none and a file from before the feature reads the
-/// same as always.
+/// same as always. 文件 is the left sidebar's and not among them: a file
+/// that still names it (or the AI assistant, which is gone) reads without
+/// it, and the next save leaves it out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SidebarTools {
     tools: BTreeMap<String, bool>,
@@ -538,7 +411,10 @@ impl<'de> Deserialize<'de> for SidebarTools {
                     .into_iter()
                     .flatten()
                     .filter_map(|tool| tool.as_str().map(str::to_owned))
+                    .filter(|key| !matches!(key.as_str(), "files" | "assistant"))
                     .collect();
+            } else if matches!(key.as_str(), "files" | "assistant") {
+                // Not the right sidebar's to offer any more.
             } else if let Some(shown) = value.as_bool() {
                 this.tools.insert(key, shown);
             }
@@ -557,6 +433,9 @@ impl SidebarTools {
 
     /// Offer `tool`, or not. Its default is stored as no change.
     pub fn set(&mut self, tool: ToolKind, shown: bool) {
+        if tool == ToolKind::Files {
+            return;
+        }
         if shown == tool.shown_by_default() {
             self.tools.remove(tool.key());
         } else {
@@ -566,23 +445,36 @@ impl SidebarTools {
 
     /// The tools in the order the right sidebar beside a remote terminal
     /// offers them, first to last: the one the user dragged them into in
-    /// 侧栏功能, or `ToolKind::ALL`'s while they have not. The three beside
-    /// a local terminal keep their own order. A key the order names twice or never costs
-    /// nothing, and a tool it misses comes after the ones it names, in
-    /// `ToolKind::ALL`'s place, so one added later still shows up.
+    /// 侧栏功能, or the usual order while they have not. 文件 is not among
+    /// them: it is the left sidebar's, always there. The tools beside a
+    /// local terminal keep their own order. A key the order names twice or
+    /// never costs nothing, and a tool it misses comes after the ones it
+    /// names, in its usual place, so one added later still shows up.
     pub fn order(&self) -> Vec<ToolKind> {
         let mut order = Vec::with_capacity(self.order.len());
-        for tool in self.order.iter().filter_map(|key| ToolKind::from_key(key)) {
+        for tool in self
+            .order
+            .iter()
+            .filter_map(|key| ToolKind::from_key(key))
+            .filter(|tool| *tool != ToolKind::Files)
+        {
             if !order.contains(&tool) {
                 order.push(tool);
             }
         }
-        for tool in ToolKind::ALL {
+        for tool in Self::usual_order() {
             if !order.contains(&tool) {
                 order.push(tool);
             }
         }
         order
+    }
+
+    /// Every tool 侧栏功能 offers, in the usual order.
+    fn usual_order() -> impl Iterator<Item = ToolKind> {
+        ToolKind::ALL
+            .into_iter()
+            .filter(|tool| *tool != ToolKind::Files)
     }
 
     /// Move `tool` after `target` when it says so, before it otherwise, and
@@ -610,7 +502,7 @@ impl SidebarTools {
                 .map_or(order.len(), |ix| ix + 1),
         };
         order.insert(at, tool);
-        if order == ToolKind::ALL {
+        if order.iter().copied().eq(Self::usual_order()) {
             self.order.clear();
         } else {
             self.order = order
@@ -624,14 +516,12 @@ impl SidebarTools {
     /// order too.
     pub fn is_default(&self) -> bool {
         self.order.is_empty()
-            && ToolKind::ALL
-                .iter()
-                .all(|tool| self.shows(*tool) == tool.shown_by_default())
+            && Self::usual_order().all(|tool| self.shows(tool) == tool.shown_by_default())
     }
 
     /// Every tool this version knows back to its default, in its own order.
     pub fn reset(&mut self) {
-        for tool in ToolKind::ALL {
+        for tool in Self::usual_order() {
             self.tools.remove(tool.key());
         }
         self.order.clear();
@@ -959,15 +849,6 @@ impl Default for NotificationSettings {
     }
 }
 
-/// 外部 CLI.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ExternalCliSettings {
-    /// Whether the `shellrs` command may use the saved hosts. Off until
-    /// the user turns it on.
-    pub enabled: bool,
-}
-
 /// 同步: where it goes through. Its keys and a WebDAV password are in the
 /// keychain, its state in the database.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1103,11 +984,6 @@ impl Choice for ClickAction {
 }
 
 impl AppSettings {
-    /// The global CLI switch always applies, including behind the password gate.
-    pub fn is_external_cli_allowed(&self, locked: bool) -> bool {
-        self.external_cli.enabled && (!locked || self.app_lock_allow_cli)
-    }
-
     /// The settings with every number in the range the app accepts. Applied
     /// to what the file holds and to every change, so neither a hand-edited
     /// file nor a typed value can give the terminal a size of zero.
@@ -1385,19 +1261,6 @@ mod tests {
     }
 
     #[test]
-    fn app_lock_cli_access_requires_the_global_switch_and_explicit_permission() {
-        for enabled in [false, true] {
-            for allowed in [false, true] {
-                let mut settings = AppSettings::default();
-                settings.external_cli.enabled = enabled;
-                settings.app_lock_allow_cli = allowed;
-                assert_eq!(settings.is_external_cli_allowed(false), enabled);
-                assert_eq!(settings.is_external_cli_allowed(true), enabled && allowed);
-            }
-        }
-    }
-
-    #[test]
     fn the_file_spells_each_value_as_its_key() {
         fn check<T: Choice + Serialize + for<'de> Deserialize<'de> + std::fmt::Debug>() {
             for &choice in T::ALL {
@@ -1422,7 +1285,6 @@ mod tests {
         let settings: AppSettings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
         assert_eq!(settings.appearance, Appearance::Dark);
         assert_eq!(settings.app_lock_idle_minutes, 0);
-        assert!(!settings.app_lock_allow_cli);
         assert_eq!(settings.language, InterfaceLanguage::default());
         let settings: AppSettings = serde_json::from_str(r#"{"later":1}"#).unwrap();
         assert_eq!(settings, AppSettings::default());
@@ -1551,60 +1413,95 @@ mod tests {
     }
 
     /// 侧栏功能: dragging the icons lines them up, and dragging them back
-    /// to the usual order leaves nothing behind in the file.
+    /// to the usual order leaves nothing behind in the file. 文件 is not
+    /// among them, and a file that still names it or the AI assistant
+    /// reads without either.
     #[test]
     fn dragging_the_sidebar_tools_lays_them_out() {
         let mut tools = SidebarTools::default();
-        assert_eq!(tools.order(), ToolKind::ALL.to_vec());
+        assert!(!tools.order().contains(&ToolKind::Files));
+        assert_eq!(tools.order()[0], ToolKind::Snippets);
+        assert_eq!(tools.order()[1], ToolKind::History);
 
-        // 文件 first, before 命令片段.
-        tools.move_tool(ToolKind::Files, Some((ToolKind::Snippets, false)));
+        // 历史命令 first, before 命令片段.
+        tools.move_tool(ToolKind::History, Some((ToolKind::Snippets, false)));
         assert!(!tools.is_default());
-        assert_eq!(tools.order()[0], ToolKind::Files);
+        assert_eq!(tools.order()[0], ToolKind::History);
         assert_eq!(tools.order()[1], ToolKind::Snippets);
 
         // The order is in the file, first to last.
         let json = serde_json::to_value(&tools).unwrap();
-        assert_eq!(json["order"][0], "files");
+        assert_eq!(json["order"][0], "history");
         assert_eq!(json["order"][1], "snippets");
-        assert_eq!(json["order"][2], "history");
 
         // Back to the usual order is no change at all.
-        tools.move_tool(ToolKind::Files, Some((ToolKind::History, true)));
+        tools.move_tool(ToolKind::History, Some((ToolKind::Snippets, true)));
         assert!(tools.is_default());
         assert_eq!(tools, SidebarTools::default());
 
         // A drop on the row itself takes the tool to the end of its row.
         let mut tools = SidebarTools::default();
-        tools.move_tool(ToolKind::Files, None);
-        assert_eq!(tools.order()[0], ToolKind::Snippets);
-        assert_eq!(tools.order()[1], ToolKind::History);
-        assert_eq!(tools.order()[2], ToolKind::Assistant);
+        tools.move_tool(ToolKind::Snippets, None);
+        assert_eq!(tools.order()[0], ToolKind::History);
         assert_eq!(
             tools.order().last(),
-            Some(&ToolKind::Files),
+            Some(&ToolKind::Snippets),
             "the end of the row it is shown on"
         );
+
+        // 文件 cannot be moved or switched here.
+        let mut tools = SidebarTools::default();
+        tools.move_tool(ToolKind::Files, Some((ToolKind::Snippets, false)));
+        tools.set(ToolKind::Files, false);
+        assert!(tools.is_default());
+        assert_eq!(tools, SidebarTools::default());
 
         // A key the order names twice or not at all costs nothing, one it
         // names keeps its place, and a tool a newer version offers joins
         // at its usual place.
         let settings: AppSettings = serde_json::from_str(
-            r#"{"sidebar_tools":{"order":["files","files","snippets","k8s","gpu"]}}"#,
+            r#"{"sidebar_tools":{"order":["history","history","snippets","k8s","gpu"]}}"#,
         )
         .unwrap();
         let mut tools = settings.sidebar_tools;
-        assert_eq!(tools.order()[0], ToolKind::Files);
+        assert_eq!(tools.order()[0], ToolKind::History);
         assert_eq!(tools.order()[1], ToolKind::Snippets);
         assert_eq!(tools.order()[2], ToolKind::Gpu);
         assert_eq!(
             tools.order().last(),
             Some(&ToolKind::Projects),
-            "in ToolKind::ALL's place"
+            "in its usual place"
         );
 
         tools.reset();
         assert_eq!(tools, SidebarTools::default());
+
+        // A file from before 文件 left the right sidebar and the AI
+        // assistant went: both keys are dropped, the rest reads as ever.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"sidebar_collapsed":true,"external_cli":{"enabled":true},
+                "app_lock_allow_cli":true,"assistant":{"enabled":true},
+                "sidebar_widths":{"left":300,"assistant":420},
+                "sidebar_tools":{"files":false,"assistant":false,"gpu":true,
+                "order":["assistant","files","gpu","snippets"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.sidebar_widths.left, Some(300.));
+        assert!(settings.sidebar_tools.shows(ToolKind::Gpu));
+        assert_eq!(settings.sidebar_tools.order()[0], ToolKind::Gpu);
+        assert_eq!(settings.sidebar_tools.order()[1], ToolKind::Snippets);
+        let json = serde_json::to_value(&settings).unwrap();
+        for gone in [
+            "sidebar_collapsed",
+            "external_cli",
+            "app_lock_allow_cli",
+            "assistant",
+        ] {
+            assert!(json.get(gone).is_none(), "{gone} is written back");
+        }
+        assert!(json["sidebar_widths"].get("assistant").is_none());
+        assert!(json["sidebar_tools"].get("files").is_none());
+        assert!(json["sidebar_tools"].get("assistant").is_none());
     }
 
     /// The sidebar beside local terminals: hidden until opened, by key in

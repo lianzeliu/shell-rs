@@ -71,7 +71,6 @@ The following stay on this computer.
 
 - Serial hosts, quick and external connections, local bookmarks and local terminals in Projects.
 - A host’s system, the tool its right sidebar shows, its Follow and Sync browsing switches, whether a group is expanded and whether a forward starts with ShellRS stay on this computer too.
-- AI assistant conversations and all settings, including enablement, default model, approval and execution mode.
 - Private keys referenced only by path in older versions. Select the file again under [Credentials](credentials.md#private-keys) to sync it.
 
 ## Encryption and devices

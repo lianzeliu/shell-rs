@@ -15,12 +15,10 @@ pub use shellrs::app::{
     ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost,
     CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteForward,
     DeleteGroup, DeleteHost, DisconnectTerminal, EditCredential, EditForward, EditHost,
-    ExpandAllGroups, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, InstallCliCommand,
-    NewHostInGroup, NewLocalTerminal, OpenExplorer, OpenSettings, OpenSftpFromTerminal,
-    ReconnectTerminal, RemoveAgentSkill, RenameGroup, RenameTerminal, StartForward, StopForward,
-    ToggleHostPanel, ToggleToolSidebar,
+    ExpandAllGroups, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup,
+    NewLocalTerminal, OpenExplorer, OpenSettings, OpenSftpFromTerminal, ReconnectTerminal,
+    RenameGroup, RenameTerminal, StartForward, StopForward, ToggleHostPanel, ToggleToolSidebar,
 };
-pub use shellrs::cli::{AgentKind, IntegrationPaths};
 pub use shellrs::connection::{
     AuthenticationRequest, ConnectionPrompt, ConnectionPromptKind, ConnectionPromptReply,
     ConnectionTester, Latency, LoginTest, RememberedSecrets, TelnetTest, TrustCallback,
@@ -47,12 +45,12 @@ pub use shellrs::sftp::{
     UploadRequest,
 };
 pub use shellrs::terminal::{
-    BackgroundCommand, ExecOutcome, FixedLocalTerminalTransportProvider,
-    FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
-    FixedTelnetTerminalTransportProvider, LocalShell, LocalTerminalId, RemoteTerminalId,
-    RemoteTerminalTransportProvider, SftpChannel, SharedTerminalTransportFactory, TerminalFont,
-    TerminalLifecycle, TerminalSize, TerminalTransport, TerminalTransportCommand,
-    TerminalTransportEvent, TerminalTransportFactory, X11Status,
+    FixedLocalTerminalTransportProvider, FixedRemoteTerminalTransportProvider,
+    FixedSerialTerminalTransportProvider, FixedTelnetTerminalTransportProvider, LocalShell,
+    LocalTerminalId, RemoteTerminalId, RemoteTerminalTransportProvider, SftpChannel,
+    SharedTerminalTransportFactory, TerminalFont, TerminalLifecycle, TerminalSize,
+    TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
+    X11Status,
 };
 pub use shellrs::update::{
     Channel, InstallKind, Installer, Relaunch, Release, Staged, TrustedKeys, Unsupported,

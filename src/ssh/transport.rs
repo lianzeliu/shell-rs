@@ -4,7 +4,7 @@ use super::describe::{
 use super::{
     ChannelError, ConnectError, HostOsProbe, LATENCY_INTERVAL, ProbeOutcome, PtySize,
     SshConnectionConfig, SshConnector, SshHandle, SshPrompts, hang_up,
-    host_needs_legacy_algorithms, open_exec, open_probe, open_sftp_channel, open_shell, resize_pty,
+    host_needs_legacy_algorithms, open_probe, open_sftp_channel, open_shell, resize_pty,
     round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
 };
 use crate::{
@@ -12,10 +12,9 @@ use crate::{
     host::{HostLogin, HostOs},
     i18n::t,
     terminal::{
-        BackgroundCommand, ExecChannelRequest, ExecRequest, RemoteTerminalTransportProvider,
-        SftpChannel, SftpChannelRequest, SharedTerminalTransportFactory, TerminalSize,
-        TerminalTransport, TerminalTransportCommand, TerminalTransportEvent,
-        TerminalTransportFactory, X11Status,
+        ExecRequest, RemoteTerminalTransportProvider, SftpChannel, SftpChannelRequest,
+        SharedTerminalTransportFactory, TerminalSize, TerminalTransport, TerminalTransportCommand,
+        TerminalTransportEvent, TerminalTransportFactory, X11Status,
     },
 };
 use anyhow::{Result, anyhow, bail};
@@ -240,12 +239,6 @@ impl SshTerminalTransport {
                             leases.subscribe(),
                             request,
                         )));
-                    }
-                    Some(TerminalTransportCommand::OpenExec(request)) if shell_only => {
-                        let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnly)));
-                    }
-                    Some(TerminalTransportCommand::OpenExec(request)) => {
-                        side_queue.push_back(Box::pin(answer_open_exec(&handle, request)));
                     }
                     Some(TerminalTransportCommand::PromptReply { .. })
                     | Some(TerminalTransportCommand::SendBreak) => {}
@@ -496,28 +489,6 @@ impl AsyncWrite for Leased {
     }
 }
 
-/// Start a command beside the shell and answer its request with the
-/// command, to be read on the asker's runtime: only the start waits in the
-/// sidebar's line, a round trip, however long the command runs.
-async fn answer_open_exec(handle: &SshHandle, request: ExecChannelRequest) {
-    let ExecChannelRequest { command, reply } = request;
-    let result = open_exec(handle, &command, EXEC_TIMEOUT)
-        .await
-        .map(|channel| {
-            BackgroundCommand::new(move |limits, stop| {
-                Box::pin(async move {
-                    channel
-                        .finish(limits, stop)
-                        .await
-                        .map_err(|error| describe_error(&error))
-                })
-            })
-        })
-        .map_err(|error| describe_error(&error));
-    // The asker may have stopped waiting.
-    let _ = reply.send(result);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,9 +508,6 @@ mod tests {
     use std::{path::Path, sync::Mutex};
 
     const TEST_PASSWORD: &str = "test-password";
-    /// What the external CLI's `exec` runs in these tests: output on both
-    /// streams, then an exit status that arrives after the EOF.
-    const CLI_COMMAND: &str = "printf out; printf err >&2; exit 3";
 
     #[derive(Default)]
     struct ServerState {
@@ -868,15 +836,6 @@ mod tests {
                 .execs
                 .push(String::from_utf8_lossy(command).into_owned());
             session.channel_success(channel)?;
-            if command == CLI_COMMAND.as_bytes() {
-                session.data(channel, b"out".to_vec())?;
-                session.extended_data(channel, 1, b"err".to_vec())?;
-                // After the EOF, which servers are free to do.
-                session.eof(channel)?;
-                session.exit_status_request(channel, 3)?;
-                session.close(channel)?;
-                return Ok(());
-            }
             if let Some(reply) = (self.probe_reply)(&String::from_utf8_lossy(command)) {
                 session.data(channel, reply.as_bytes().to_vec())?;
             }
@@ -1154,9 +1113,6 @@ mod tests {
         latency: Option<Latency>,
         /// The answers to the commands run beside the shell, in order.
         execs: Vec<crate::terminal::ExecResult>,
-        /// How the commands started beside the shell for the AI assistant
-        /// ended, in order.
-        background: Vec<Result<crate::terminal::ExecOutcome, String>>,
         /// What the connection told its log until the shell was up.
         log: Vec<crate::connection::LogEntry>,
     }
@@ -1171,29 +1127,7 @@ mod tests {
         execs: &[&str],
         answer: impl FnMut(&ConnectionPromptKind) -> ConnectionPromptReply,
     ) -> ConnectionReport {
-        connect_running(
-            login,
-            known_hosts,
-            secrets,
-            wait_for_host_os,
-            execs,
-            &[],
-            answer,
-        )
-    }
-
-    /// As [`connect`], also starting `background` commands beside the
-    /// shell and reading each on a runtime of the test's own, as the AI
-    /// assistant reads them.
-    fn connect_running(
-        login: HostLogin,
-        known_hosts: &Path,
-        secrets: SharedSecretSource,
-        wait_for_host_os: bool,
-        execs: &[&str],
-        background: &[&str],
-        mut answer: impl FnMut(&ConnectionPromptKind) -> ConnectionPromptReply,
-    ) -> ConnectionReport {
+        let mut answer = answer;
         let mut report = ConnectionReport::default();
         let provider =
             SshTerminalTransportProvider::with_connector(SshConnector::new(known_hosts, secrets));
@@ -1278,33 +1212,6 @@ mod tests {
                     .expect("a command beside the shell was never answered")
                     .map(|output| String::from_utf8_lossy(&output).into_owned()),
             );
-        }
-        let reader = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        for command in background {
-            let (reply, answer) = tokio::sync::oneshot::channel();
-            command_tx
-                .send(TerminalTransportCommand::OpenExec(ExecChannelRequest {
-                    command: command.to_string(),
-                    reply,
-                }))
-                .unwrap();
-            let limits = crate::terminal::ExecLimits {
-                head: 1024,
-                tail: 1024,
-            };
-            report.background.push(reader.block_on(async {
-                let started = tokio::time::timeout(EXEC_TIMEOUT, answer)
-                    .await
-                    .expect("a command for the assistant was never started")
-                    .expect("answered");
-                match started {
-                    Ok(command) => command.finish(limits, std::future::pending()).await,
-                    Err(error) => Err(error),
-                }
-            }));
         }
         command_tx.send(TerminalTransportCommand::Shutdown).unwrap();
         done_rx
@@ -1748,101 +1655,6 @@ mod tests {
         ))
     }
 
-    /// The CLI's `exec` against the test server, on a thread of its own so
-    /// a login that waits instead of failing shows up as a timeout.
-    fn run_cli_command(
-        host: &Host,
-        known_hosts: &Path,
-        keychain: Arc<InMemorySecretStore>,
-    ) -> (
-        Result<crate::ssh::ExecExit, crate::ssh::ExecError>,
-        Vec<u8>,
-        Vec<u8>,
-    ) {
-        let connector = SshConnector::new(known_hosts, keychain);
-        let config = SshConnectionConfig::from(&HostLogin::of(host, None));
-        let (done_tx, done_rx) = mpsc::channel();
-        thread::spawn(move || {
-            let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-            let result =
-                crate::ssh::run_command(&connector, &config, CLI_COMMAND, &mut |stream, bytes| {
-                    match stream {
-                        crate::ssh::ExecStream::Stdout => stdout.extend_from_slice(bytes),
-                        crate::ssh::ExecStream::Stderr => stderr.extend_from_slice(bytes),
-                    }
-                    Ok(())
-                });
-            let _ = done_tx.send((result, stdout, stderr));
-        });
-        done_rx
-            .recv_timeout(Duration::from_secs(10))
-            .expect("exec waited instead of finishing")
-    }
-
-    /// Trust the test server's key the way a first connection in the app
-    /// does.
-    fn trust_server(port: u16, known_hosts: &Path) {
-        let (result, _) = test_login(
-            login_request(port).with_password(TEST_PASSWORD),
-            known_hosts,
-            Arc::new(InMemorySecretStore::default()),
-            true,
-        );
-        assert_eq!(result, Ok(()));
-    }
-
-    #[test]
-    fn exec_passes_on_both_outputs_and_the_exit_code_after_eof() {
-        let Some(server) = start_server(TestAuth::Password) else {
-            eprintln!("loopback sockets are unavailable in this sandbox; skipping");
-            return;
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let known_hosts = directory.path().join("known_hosts");
-        trust_server(server.port, &known_hosts);
-        let host = password_host(server.port);
-        let keychain = Arc::new(InMemorySecretStore::default());
-        keychain
-            .set(&host.password_secret(), TEST_PASSWORD)
-            .unwrap();
-
-        let (result, stdout, stderr) = run_cli_command(&host, &known_hosts, keychain);
-        assert_eq!(result.unwrap(), crate::ssh::ExecExit::Code(3));
-        assert_eq!(stdout, b"out");
-        assert_eq!(stderr, b"err");
-        assert!(
-            server
-                .state
-                .lock()
-                .unwrap()
-                .execs
-                .contains(&CLI_COMMAND.to_string())
-        );
-    }
-
-    #[test]
-    fn exec_fails_at_once_on_a_host_not_trusted_yet() {
-        let Some(server) = start_server(TestAuth::Password) else {
-            eprintln!("loopback sockets are unavailable in this sandbox; skipping");
-            return;
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let known_hosts = directory.path().join("known_hosts");
-        let host = password_host(server.port);
-        let keychain = Arc::new(InMemorySecretStore::default());
-        keychain
-            .set(&host.password_secret(), TEST_PASSWORD)
-            .unwrap();
-
-        let (result, stdout, _) = run_cli_command(&host, &known_hosts, keychain);
-        let error = result.unwrap_err();
-        assert_eq!(error.kind, crate::ssh::ExecErrorKind::HostKeyUnknown);
-        assert!(crate::ssh::describe_exec_error(&error).contains("请先在 ShellRS 中连接一次"));
-        assert!(stdout.is_empty());
-        // Nothing was trusted on the user's behalf.
-        assert!(!known_hosts.exists());
-    }
-
     /// A connection test through `connector`, trusting the host it meets.
     fn test_through(
         connector: SshConnector,
@@ -2094,27 +1906,6 @@ mod tests {
             test_through(connector, crate::connection::LoginTest::typed(login)),
             Err("服务器要求密码，「无密码」不会询问；请改用「密码」或「使用凭据」".to_string())
         );
-    }
-
-    #[test]
-    fn exec_without_a_saved_password_says_what_is_missing() {
-        let Some(server) = start_server(TestAuth::Password) else {
-            eprintln!("loopback sockets are unavailable in this sandbox; skipping");
-            return;
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let known_hosts = directory.path().join("known_hosts");
-        trust_server(server.port, &known_hosts);
-        let host = password_host(server.port);
-
-        let (result, _, _) = run_cli_command(
-            &host,
-            &known_hosts,
-            Arc::new(InMemorySecretStore::default()),
-        );
-        let error = result.unwrap_err();
-        assert_eq!(error.kind, crate::ssh::ExecErrorKind::MissingCredential);
-        assert!(crate::ssh::describe_exec_error(&error).contains("没有保存密码"));
     }
 
     #[test]
@@ -2511,38 +2302,7 @@ mod tests {
     }
 
     #[test]
-    fn a_command_for_the_assistant_is_read_apart_with_its_status() {
-        let Some(server) = start_server_replying(TestAuth::Password, tool_reply) else {
-            eprintln!(
-                "loopback sockets are unavailable in this sandbox; skipping integration body"
-            );
-            return;
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let known_hosts = directory.path().join("known_hosts");
-
-        let report = connect_running(
-            HostLogin::of(&password_host(server.port), None),
-            &known_hosts,
-            Arc::new(NoSecretStore),
-            false,
-            &[],
-            &[CLI_COMMAND],
-            trust_and_type_password,
-        );
-
-        // Both outputs apart, and the status the server sent after the EOF.
-        let outcome = report.background[0].as_ref().unwrap();
-        assert_eq!(outcome.stdout.head(), b"out");
-        assert_eq!(outcome.stderr.head(), b"err");
-        assert_eq!(
-            outcome.end,
-            crate::terminal::ExecEnd::Exited(Some(crate::ssh::ExecExit::Code(3)))
-        );
-    }
-
-    #[test]
-    fn a_bastion_terminal_starts_no_command_for_the_assistant() {
+    fn a_bastion_terminal_runs_no_command_beside_the_shell() {
         let Some(server) = start_server_replying(TestAuth::Password, tool_reply) else {
             eprintln!(
                 "loopback sockets are unavailable in this sandbox; skipping integration body"
@@ -2554,18 +2314,17 @@ mod tests {
         let mut login = HostLogin::of(&password_host(server.port), None);
         login.shell_only = true;
 
-        let report = connect_running(
+        let report = connect(
             login,
             &known_hosts,
             Arc::new(NoSecretStore),
             false,
-            &[],
             &["uptime"],
             trust_and_type_password,
         );
 
         assert_eq!(
-            report.background,
+            report.execs,
             vec![Err(
                 "这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外执行命令".to_string()
             )]
@@ -2827,40 +2586,6 @@ mod tests {
     }
 
     #[test]
-    fn exec_answers_a_keyboard_interactive_password_question_with_the_saved_password() {
-        let Some(server) = start_server(TestAuth::KeyboardPassword) else {
-            eprintln!("loopback sockets are unavailable in this sandbox; skipping");
-            return;
-        };
-        let directory = tempfile::tempdir().unwrap();
-        let known_hosts = directory.path().join("known_hosts");
-        trust_server(server.port, &known_hosts);
-        let host = password_host(server.port);
-        let saved = |password: Option<&str>| {
-            let keychain = Arc::new(InMemorySecretStore::default());
-            if let Some(password) = password {
-                keychain.set(&host.password_secret(), password).unwrap();
-            }
-            keychain
-        };
-
-        let (result, stdout, _) = run_cli_command(&host, &known_hosts, saved(Some(TEST_PASSWORD)));
-        assert_eq!(result.unwrap(), crate::ssh::ExecExit::Code(3));
-        assert_eq!(stdout, b"out");
-
-        for (password, message) in [
-            (None, "没有保存密码"),
-            (Some("wrong"), "保存的密码被服务器拒绝"),
-        ] {
-            let (result, _, _) = run_cli_command(&host, &known_hosts, saved(password));
-            let error = result.unwrap_err();
-            assert_eq!(error.kind, crate::ssh::ExecErrorKind::MissingCredential);
-            let text = crate::ssh::describe_exec_error(&error);
-            assert!(text.contains(message), "{text}");
-        }
-    }
-
-    #[test]
     fn a_rejected_saved_password_asks_the_keyboard_interactive_question_again() {
         let Some(server) = start_server(TestAuth::KeyboardPassword) else {
             eprintln!("loopback sockets are unavailable in this sandbox; skipping");
@@ -2967,7 +2692,7 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_nobody_can_answer_for_logs_in_with_the_code() {
+    fn a_connection_test_logs_in_with_the_code() {
         let Some(server) = start_server(TestAuth::Totp(TotpShape::PasswordThenCode(
             SCREENSHOT_QUESTION,
         ))) else {
@@ -2977,22 +2702,6 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let known_hosts = directory.path().join("known_hosts");
         trust_server_with_code(server.port, &known_hosts);
-
-        // The CLI's `exec`, with what the keychain has.
-        let host = coded_host(server.port, AuthKind::Password, None);
-        let (result, stdout, _) = run_cli_command(&host, &known_hosts, coded_keychain(&host, true));
-        assert_eq!(result.unwrap(), crate::ssh::ExecExit::Code(3));
-        assert_eq!(stdout, b"out");
-        // Without the secret, the code is a question nobody can answer.
-        let keychain = Arc::new(InMemorySecretStore::default());
-        keychain
-            .set(&host.password_secret(), TEST_PASSWORD)
-            .unwrap();
-        let (result, _, _) = run_cli_command(&host, &known_hosts, keychain);
-        assert_eq!(
-            result.unwrap_err().kind,
-            crate::ssh::ExecErrorKind::MissingCredential
-        );
 
         // 测试连接, with what the form has typed.
         let typed = |secret: &str| {

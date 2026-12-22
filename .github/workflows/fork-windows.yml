@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           cargo fmt --check
-          cargo test --locked --lib -- terminal::highlight terminal::semantic terminal::engine terminal::terminal_view settings::model workspace::quick_bar workspace::layout
+          cargo test --locked --lib -- terminal::highlight terminal::semantic terminal::engine terminal::terminal_view settings::model instance:: i18n:: workspace::quick_bar workspace::layout
           cargo test --locked --test ui right_sidebar_tabs_switch_pages
       - name: Build
         shell: bash
@@ -53,14 +53,14 @@ jobs:
           $short = $env:GITHUB_SHA.Substring(0, 7)
           $name = "ShellRS-$version-fork-$date-$short-windows-x86_64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          # Portable zip: both programs and ConPTY beside an empty data
+          # Portable zip: the program and ConPTY beside an empty data
           # folder, which is what makes a copy portable.
           $folder = Join-Path $env:RUNNER_TEMP "portable"
           New-Item -ItemType Directory -Force -Path (Join-Path $folder "data") | Out-Null
-          $files = "shellrs.exe", "shellrs-cli.exe", "conpty.dll", "OpenConsole.exe"
+          $files = "shellrs.exe", "conpty.dll", "OpenConsole.exe"
           Copy-Item ($files | ForEach-Object { "target\release\$_" }) $folder
           Push-Location $folder
-          7z a -tzip -mx=9 "$env:GITHUB_WORKSPACE\dist\$name-portable.zip" shellrs.exe shellrs-cli.exe conpty.dll OpenConsole.exe data
+          7z a -tzip -mx=9 "$env:GITHUB_WORKSPACE\dist\$name-portable.zip" shellrs.exe conpty.dll OpenConsole.exe data
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           # Installer, as upstream packages it.
@@ -75,7 +75,7 @@ jobs:
       - name: Publish release
         shell: bash
         run: |
-          notes="Fork build of ShellRS with WindTerm-style semantic coloring and a quick command bar. Commit $GITHUB_SHA."
+          notes="Fork build of ShellRS with WindTerm-style semantic coloring and a quick command bar, without the AI assistant or the external CLI. Commit $GITHUB_SHA."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else

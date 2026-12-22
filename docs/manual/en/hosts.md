@@ -38,7 +38,7 @@ A saved password answers a single hidden prompt such as “Password:”. ShellRS
 
 ## Connection
 
-Choose “Connection” below “Group”. Terminals, SFTP, port forwarding, the external CLI and “Test connection” all follow this route. “Direct” connects from this computer to the address and port by default.
+Choose “Connection” below “Group”. Terminals, SFTP, port forwarding and “Test connection” all follow this route. “Direct” connects from this computer to the address and port by default.
 
 **Jump hosts**
 
@@ -71,7 +71,7 @@ ShellRS rejects substitutions if the address or username contains spaces, quotes
 
 On macOS, Finder and Dock launches have only system paths. ShellRS also searches Homebrew (`/opt/homebrew/bin` and `/usr/local/bin`), MacPorts, `~/.local/bin` and `~/go/bin`. Enter the full path for other locations.
 
-Logging in through a proxy command may take up to 2 minutes, so there’s time to sign in in the browser. If the command exits while connecting (it isn’t installed, say, or you aren’t signed in), the error shows its exit code and the last few lines it printed. Proxy commands sync, but phones can’t run them, so these hosts don’t connect on a phone. The external CLI can’t set a proxy command.
+Logging in through a proxy command may take up to 2 minutes, so there’s time to sign in in the browser. If the command exits while connecting (it isn’t installed, say, or you aren’t signed in), the error shows its exit code and the last few lines it printed. Proxy commands sync, but phones can’t run them, so these hosts don’t connect on a phone.
 
 **Editing and deleting hosts**
 
@@ -95,7 +95,7 @@ Use “Notes” to record the purpose, owner or expiry date. Press Enter for a n
 | Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding, send delays and idle keepalive. |
 | Serial | Backspace, encoding, send delays and idle keepalive. |
 
-Options apply per host. They sync for SSH and Telnet. Serial hosts stay local. The external CLI can’t configure these options and preserves them when updating a host.
+Options apply per host. They sync for SSH and Telnet. Serial hosts stay local.
 
 **Automatic one-time codes**
 
@@ -105,7 +105,7 @@ For 6-digit TOTP codes from Google Authenticator or bastion host MFA, check this
 2. Enter the authenticator app’s Base32 key in “OTP secret”. Spaces, dashes and case don’t matter. Only the system keychain stores it locally. Sync encrypts it.
 3. Set “Prompt to match” to part of the question, such as `Please enter the mobile app OTP verification code`. Matching ignores case and also checks instructions if there’s only one question.
 
-Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令. ShellRS submits the current 6-digit code for matching prompts in terminals, SFTP, port forwarding, the external CLI, “Test connection” and jump host logins.
+Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令. ShellRS submits the current 6-digit code for matching prompts in terminals, SFTP, port forwarding, “Test connection” and jump host logins.
 
 Other questions keep their usual behavior. A “No password” host that fills in codes also logs in to a server that asks only for the code, and still asks nothing else. If the server refuses reuse within 30 seconds, ShellRS waits for a new code and submits it. This can slow down a second login.
 
@@ -119,7 +119,7 @@ Enter one command per line in “Commands after login”. Use them for `sudo -i`
 
 On each connection, including Enter to reconnect, ShellRS submits each line with Enter. It waits for login messages and the prompt, then half a second of silence before the first line. Each subsequent line waits for output to pause. With continuous output or none, the maximum wait is 3 seconds.
 
-“Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. SFTP, port forwards and the external CLI’s `exec` don’t run these commands.
+“Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. SFTP and port forwards don’t run these commands.
 
 ### Old algorithms
 
@@ -136,7 +136,7 @@ When ShellRS reports that only old algorithms are supported, “Allow and reconn
 
 If a switch, router or firewall hangs or disconnects when a second channel opens, select “Network device / restricted shell”. As with [external connections](opening-from-a-bastion-host.md#external-connections), the terminal skips the separate OS detection channel.
 
-Only Snippets and the AI assistant remain in the sidebar. Assistant commands run in the terminal. An SFTP tab and the external CLI’s `exec` have connections of their own and aren’t affected. With this option off, an unanswered detection probe leaves the terminal usable but the system unidentified.
+Only Snippets remain in the sidebar. An SFTP tab has a connection of its own and isn’t affected. With this option off, an unanswered detection probe leaves the terminal usable but the system unidentified.
 
 ### X11 forwarding
 
@@ -157,7 +157,7 @@ If a window doesn’t appear:
 
 **Turn it on only for servers you trust.** As with `ssh -Y`, programs on the server get full use of your X server, including reading keystrokes and capturing the screen. ShellRS gives the server a random credential made for the connection, swaps in your X server’s own (from `~/.Xauthority` or `XAUTHORITY`) only when a program connects back, and refuses connections with the wrong one.
 
-Only terminal tabs forward X11. SFTP, Status, port forwarding and the external CLI don’t, and quick connections don’t have the option. Forwarded windows close when the terminal disconnects or closes.
+Only terminal tabs forward X11. SFTP, Status and port forwarding don’t, and quick connections don’t have the option. Forwarded windows close when the terminal disconnects or closes.
 
 ### Backspace key
 
@@ -423,6 +423,6 @@ Mark and space parity, 1.5 stop bits and DSR/DTR flow control aren’t supported
 
 A connection opens a terminal tab. If the USB cable comes loose, plug it back in and press Enter to reconnect in the same tab. Open a new tab after changing settings such as the baud rate. Hovering over it shows “device · 115200 8N1”. A serial host’s context menu has no “Open SFTP” and no “Copy IP”.
 
-Transfer files with ZMODEM (`rz`, `sz`) or right-click and choose “Transfer files” to use [XMODEM and YMODEM](terminal.md#xmodem-and-ymodem-transfers) with boot loaders such as U-Boot. The external CLI can run commands in an open serial terminal with [`exec --terminal`](external-cli.md#running-commands).
+Transfer files with ZMODEM (`rz`, `sz`) or right-click and choose “Transfer files” to use [XMODEM and YMODEM](terminal.md#xmodem-and-ymodem-transfers) with boot loaders such as U-Boot.
 
 ShellRS doesn’t support opening `telnet://` links from a bastion host, controlling DTR / RTS lines or using virtual serial ports created by tools such as socat on macOS. Pseudo-terminals can’t set a baud rate.

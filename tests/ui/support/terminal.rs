@@ -25,13 +25,6 @@ pub enum FakeBehavior {
     /// Tells its log it connected to 10.0.1.11:22, whose server sent this
     /// banner, and logged in, before the shell is up.
     Banner(&'static str),
-    /// Answers what `exec --terminal` types the way a shell whose program
-    /// is `exe` would: the probe, then the command line, which prints
-    /// `ran` and ends with 0 when `ends`, and runs on otherwise.
-    Shell {
-        exe: &'static str,
-        ends: bool,
-    },
     /// Runs `rz` when a line of it is typed: says the header `rz` starts
     /// ZMODEM with, and nothing after.
     Rz,
@@ -58,11 +51,6 @@ pub struct FakeTerminalFactory {
     pub exec_outputs: Arc<Mutex<std::collections::VecDeque<String>>>,
     /// The commands run beside the shell, in order.
     pub exec_commands: Arc<Mutex<Vec<String>>>,
-    /// How the commands the AI assistant starts beside the shell end, one
-    /// after another; with none left the requests are dropped.
-    pub background_outcomes: Arc<Mutex<std::collections::VecDeque<Result<ExecOutcome, String>>>>,
-    /// The commands the AI assistant started beside the shell, in order.
-    pub background_commands: Arc<Mutex<Vec<String>>>,
     /// The SFTP channels opened beside the shell, by the run (1 for the
     /// first connection, 2 after one reconnect…) that opened each.
     pub sftp_opens: Arc<Mutex<Vec<usize>>>,
@@ -204,8 +192,6 @@ impl TerminalTransportFactory for FakeTerminalFactory {
             resizes: self.resizes.clone(),
             exec_outputs: self.exec_outputs.clone(),
             exec_commands: self.exec_commands.clone(),
-            background_outcomes: self.background_outcomes.clone(),
-            background_commands: self.background_commands.clone(),
             sftp_opens: self.sftp_opens.clone(),
             breaks: self.breaks.clone(),
             data: self.data.clone(),
@@ -221,8 +207,6 @@ pub struct FakeTerminalTransport {
     pub resizes: Arc<Mutex<Vec<TerminalSize>>>,
     pub exec_outputs: Arc<Mutex<std::collections::VecDeque<String>>>,
     pub exec_commands: Arc<Mutex<Vec<String>>>,
-    pub background_outcomes: Arc<Mutex<std::collections::VecDeque<Result<ExecOutcome, String>>>>,
-    pub background_commands: Arc<Mutex<Vec<String>>>,
     pub sftp_opens: Arc<Mutex<Vec<usize>>>,
     pub breaks: Arc<AtomicUsize>,
     pub data: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -325,7 +309,7 @@ impl TerminalTransport for FakeTerminalTransport {
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .push(bytes.clone());
-                    let mut answer = shell_answer(self.behavior, &bytes);
+                    let mut answer = None;
                     let mut exits = false;
                     if matches!(self.behavior, FakeBehavior::Rz | FakeBehavior::Exits) {
                         line.extend_from_slice(&bytes);
@@ -393,22 +377,6 @@ impl TerminalTransport for FakeTerminalTransport {
                         fingerprint: format!("SHA256:fake-{}", self.run),
                     }));
                 }
-                TerminalTransportCommand::OpenExec(request) => {
-                    self.background_commands
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .push(request.command.clone());
-                    let outcome = self
-                        .background_outcomes
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .pop_front();
-                    if let Some(outcome) = outcome {
-                        let _ = request.reply.send(outcome.map(|outcome| {
-                            BackgroundCommand::new(move |_, _| Box::pin(async move { Ok(outcome) }))
-                        }));
-                    }
-                }
                 TerminalTransportCommand::SendBreak => {
                     self.breaks.fetch_add(1, Ordering::SeqCst);
                 }
@@ -418,35 +386,6 @@ impl TerminalTransport for FakeTerminalTransport {
         }
         Ok(())
     }
-}
-
-/// What a [`FakeBehavior::Shell`] prints for a line `exec --terminal`
-/// typed (` sh -c '<script>' sh NONCE …`): the probe's marker, or the
-/// command's, run in /root on web-01 as root.
-fn shell_answer(behavior: FakeBehavior, typed: &[u8]) -> Option<Vec<u8>> {
-    let FakeBehavior::Shell { exe, ends } = behavior else {
-        return None;
-    };
-    let line = String::from_utf8_lossy(typed);
-    let at = line.find("' sh ")?;
-    let nonce = line.get(at + 5..at + 17)?;
-    let answer = if line.contains("6973;P;") {
-        format!("\x1b]6973;P;{nonce};{exe}\x07")
-    } else if line.contains("6973;B;") {
-        let context: String = "root\nweb-01\n/root\nbash"
-            .bytes()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        let begin = format!("\x1b]6973;B;{nonce};{context}\x07");
-        if ends {
-            format!("{begin}ran\r\n\x1b]6973;E;{nonce};0\x07")
-        } else {
-            begin
-        }
-    } else {
-        return None;
-    };
-    Some(answer.into_bytes())
 }
 
 /// Local terminals that start, and never print anything.

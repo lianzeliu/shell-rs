@@ -9,9 +9,8 @@ use std::error::Error;
 
 use super::{
     AgentProblem, AgentUnreachable, AuthError, AuthenticationPrompt, AuthenticationRequest,
-    ChannelError, ConnectError, ConnectionPromptField, ExecError, ExecErrorKind, ExecFailure,
-    ForwardProblem, KnownHostsError, Latency, MissingCredential, PasswordWanted, ProxyError,
-    RouteFailure, UnknownHostPrompt, link_as,
+    ChannelError, ConnectError, ConnectionPromptField, ForwardProblem, KnownHostsError, Latency,
+    MissingCredential, PasswordWanted, ProxyError, RouteFailure, UnknownHostPrompt, link_as,
 };
 use crate::i18n::t;
 
@@ -49,35 +48,6 @@ pub fn describe_missing_credential(need: MissingCredential) -> String {
         MissingCredential::KeyboardInteractive => t!("ssh.missing.keyboard_interactive"),
     }
     .into()
-}
-
-/// Why a command from the external CLI did not run to its end.
-pub fn describe_exec_error(error: &ExecError) -> String {
-    let causes: Vec<Cause<'_>> = error.error.chain().collect();
-    if let Some(failure) = link_as::<ExecFailure>(causes[0]) {
-        return exec_failure(failure, &causes[1..]);
-    }
-    if error.kind == ExecErrorKind::MissingCredential
-        && let Some(need) = causes
-            .iter()
-            .find_map(|cause| link_as::<MissingCredential>(*cause))
-    {
-        return match need {
-            MissingCredential::Password { rejected: false } => t!("ssh.exec.no_saved_password"),
-            MissingCredential::Password { rejected: true } => {
-                t!("ssh.exec.saved_password_rejected")
-            }
-            MissingCredential::Passphrase { rejected: false } => {
-                t!("ssh.exec.no_saved_passphrase")
-            }
-            MissingCredential::Passphrase { rejected: true } => {
-                t!("ssh.exec.saved_passphrase_rejected")
-            }
-            MissingCredential::KeyboardInteractive => t!("ssh.exec.keyboard_interactive"),
-        }
-        .into();
-    }
-    login_reason(&causes)
 }
 
 /// A round trip as the tabs show it.
@@ -278,9 +248,6 @@ fn link(cause: Cause<'_>, rest: &[Cause<'_>]) -> String {
     }
     if link_as::<PasswordWanted>(cause).is_some() {
         return t!("ssh.password_wanted").into();
-    }
-    if let Some(failure) = link_as::<ExecFailure>(cause) {
-        return exec_failure(failure, rest);
     }
     if let Some(io) = cause.downcast_ref::<std::io::Error>() {
         return io_text(io);
@@ -530,29 +497,10 @@ pub fn describe_channel_error(error: &ChannelError) -> String {
         ChannelError::ExecSendFailed => t!("ssh.exec.send_failed"),
         ChannelError::ExecRefused => t!("ssh.exec.refused"),
         ChannelError::ExecTimeout => t!("ssh.exec.timeout"),
-        ChannelError::ExecLost => t!("ssh.exec.lost"),
         ChannelError::SftpRefused => t!("ssh.terminal.sftp_refused"),
         ChannelError::SftpTimeout => t!("ssh.terminal.sftp_timeout"),
         ChannelError::ShellOnly => t!("ssh.terminal.shell_only"),
         ChannelError::ShellOnlySftp => t!("ssh.terminal.shell_only_sftp"),
-    }
-    .into()
-}
-
-fn exec_failure(failure: &ExecFailure, rest: &[Cause<'_>]) -> String {
-    let under = || chain_text(rest);
-    match failure {
-        ExecFailure::RuntimeFailed => t!("ssh.exec.runtime_failed", error = under()),
-        ExecFailure::CommandFailed => t!("ssh.exec.command_failed", error = under()),
-        ExecFailure::Aborted => t!("ssh.exec.aborted"),
-        ExecFailure::Refused => t!("ssh.exec.refused"),
-        ExecFailure::Disconnected => t!("ssh.exec.disconnected"),
-        ExecFailure::HostKeyChanged { endpoint } => {
-            t!("ssh.exec.host_key_changed", endpoint = endpoint)
-        }
-        ExecFailure::HostKeyUnknown { endpoint } => {
-            t!("ssh.exec.host_key_unknown", endpoint = endpoint)
-        }
     }
     .into()
 }

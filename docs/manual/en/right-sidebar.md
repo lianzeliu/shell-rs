@@ -1,6 +1,6 @@
 ---
 title: "Right sidebar"
-description: "Choose tools for each terminal, browse files and Kubernetes resources, monitor Linux hosts, organize local projects and configure the AI assistant."
+description: "Choose tools for each terminal, browse files and Kubernetes resources, monitor Linux hosts and organize local projects."
 sidebar:
   order: 110
 ---
@@ -11,16 +11,16 @@ In split view, the sidebar follows the last terminal you clicked or switched to.
 
 | Terminal or connection | Available tools |
 | --- | --- |
-| Linux SSH | Snippets, History, Files, [AI assistant](#ai-assistant), tmux, Docker, [Kubernetes](#kubernetes), Services, Processes, Network, Monitor and GPU/NPU |
+| Linux SSH | Snippets, History, Files, tmux, Docker, [Kubernetes](#kubernetes), Services, Processes, Network, Monitor and GPU/NPU |
 | macOS, BSD and other non-Linux hosts | Services, Processes, Network, Monitor and GPU/NPU are hidden. You can use tmux, Docker and Kubernetes with the required software installed. |
-| Windows SSH | Snippets, Files and AI assistant |
-| [External connections](opening-from-a-bastion-host.md#external-connections) or [restricted shells](hosts.md#network-devices) | Snippets and AI assistant only |
+| Windows SSH | Snippets and Files |
+| [External connections](opening-from-a-bastion-host.md#external-connections) or [restricted shells](hosts.md#network-devices) | Snippets only |
 | Telnet and serial | Snippets only. Other tools need a separate channel for commands. |
 | Local terminal | Snippets, [Projects](#projects) and Files in that fixed order, independent of remote settings. |
 
 Choose remote tools in Settings › Terminal › Sidebar tools. Drag icons to reorder them. Kubernetes and GPU/NPU are hidden by default.
 
-Drag the left edge to resize the sidebar. Its default width is 320 pixels and its minimum is 220. The AI assistant defaults to 420 pixels. ShellRS saves the two widths separately across restarts.
+Drag the left edge to resize the sidebar. Its default width is 320 pixels and its minimum is 220. ShellRS saves the width across restarts.
 
 The sidebar starts collapsed. Each host remembers its open state and last tool. For example, opening Files on web-01 makes it reopen the next time you connect to web-01 without affecting other hosts. Saved hosts retain them after a restart. Quick connections retain them until you quit. Local terminals share one persistent setting.
 
@@ -325,92 +325,3 @@ When a Projects terminal’s tab closes or ShellRS quits, its last 1,000 lines o
 - A crash leaves the previously saved output intact.
 - “Restart” skips previous output.
 
-## AI assistant
-
-The AI assistant appears only beside SSH terminals. Its icon follows Files by default. Hide it in Settings › Terminal › Sidebar tools. The assistant starts disabled. Once enabled, ask about this host in English, Chinese or Japanese, for example “Why is the disk full?” or “What does this error mean?”
-
-**Check what you’ll share before enabling the assistant.** Your questions, terminal and file content the model reads, commands and their output go directly to the selected provider without passing through ShellRS servers. The provider’s terms govern storage and use.
-
-ShellRS attempts to remove private keys, tokens and passwords from terminal text and command output. **Sensitive data it misses may still be sent.** The model never receives passwords from the keychain. Run `sudo` commands requiring passwords yourself in the terminal.
-
-**Add a model service**
-
-1. Open AI assistant and click “Open settings”. In Settings › AI assistant, click “New…”.
-2. Choose a preset. Review the name, API type, address and request path shown below it. Presets preserve custom names. You can change the API type.
-3. Enter an API key or leave it empty for a local service. Keys are stored only in the system keychain. With [sync](sync.md) on, service settings and API keys sync to other devices encrypted, just like passwords.
-4. Click “Add model” and type a name. You can add multiple models, remove them with the trash icon or click “Refresh models” to add models listed by the service.
-5. Click “Test connection” at the bottom left. ShellRS sends a short question using the address, API key and first model in the form.
-6. Save the service, select a “Default model” and turn on “Enable AI assistant”. Turning it off preserves services and conversations.
-
-| Preset | Default API type | Request path |
-| --- | --- | --- |
-| Anthropic | Anthropic | `/v1/messages` |
-| OpenAI (default for new services) | OpenAI Responses | `/v1/responses` |
-| DeepSeek, Qwen, Kimi, Zhipu GLM, Doubao, SiliconFlow, OpenRouter, Ollama, LM Studio | OpenAI (Chat Completions) | `/v1/chat/completions` |
-
-For other providers such as vLLM, choose “Custom” and enter the address. Addresses ending in a version such as `…/v1` or `…/api/paas/v4` skip the extra `/v1`.
-
-For OpenAI, Qwen, Doubao, SiliconFlow and OpenRouter, “Refresh models” adds only the latest generation of common chat families such as GPT, Claude, DeepSeek, Qwen, GLM and Kimi. It tracks new generations and skips dated snapshots, speech, image and embedding models. Enter other names manually, including when a service lists no models.
-
-**Context size**
-
-“Advanced” below the models expands automatically for existing settings. Set “Context size” between 1K and 100M tokens per conversation. Examples include `128K`, `1M` and `200000`.
-
-Leave it blank for the estimate shown below the field. ShellRS uses 200K for Anthropic’s own service, 32K for local and LAN services and 128K elsewhere. Adjust it to match your model’s actual limit.
-
-At 75% of the limit, ShellRS omits older tool output. At 90% it stops and prompts you to start a new conversation.
-
-**Ask questions and manage conversations**
-
-New conversations use the default model. Click the model name to the left of “Send” at the bottom right of the input to switch to any configured model.
-
-| Action | How |
-| --- | --- |
-| Send or start a new line | Press Enter or click the round button to send. Shift+Enter adds a line. Click “Stop” while the response is streaming to interrupt it. |
-| Copy text | Select messages, answers, expanded commands or output. Press ⌘C (Ctrl+C on Windows and Linux) or right-click and choose “Copy”. Code blocks also have a copy button. |
-| Copy a whole message or command | Right-click and choose “Copy message” or “Copy command”. Answers copy as Markdown source. |
-| Check usage | Hover over the token total below the input for input, output, cache and context details. ShellRS indicates missing usage data and omits costs. |
-| Switch conversations | Start a new conversation at the top or open a previous one for this host. |
-
-Conversations stay in `assistant.db` in the local data folder and never sync. **Deletion is permanent.** Open a conversation, click the trash icon at the top and confirm. Wait for any response to finish first. “Delete all conversations…” in Settings › AI assistant clears all conversations.
-
-**Read terminal output and files**
-
-Terminal text isn’t sent automatically. The model can request recent lines. Click the read entry in the conversation to inspect them. The model can also read the first 256 KB of a text file over the terminal’s SFTP channel.
-
-**Run commands**
-
-Expand a command in the conversation to see the full text after `$ `, including `cd` for a specific working folder. Output and exit code appear after execution. Expand pending requests to check the command and its target environment before approving.
-
-**“In the terminal” first sends Ctrl+C, interrupting the running program.** Choose a mode in Settings › AI assistant or below the input.
-
-| Mode | Environment and limits |
-| --- | --- |
-| In the background (default) | A separate channel on the SSH connection starts in your home folder, leaving the terminal alone. No TTY, and the shell’s startup files aren’t read (nvm, conda and the like may be missing). It waits up to 60 seconds, or up to 10 minutes when the model asks. |
-| In the terminal | The command is visible and uses the current user, folder and machine, including after `su` or a nested SSH login. It works with bash, dash and busybox on Linux, and not while a full-screen program has the screen. |
-
-Single-channel [external connections](opening-from-a-bastion-host.md#external-connections) always run commands in the terminal and can’t read files.
-
-**Approvals**
-
-Server content can lead a model to run dangerous commands. Check the actions recorded in the conversation. Set the default in Settings › AI assistant or use the button at the lower left of the input for this conversation only.
-
-| Mode | When approval is required |
-| --- | --- |
-| Ask for approval | Every command and file read. |
-| Approve for me (default) | Risky operations such as deleting, overwriting, stopping, restarting or using `sudo`, and reading sensitive files such as private keys or `.env`. Other actions run directly. |
-| Full access | Confirm once when switching. All subsequent actions proceed without prompts. |
-
-“Approve for me” checks keywords and command structure. These cases trigger a prompt.
-
-- The command includes words such as `rm`, `mv`, `cp`, `stop`, `restart`, `kill`, `reboot`, `delete`, `remove`, `drop`, `upgrade`, `--force`, `sudo` anywhere, even in `grep stop app.log`.
-- The command redirects output to a file with `>` or `>>` or uses `sed -i`.
-- The command delegates execution to a shell, Python or another interpreter, as with `sh -c`, `curl … | sh`, `$(…)` or a here-document.
-
-Choose “Run”, “Decline” or “Insert into terminal”. Inserting lets you review the command and press Enter yourself.
-
-**“Run and don’t ask again here about similar commands” expands authorization for this conversation.** Hover over the button to see the programs covered.
-
-- Approval normally covers a program. After approving `systemctl restart nginx`, commands such as `systemctl status …` run without asking.
-- All programs in a pipeline or `&&` chain need approval. ShellRS records `sudo` together with its program, separately from the same program run alone.
-- For `sh -c`, `python3` and `eval`, approval applies only to the exact command. File read approval covers just that file.

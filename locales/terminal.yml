@@ -462,7 +462,3 @@ terminal.transfer.not_connected:
   zh-CN: 终端没有连接，不能传输文件
   en: The terminal isn’t connected, so it can’t transfer files.
   ja: ターミナルが接続されていないため、ファイルを転送できません
-terminal.transfer.running_command:
-  zh-CN: 终端正在执行外部 CLI 或 AI 助手打进来的命令，等它结束再传输
-  en: The terminal is running a command typed in by the external CLI or the AI assistant. Transfer files once it ends.
-  ja: ターミナルは外部 CLI または AI アシスタントが入力したコマンドを実行中です。終了してから転送してください

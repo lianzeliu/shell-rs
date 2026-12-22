@@ -23,9 +23,7 @@ mod login_commands;
 mod model;
 mod mouse;
 mod notices;
-mod plain_text;
 mod recording;
-mod run;
 mod scrollbar;
 mod search;
 mod semantic;
@@ -74,12 +72,7 @@ pub use model::{
     TerminalLifecycle, TerminalSize, TerminalStatus, X11Status,
 };
 pub use notices::TerminalNotice;
-pub use plain_text::TerminalText;
 pub use recording::{RecordingOutcome, recording_file_name};
-pub use run::{
-    BusyReason, RunContext, RunEvent, RunFailure, RunHandle, RunProgress, RunShell, RunTiming,
-    TerminalRun,
-};
 pub use search::{SearchDirection, SearchMark, SearchPosition};
 pub(crate) use terminal_panel::TerminalCopy;
 pub use terminal_panel::{TerminalPanel, TerminalPanelEvent};
@@ -91,16 +84,15 @@ pub use terminal_view::{
 pub use theme::{TerminalColors, TerminalTheme};
 pub(crate) use transport::send_event;
 pub use transport::{
-    BackgroundCommand, ChannelStream, ExecChannelRequest, ExecEnd, ExecLimits, ExecOutcome,
-    ExecOutput, ExecRequest, ExecResult, FixedLocalTerminalTransportProvider,
+    ChannelStream, ExecOutput, ExecRequest, ExecResult, FixedLocalTerminalTransportProvider,
     FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
-    FixedTelnetTerminalTransportProvider, HostTerminalTransports, KeptBytes,
-    LocalTerminalTransportProvider, RemoteTerminalTransportProvider,
-    SerialTerminalTransportProvider, SftpChannel, SftpChannelRequest,
-    SharedLocalTerminalTransportProvider, SharedRemoteTerminalTransportProvider,
-    SharedSerialTerminalTransportProvider, SharedTelnetTerminalTransportProvider,
-    SharedTerminalTransportFactory, TelnetTerminalTransportProvider, TerminalChannels,
-    TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
+    FixedTelnetTerminalTransportProvider, HostTerminalTransports, LocalTerminalTransportProvider,
+    RemoteTerminalTransportProvider, SerialTerminalTransportProvider, SftpChannel,
+    SftpChannelRequest, SharedLocalTerminalTransportProvider,
+    SharedRemoteTerminalTransportProvider, SharedSerialTerminalTransportProvider,
+    SharedTelnetTerminalTransportProvider, SharedTerminalTransportFactory,
+    TelnetTerminalTransportProvider, TerminalChannels, TerminalTransport, TerminalTransportCommand,
+    TerminalTransportEvent, TerminalTransportFactory,
 };
 pub use xmodem::ModemTransfer;
 pub use zmodem::{TransferDirection, ZmodemReply};

@@ -69,7 +69,7 @@ Some bastion hosts support only [old algorithms](hosts.md#old-algorithms), such 
 Some bastion hosts close a session if a second channel opens. ShellRS uses just one channel for external connections.
 
 - SFTP already uses just one channel.
-- Terminals skip OS detection and use the first character of the name as the badge. The sidebar offers Snippets and the AI assistant only. The assistant runs commands in the terminal and can’t read files.
+- Terminals skip OS detection and use the first character of the name as the badge. The sidebar offers Snippets only.
 - History, Files, tmux, Docker, Kubernetes, services, processes, network connections, system monitoring and GPU/NPU require extra channels and are unavailable.
 
 ## Launching ShellRS
@@ -82,8 +82,3 @@ Some bastion hosts close a session if a second channel opens. ShellRS uses just 
 
 When ShellRS is already running, the link goes to the running ShellRS, its window comes to the front, and no second ShellRS starts. If the link has a problem (not `ssh://` or `sftp://`, no username or address, a wrong port), or the session file can’t be read or isn’t an SSH session, ShellRS shows a notification saying why.
 
-## External CLI
-
-Run `shellrs hosts list` to see external connections marked `"temporary": true` in JSON or “(not saved)” in the group column. Agents can use the same ID for commands and transfers while the tabs remain open. Closing them invalidates it. Reopening the same asset allocates a new ID.
-
-Each command normally logs in again with the link’s credentials. A single-use token won’t work twice. Use [`shellrs exec --terminal`](external-cli.md#running-commands) to run commands in the existing terminal.

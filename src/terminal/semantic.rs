@@ -192,14 +192,14 @@ fn tokenize(text: &str, from: usize, command_line: bool, spans: &mut Vec<Span>) 
             continue;
         }
         // A variable or command substitution standing alone.
-        if byte == b'$' {
-            if let Some(end) = variable_end(text, at) {
-                spans.push((at..end, VARIABLE));
-                at = end;
-                expect_command = false;
-                expect_path = false;
-                continue;
-            }
+        if byte == b'$'
+            && let Some(end) = variable_end(text, at)
+        {
+            spans.push((at..end, VARIABLE));
+            at = end;
+            expect_command = false;
+            expect_path = false;
+            continue;
         }
         let end = word_end(text, at, command_line);
         if end == at {
@@ -295,13 +295,12 @@ fn color_value(text: &str, start: usize, end: usize, spans: &mut Vec<Span>) {
         spans.push((start..end, STRING));
         return;
     }
-    if word.starts_with('$') {
-        if let Some(var_end) = variable_end(text, start) {
-            if var_end == end {
-                spans.push((start..end, VARIABLE));
-                return;
-            }
-        }
+    if word.starts_with('$')
+        && let Some(var_end) = variable_end(text, start)
+        && var_end == end
+    {
+        spans.push((start..end, VARIABLE));
+        return;
     }
     let color = generic_color(word).unwrap_or(VALUE);
     spans.push((start..end, color));
@@ -374,7 +373,7 @@ fn is_address(word: &str) -> bool {
     if let Some(rest) = word.strip_prefix('[') {
         if let Some((inside, after)) = rest.split_once(']') {
             return inside.contains(':')
-                && (after.is_empty() || after.strip_prefix(':').is_some_and(|port| is_port(port)));
+                && (after.is_empty() || after.strip_prefix(':').is_some_and(is_port));
         }
         return false;
     }
@@ -441,14 +440,13 @@ fn is_number(word: &str) -> bool {
     if let Some(hex) = word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
         return !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit());
     }
-    if let Some((a, b)) = word.split_once('/') {
-        if !a.is_empty()
-            && !b.is_empty()
-            && a.chars().all(|c| c.is_ascii_digit())
-            && b.chars().all(|c| c.is_ascii_digit())
-        {
-            return true;
-        }
+    if let Some((a, b)) = word.split_once('/')
+        && !a.is_empty()
+        && !b.is_empty()
+        && a.chars().all(|c| c.is_ascii_digit())
+        && b.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
     }
     let mut chars = word.chars().peekable();
     let mut digits = 0;

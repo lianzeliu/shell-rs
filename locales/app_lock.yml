@@ -135,15 +135,6 @@ app_lock.idle_description:
   en: In minutes. Set to 0 to turn off automatic locking.
   ja: 単位は分です。0 にすると自動ではロックしません。
 
-app_lock.allow_cli:
-  zh-CN: 锁定时允许外部 CLI 访问
-  en: Allow external CLI access while locked
-  ja: ロック中も外部 CLI のアクセスを許可
-app_lock.allow_cli_description:
-  zh-CN: 需先启用外部 CLI。界面锁定时后台 Agent 仍可通过 CLI 工作。
-  en: Requires external CLI to be enabled. Lets background agents use the CLI while the interface is locked.
-  ja: 外部 CLI を有効にしておく必要があります。画面がロックされていても、バックグラウンドのエージェントは CLI を通じて作業できます。
-
 app_lock.loading:
   zh-CN: 正在读取系统钥匙串…
   en: Reading the system keychain…

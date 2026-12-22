@@ -49,7 +49,7 @@ Check About for the reason. Use “Open download page” when an update is avail
 
 ## Windows portable
 
-Download `ShellRS-<version>-windows-x86_64-portable.zip`. It includes `shellrs.exe`, `shellrs-cli.exe`, `conpty.dll` and `OpenConsole.exe` for local terminals, plus an empty `data` folder.
+Download `ShellRS-<version>-windows-x86_64-portable.zip`. It includes `shellrs.exe`, `conpty.dll` and `OpenConsole.exe` for local terminals, plus an empty `data` folder.
 
 **Extract the entire archive first.** Running `shellrs.exe` inside the zip hides the adjacent `data` folder from ShellRS. It writes to `%APPDATA%\shellrs` instead.
 
@@ -69,12 +69,11 @@ Use one portable folder from one Windows account at a time. It can run beside th
 
 - Passwords and passphrases remain in Windows Credential Manager. Enter them again on another computer. To avoid leaving a password on someone else’s computer, leave it blank and enter it at each login.
 - Both copies share Credential Manager. Deleting a host or credential or changing an address or username in either copy may remove a password the other uses. Enter it again when prompted.
-- The PATH entry added when you install the external CLI, and Agent Skills (in your user folder).
 - The notification identity Windows records in the registry the first time ShellRS shows a system notification (`HKCU\Software\Classes\AppUserModelId\com.shellrs.ShellRS.Portable`).
 
 **Updating the portable copy**
 
-Keep the name `shellrs.exe` so updates can replace it. After background download and verification, “Restart to update” or quitting replaces the packaged files, including `shellrs.exe` and `shellrs-cli.exe`. The `data` and `bin` folders stay intact. The old files are renamed to hidden names like `.shellrs.exe.old-…` and deleted once the new version has started.
+Keep the name `shellrs.exe` so updates can replace it. After background download and verification, “Restart to update” or quitting replaces the packaged files, including `shellrs.exe`. The `data` folder stays intact. The old files are renamed to hidden names like `.shellrs.exe.old-…` and deleted once the new version has started.
 
 When the folder can’t be written to, it can’t update itself, and “Open download page” gives the portable zip.
 
@@ -104,7 +103,6 @@ Use one portable folder from one user account at a time. It can run beside the A
 
 - Passwords and passphrases stay in the system keyring (Secret Service). Reenter them on another computer. On a borrowed computer, leave the password empty to be prompted each time.
 - Both copies share the keyring. Deleting hosts or credentials or changing addresses or usernames may remove a password the other copy needs. The next connection will prompt for it.
-- Agent Skills stay in the user folder. The CLI link `~/.local/bin/shellrs` points to the portable `shellrs`. Reinstall the CLI after moving that folder.
 
 **Updating the portable copy**
 

@@ -69,21 +69,16 @@ ShellRS 忽略 `/ini=`、`/hostkey=` 和 `/rawsettings` 的其他设置。首次
 部分堡垒机会在同一连接打开第二个通道时断开整个会话。外部连接只使用一个通道。
 
 - SFTP 标签本身只需一个通道。
-- 终端不探测主机系统，标签显示名称首字母。右侧栏只提供「命令片段」和「AI 助手」。助手只能在终端中执行命令，无法读取文件。
+- 终端不探测主机系统，标签显示名称首字母。右侧栏只提供「命令片段」。
 - 历史命令、文件、tmux、Docker、Kubernetes、系统服务、进程管理、网络连接、系统监控和 GPU/NPU 需要额外通道，因此不可用。
 
 ## 调用 ShellRS
 
 | 系统 | 堡垒机应调用的程序 | 注意事项 |
 | --- | --- | --- |
-| Windows | 安装目录中的 `shellrs.exe`（默认 `%LOCALAPPDATA%\Programs\ShellRS\shellrs.exe`），或便携版目录中的 `shellrs.exe` | 不要使用 PATH 中的 `shellrs.exe`，包括便携版 `bin` 中的副本。这些是外部 CLI |
+| Windows | 安装目录中的 `shellrs.exe`（默认 `%LOCALAPPDATA%\Programs\ShellRS\shellrs.exe`），或便携版目录中的 `shellrs.exe` | 不要使用 PATH 中的 `shellrs.exe` |
 | macOS | `/Applications/ShellRS.app/Contents/MacOS/shellrs` | 不要使用 `open -a ShellRS --args …`，程序已运行时系统会丢弃参数 |
 | Linux | AppImage 本身，或便携版目录中的 `shellrs` | 直接调用对应程序 |
 
 如果 ShellRS 已在运行，链接会交给已有窗口打开，窗口回到前台。协议不支持、缺少用户名或地址、端口无效、会话文件无法读取或文件中不是 SSH 会话时，通知会说明原因。
 
-## 外部 CLI
-
-运行 `shellrs hosts list` 可查看外部连接。JSON 中标记为 `"temporary": true`，表格的分组栏显示「（未保存）」。关联标签打开期间，Agent 可以使用同一个 ID 执行命令和传输文件。关闭所有关联标签后 ID 失效。即使再次打开同一台资产，也会分配新 ID。
-
-默认情况下，每条命令都会使用链接中的用户名和密码重新登录。堡垒机只提供一次性令牌时，再次登录会被拒绝。此时可以用 [`shellrs exec --terminal`](external-cli.md#执行命令) 在已打开的终端中执行命令。

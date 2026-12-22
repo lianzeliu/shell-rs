@@ -1,7 +1,7 @@
 //! One-time codes against OpenSSH with pam_google_authenticator, as a
 //! server that asks for them is usually set up, in a container of Debian's
-//! packages. Each login runs a command the way the external CLI's `exec`
-//! does: nobody can be asked anything, so a code not filled in fails it.
+//! packages. Each login runs a command with nobody to ask: a code not
+//! filled in fails it.
 //!
 //! Needs Docker; run with `cargo test -p shellrs-ssh totp -- --include-ignored`
 //! (CI: `ssh.yml`).
@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     AgentLocation, HostLogin, LoginMethod, MissingCredential, SecretRef, SecretSource,
-    SshConnectionConfig, SshConnector, TotpLogin, find_cause, run_command, totp,
+    SshConnectionConfig, SshConnector, SshPrompts, TotpLogin, find_cause, run_exec, totp,
 };
 
 /// The secret every user's codes come from.
@@ -217,19 +217,24 @@ fn secrets_of(server: &Server, user: &str, password: bool) -> Secrets {
     secrets
 }
 
-/// Log in and run `echo`, as `shellrs exec` does.
-fn echo(client: &Client, login: &HostLogin) -> Result<String, crate::ExecError> {
-    let mut printed = Vec::new();
-    run_command(
-        &client.connector,
-        &SshConnectionConfig::from(login),
-        "echo signed-in",
-        &mut |_, bytes| {
-            printed.extend_from_slice(bytes);
-            Ok(())
-        },
-    )?;
-    Ok(String::from_utf8_lossy(&printed).into_owned())
+/// Log in with nobody to ask anything and run `echo`.
+fn echo(client: &Client, login: &HostLogin) -> Result<String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        // Dropping the sender would read as a shutdown and cancel the login.
+        let (_shutdown, shutdown) = tokio::sync::watch::channel(false);
+        let prompts = Arc::new(SshPrompts::new(Arc::new(|_| false), shutdown).non_interactive());
+        let (handle, _) = client
+            .connector
+            .connect(&SshConnectionConfig::from(login), prompts)
+            .await?;
+        let printed = run_exec(&handle, "echo signed-in", 1024, Duration::from_secs(20)).await;
+        crate::hang_up(handle, "command finished").await;
+        Ok(String::from_utf8_lossy(&printed?).into_owned())
+    })
 }
 
 /// Wait for a code to start, so that two logins right after share it.
@@ -254,7 +259,7 @@ fn openssh_with_google_authenticator_takes_the_codes() {
             &client,
             &login(&server, "otp", LoginMethod::Password, wording),
         )
-        .unwrap_or_else(|error| panic!("{wording:?}: {:?}", error.error));
+        .unwrap_or_else(|error| panic!("{wording:?}: {:?}", error));
         assert_eq!(printed.trim(), "signed-in");
     }
 
@@ -265,7 +270,7 @@ fn openssh_with_google_authenticator_takes_the_codes() {
     write_private_key(&key_path, &key);
     let mut with_key = login(&server, "keyotp", LoginMethod::Key, None);
     with_key.key_path = Some(key_path);
-    let printed = echo(&client, &with_key).unwrap_or_else(|error| panic!("{:?}", error.error));
+    let printed = echo(&client, &with_key).unwrap_or_else(|error| panic!("{:?}", error));
     assert_eq!(printed.trim(), "signed-in");
 
     // Nothing but a code, for a login without a password.
@@ -274,7 +279,7 @@ fn openssh_with_google_authenticator_takes_the_codes() {
         &client,
         &login(&server, "codeonly", LoginMethod::NoPassword, None),
     )
-    .unwrap_or_else(|error| panic!("{:?}", error.error));
+    .unwrap_or_else(|error| panic!("{:?}", error));
     assert_eq!(printed.trim(), "signed-in");
 
     // A wording that is not the server's leaves the question unanswered,
@@ -291,10 +296,10 @@ fn openssh_with_google_authenticator_takes_the_codes() {
     )
     .unwrap_err();
     assert_eq!(
-        find_cause::<MissingCredential>(&error.error),
+        find_cause::<MissingCredential>(&error),
         Some(&MissingCredential::KeyboardInteractive),
         "{:?}",
-        error.error
+        error
     );
 }
 
@@ -308,7 +313,7 @@ fn a_code_taken_once_is_followed_by_the_next_one() {
     let first = Instant::now();
     assert_eq!(
         echo(&client, &host)
-            .unwrap_or_else(|error| panic!("{:?}", error.error))
+            .unwrap_or_else(|error| panic!("{:?}", error))
             .trim(),
         "signed-in"
     );
@@ -319,7 +324,7 @@ fn a_code_taken_once_is_followed_by_the_next_one() {
     let second = Instant::now();
     assert_eq!(
         echo(&client, &host)
-            .unwrap_or_else(|error| panic!("{:?}", error.error))
+            .unwrap_or_else(|error| panic!("{:?}", error))
             .trim(),
         "signed-in"
     );

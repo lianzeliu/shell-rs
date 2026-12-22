@@ -1,7 +1,7 @@
-//! The Win32 calls behind the CLI's named pipe. The pipe's name belongs to
+//! The Win32 calls behind the single-instance named pipe. The pipe's name belongs to
 //! the whole machine rather than to a folder of the user's, so both ends
 //! make sure of each other: the app's pipe lets only the same user in, and
-//! the command talks only to a pipe that user (or an administrator) owns.
+//! a re-open talks only to a pipe that user (or an administrator) owns.
 
 use std::{
     ffi::OsStr,

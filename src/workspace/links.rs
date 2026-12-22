@@ -5,18 +5,62 @@
 //! goes with its last tab.
 //! And the folders it is opened with on macOS, from Finder.
 
+use std::time::Duration;
+
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use crate::analytics::Counter;
-use crate::cli::OpenLink;
 use crate::connection::RememberedSecrets;
 use crate::host::{HostId, LinkKind, SshLink};
 use crate::i18n::t;
+use crate::instance::OpenLink;
 
 use super::workspace_view::Workspace;
 
 impl Workspace {
+    /// Bring the window forward whenever ShellRS is opened while it is
+    /// already running, and open the links it was opened with. The second
+    /// copy only passes the word on and exits: two of them on one data
+    /// directory would each keep their own copy of the hosts and write
+    /// over the other's changes. 显示或隐藏 ShellRS, the key the system
+    /// hears for it, and folders the system asks to open wait alike.
+    ///
+    /// Asked on a timer, like every other worker: the thread that hears
+    /// the request never wakes the window itself.
+    pub(super) fn serve_instance(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let served = this.update_in(cx, |this, window, cx| {
+                    if crate::app::take_system_hotkey_press() {
+                        this.on_show_or_hide_app(&crate::app::ShowOrHideApp, window, cx);
+                    }
+                    this.open_requested_folders(window, cx);
+                    let Some(server) = this.instance_server.as_ref() else {
+                        return;
+                    };
+                    if let Some(links) = server.take_activation() {
+                        crate::app::bring_forward(window, cx);
+                        if crate::app_lock::is_locked(cx) {
+                            this.locked_links.extend(links);
+                        } else {
+                            for link in links {
+                                this.open_link(link, window, cx);
+                            }
+                        }
+                    }
+                });
+                if served.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// Connect to what `link` names in a tab of its own across the window,
     /// a terminal or an SFTP tab by the link's scheme, a terminal for a
     /// session file, or say what is wrong with it.

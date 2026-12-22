@@ -491,11 +491,11 @@ fn both_tabs_of_one_host_stay_closable(cx: &mut TestAppContext) {
     });
 }
 
-/// Double-clicking a tab's title shows or hides the host sidebar; a
-/// single click only selects the tab.
+/// The layout is fixed: the host list stays in the right sidebar, and
+/// double-clicking a tab's title does not hide it.
 #[gpui_kit::test]
-async fn double_clicking_a_tab_toggles_the_host_sidebar(cx: &mut TestAppContext) {
-    let (handle, workspace) = open_workspace(cx);
+async fn double_clicking_a_tab_keeps_the_host_sidebar(cx: &mut TestAppContext) {
+    let (handle, _workspace) = open_workspace(cx);
     cx.run_until_parked();
     let sidebar_shown = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -507,25 +507,14 @@ async fn double_clicking_a_tab_toggles_the_host_sidebar(cx: &mut TestAppContext)
         .unwrap()
     };
     assert!(sidebar_shown(cx));
-    for shown in [false, true] {
+    for _ in 0..2 {
         cx.update_window(handle.into(), |_, window, cx| {
             window.render_frame(cx);
             window.double_click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
         })
         .unwrap();
         cx.run_until_parked();
-        assert_eq!(sidebar_shown(cx), shown);
-        cx.update(|cx| {
-            assert_eq!(
-                workspace
-                    .read(cx)
-                    .settings()
-                    .read(cx)
-                    .settings()
-                    .sidebar_collapsed,
-                !shown
-            );
-        });
+        assert!(sidebar_shown(cx));
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -536,15 +525,13 @@ async fn double_clicking_a_tab_toggles_the_host_sidebar(cx: &mut TestAppContext)
     assert!(sidebar_shown(cx));
 }
 
-/// Both states survive a fresh settings load and workspace, including the
-/// search/list commands that reopen a hidden sidebar. An empty start still
-/// has a keyboard dispatch path when the sidebar starts hidden.
+/// The sidebars are there on every launch, whatever an older settings
+/// file says about a collapsed one.
 #[gpui_kit::test]
-fn the_left_sidebar_keeps_its_visibility_after_reopening(cx: &mut TestAppContext) {
-    use shellrs::app::ToggleForwardList;
-
+fn the_sidebars_are_shown_after_reopening(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
+    std::fs::write(&path, r#"{"sidebar_collapsed":true}"#).unwrap();
     let open = |cx: &mut TestAppContext, hosts| {
         let (mut settings, problem) = SettingsStore::load(path.clone());
         assert!(problem.is_none());
@@ -557,49 +544,21 @@ fn the_left_sidebar_keeps_its_visibility_after_reopening(cx: &mut TestAppContext
             Arc::new(FakeConnectionTester::default()),
         )
     };
-    let assert_shown = |cx: &mut TestAppContext, handle, shown: bool| {
+    for hosts in [HostStore::empty(), HostStore::seed()] {
+        let (handle, _) = open(cx, hosts);
         in_frame(cx, handle, |window, _| {
-            assert_eq!(
+            assert!(
                 window
                     .try_find("workspace-sidebar")
-                    .is_some_and(|sidebar| sidebar.visible()),
-                shown
+                    .is_some_and(|sidebar| sidebar.visible())
             );
-            // Hidden, the sidebar marks no list.
-            let marked = ["show-hosts", "show-forwards", "show-credentials"]
-                .iter()
-                .any(|id| window.find(*id).checked() == Some(true));
-            assert_eq!(marked, shown);
+            assert!(
+                window
+                    .try_find("host-search")
+                    .is_some_and(|search| search.visible())
+            );
         });
-        let (settings, problem) = SettingsStore::load(path.clone());
-        assert!(problem.is_none());
-        assert_eq!(settings.settings().sidebar_collapsed, !shown);
-    };
-
-    let (handle, _) = open(cx, HostStore::empty());
-    assert_shown(cx, handle, true);
-    in_frame(cx, handle, |window, cx| window.click("show-hosts", cx));
-    assert_shown(cx, handle, false);
-
-    let (handle, _) = open(cx, HostStore::empty());
-    assert_shown(cx, handle, false);
-    in_frame(cx, handle, |window, cx| {
-        assert_eq!(window.find("recent-hosts").focused(), Some(true));
-        window.dispatch_action(Box::new(ToggleHostPanel), cx);
-    });
-    assert_shown(cx, handle, true);
-
-    let (handle, _) = open(cx, HostStore::seed());
-    assert_shown(cx, handle, true);
-    in_frame(cx, handle, |window, cx| window.click("show-hosts", cx));
-    assert_shown(cx, handle, false);
-
-    let (handle, _) = open(cx, HostStore::seed());
-    assert_shown(cx, handle, false);
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(ToggleForwardList), cx);
-    });
-    assert_shown(cx, handle, true);
+    }
 }
 
 /// 紧凑模式 (PR #182): a shorter title bar and status bar, a narrower tool
@@ -2010,7 +1969,7 @@ fn the_sidebars_keep_their_widths_until_reset(cx: &mut TestAppContext) {
     assert_eq!(widths(cx, &workspace), (px(280.), px(320.)));
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
     in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-8", cx)
+        window.within("settings").click("0-6", cx)
     });
     // Nothing to restore yet.
     in_frame(cx, handle, |window, _| {
@@ -2028,7 +1987,6 @@ fn the_sidebars_keep_their_widths_until_reset(cx: &mut TestAppContext) {
     let dragged = SidebarWidths {
         left: Some(f32::from(left).round()),
         right: Some(400.),
-        assistant: None,
     };
     assert_eq!(saved(), dragged);
 

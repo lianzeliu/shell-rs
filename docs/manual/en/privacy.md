@@ -5,7 +5,7 @@ sidebar:
   order: 150
 ---
 
-Requests for updates, anonymous statistics and start page promotions exclude hosts, credentials, session content, commands, file names, paths and identifiers for you or your computer. Connections you initiate, sync and the [AI assistant](right-sidebar.md#ai-assistant) have separate data flows.
+Requests for updates, anonymous statistics and start page promotions exclude hosts, credentials, session content, commands, file names, paths and identifiers for you or your computer. Connections you initiate and sync have separate data flows.
 
 **To stop reporting**, turn off “Send anonymous usage statistics” in “Settings › About › Privacy”. It’s on by default. Turning it off also clears pending local counts.
 
@@ -36,7 +36,7 @@ The first three events also include the following fixed choices and ranges.
 
 - CPU architecture and installation type (installer, portable, macOS app bundle, AppImage or other).
 - Appearance, language, built-in light and dark theme names, whether the interface follows the theme and SFTP icon style (color or monochrome).
-- Keyword highlighting, external CLI and automatic update switches, update channel and whether shortcuts have changed.
+- Keyword highlighting and automatic update switches, update channel and whether shortcuts have changed.
 - Counts of hosts, credentials, port forwards and snippets, each grouped as 0, 1–5, 6–20, 21–100 or 100+.
 
 `usage` records counts only. It excludes the content of each action.
@@ -47,10 +47,9 @@ The first three events also include the following fixed choices and ranges.
 | Other terminals and forwards | Local terminals opened, successful serial and Telnet connections, local, remote and dynamic forwards started. |
 | Files | Opening SFTP file search, upload and download batches, terminal uploads and downloads via ZMODEM, XMODEM or YMODEM. |
 | Editing and preview | Local and remote files opened in the editor, image and Markdown previews, opening in the default app or an external editor. |
-| Right sidebar | Opening the 13 tools, messages to the AI assistant, commands it runs (background and terminal separately), local terminals created in Projects. |
+| Right sidebar | Opening the 12 tools, local terminals created in Projects. |
 | Terminal | Sending snippets or history entries, finding text and notifications from programs, bells and keywords. |
-| External CLI | `exec`, `exec --terminal`, `upload`, `download`, `sync`, `hosts`, `credentials` |
-| Settings | Enabling or disabling keyword highlighting and the external CLI. |
+| Settings | Enabling or disabling keyword highlighting. |
 | Import and export | Imports from `~/.ssh/config`, `~/.ssh/known_hosts`, Tabby, Xshell, MobaXterm, SecureCRT and electerm. Exports to SSH config. Each operation counts once regardless of host count. |
 
 ## Storage and sending
@@ -59,4 +58,4 @@ Counts persist in `analytics.json` in the data folder across restarts. Failures 
 
 Aptabase infers the country and region from the request’s IP address but doesn’t store the IP. It tells devices apart by a hash of the IP and User-Agent with a random salt that changes every day, so it can’t follow the same device across days.
 
-Development builds you compile yourself don’t send statistics, and neither does the external CLI (the `shellrs` command) itself.
+Development builds you compile yourself don’t send statistics.

@@ -9,8 +9,6 @@ mod support;
 
 mod analytics;
 mod app_lock;
-mod assistant;
-mod cli;
 mod closing;
 mod compose;
 mod connection;

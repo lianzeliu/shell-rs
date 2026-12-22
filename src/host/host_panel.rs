@@ -67,6 +67,9 @@ impl ShowHostDetails {
 /// notes under it: rows then differ in height, so the tree is a virtual
 /// list of measured rows rather than gpui-kit's `Tree`, whose rows must all
 /// be as tall as the first.
+/// What a click on a host does, set by the workspace.
+type ActivateHandler = Rc<dyn Fn(HostId, &mut Window, &mut App)>;
+
 pub struct HostPanel {
     store: Entity<HostStore>,
     search: Entity<InputState>,
@@ -105,7 +108,7 @@ pub struct HostPanel {
     /// What a click on a host does, set by the workspace: switch to its
     /// terminal, or connect. `None` (a panel without a workspace) falls
     /// back to dispatching `ConnectHost`.
-    activate: Option<Rc<dyn Fn(HostId, &mut Window, &mut App)>>,
+    activate: Option<ActivateHandler>,
     /// The tree's own, so the arrow keys move through the tree and not
     /// through the search field.
     tree_focus: FocusHandle,
@@ -298,7 +301,7 @@ impl HostPanel {
     }
 
     /// What a click on a host does; see `activate`.
-    pub fn set_activate_handler(&mut self, handler: Rc<dyn Fn(HostId, &mut Window, &mut App)>) {
+    pub fn set_activate_handler(&mut self, handler: ActivateHandler) {
         self.activate = Some(handler);
     }
 

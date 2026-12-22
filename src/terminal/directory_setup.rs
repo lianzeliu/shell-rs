@@ -8,8 +8,23 @@
 //! no single quote inside, and no `!` for csh to expand. What is written to
 //! the file goes as an argument of its own, encoded for `printf %b`.
 
-use super::run::encode_command;
 use crate::i18n::t;
+
+/// `command` as `printf %b` reads it back, with nothing in it a shell's
+/// line editor or single quotes would take for their own: control
+/// characters, quotes, `\`, `!` (csh-style history) and every byte above
+/// ASCII (Meta keys to readline) as `\0NNN`. The rest reads as it is.
+fn encode_command(command: &[u8]) -> String {
+    let mut encoded = String::with_capacity(command.len());
+    for &byte in command {
+        if !(0x20..0x7f).contains(&byte) || matches!(byte, b'\'' | b'\\' | b'!' | b'"') {
+            encoded.push_str(&format!("\\0{byte:03o}"));
+        } else {
+            encoded.push(char::from(byte));
+        }
+    }
+    encoded
+}
 
 /// The line the setup is marked with, at its start and end, in the file it
 /// goes into: how a check knows it is there, and a setup does not add it

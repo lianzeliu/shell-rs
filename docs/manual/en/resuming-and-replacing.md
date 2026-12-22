@@ -59,4 +59,4 @@ ShellRS keeps resume records when you cancel, close a tab, disconnect or quit. C
 
 When a file name can’t be represented exactly, ShellRS reports an error. The remote string decoding of the current `russh-sftp 3.0.0` replaces invalid UTF-8, so the browser refuses remote names that contain the replacement character `U+FFFD`, to avoid acting on the wrong path. Symbolic links use OpenSSH’s SFTP v3 argument order.
 
-To sync folders, use `shellrs sync` in the [external CLI](external-cli.md#transferring-and-syncing-files). SFTP tabs don’t yet support folder sync, a foreground progress dialog, queue reordering, filtering, a folder tree or saving the Dock layout.
+SFTP tabs don’t yet support folder sync, a foreground progress dialog, queue reordering, filtering, a folder tree or saving the Dock layout.

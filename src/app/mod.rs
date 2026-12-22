@@ -27,8 +27,8 @@ pub use keystrokes::{parse_keys, unparse_keys};
 pub use menu_bar::show_menu_bar;
 pub use opened_folders::{note_opened_urls, take_opened_folders};
 pub use paths::{
-    PORTABLE_BIN, PORTABLE_DATA, SETUP_UNINSTALLER, analytics_path, cli_endpoint, cli_socket_path,
-    compose_history_path, data_dir, database_path, keys_dir, portable_root, settings_path,
+    PORTABLE_BIN, PORTABLE_DATA, SETUP_UNINSTALLER, analytics_path, compose_history_path, data_dir,
+    database_path, instance_endpoint, instance_socket_path, keys_dir, portable_root, settings_path,
     terminal_output_dir, updates_dir, window_state_path,
 };
 pub use quit::{quit_held_back, set_quit_guard};

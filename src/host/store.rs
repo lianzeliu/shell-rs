@@ -14,12 +14,11 @@ use crate::i18n::t;
 use crate::secrets::{SecretRef, SharedSecretStore};
 
 use super::{
-    AiProviderDraft, AiProviderId, ApplyError, BookmarkSide, CredentialDraft, CredentialId,
-    ErrorMessage as _, ForwardDraft, ForwardId, GroupDraft, GroupId, GroupPlan, HostData,
-    HostDatabase, HostDraft, HostEvent, HostId, HostNode, HostOs, NodeDrop, SavedTerminalId,
-    SavedTerminalTab, SecretJob, SecretWork, SecretsWritten, SnippetCategoryDraft,
-    SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId, SnippetNode, SshLink, SyncExport,
-    TerminalDrop, TerminalGroupId, TerminalNode,
+    ApplyError, BookmarkSide, CredentialDraft, CredentialId, ErrorMessage as _, ForwardDraft,
+    ForwardId, GroupDraft, GroupId, GroupPlan, HostData, HostDatabase, HostDraft, HostEvent,
+    HostId, HostNode, HostOs, NodeDrop, SavedTerminalId, SavedTerminalTab, SecretJob, SecretWork,
+    SecretsWritten, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId,
+    SnippetNode, SshLink, SyncExport, TerminalDrop, TerminalGroupId, TerminalNode,
 };
 
 /// The single source of truth for hosts and everything kept with them (see
@@ -187,10 +186,6 @@ impl HostStore {
         fn update_snippet_category(id: SnippetCategoryId, draft: SnippetCategoryDraft) -> bool;
         fn remove_snippet_category(id: SnippetCategoryId) -> bool;
         fn move_snippet_node(source: SnippetNode, drop: SnippetDrop) -> bool;
-        fn insert_ai_provider(draft: AiProviderDraft) -> AiProviderId;
-        fn update_ai_provider(id: AiProviderId, draft: AiProviderDraft) -> bool;
-        fn remove_ai_provider(id: AiProviderId) -> bool;
-        fn move_ai_provider(id: AiProviderId, to: usize) -> bool;
         fn apply_sync(
             changes: &[shellrs_sync::Change],
             state: &[u8],
@@ -326,7 +321,7 @@ impl HostStore {
 
     /// Run `change` and say what of it could not be written to the
     /// database (or a key file deleted), for a caller that answers someone
-    /// who cannot see the notification: the external CLI. The failures are
+    /// who cannot see the notification. The failures are
     /// reported as `PersistFailed` all the same, and the change stands in
     /// memory as it always does. Keychain writes are not among them: they
     /// finish later, and [`Self::write_secret`] says how.

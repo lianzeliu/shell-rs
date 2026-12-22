@@ -71,8 +71,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#BuildDir}\shellrs.exe"; DestDir: "{app}"; Flags: ignoreversion
-; The `shellrs` command: 设置 › 外部 CLI copies it onto the PATH.
-Source: "{#BuildDir}\shellrs-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; ConPTY, which local terminals run on rather than on Windows' own console
 ; host (issue #189): scripts/windows-conpty.ps1 puts it in BuildDir.
 Source: "{#BuildDir}\conpty.dll"; DestDir: "{app}"; Flags: ignoreversion

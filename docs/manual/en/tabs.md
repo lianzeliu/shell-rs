@@ -75,4 +75,4 @@ During a broadcast, ⌘⇧E focuses the compose pane without hiding it. Checking
 | --- | --- |
 | Compose pane | Commands, snippets and Ctrl+C go to all checked terminals. A notification lists any running full-screen programs that can’t receive commands. Ctrl+C cancels ZMODEM transfers in other terminals. |
 | Sync keys (off by default) | Turned on, what you type or paste in one checked terminal goes to the others too, each handling arrow keys and bracketed paste in its own mode, which works in full-screen programs such as vim as well. Synchronized keys stop automatic login in other Telnet terminals. |
-| Excluded | Search fields, authentication dialogs, mouse actions, terminal protocol replies, and commands from History, the Snippets sidebar or the external CLI aren’t broadcast. |
+| Excluded | Search fields, authentication dialogs, mouse actions, terminal protocol replies, and commands from History or the Snippets sidebar aren’t broadcast. |

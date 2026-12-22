@@ -43,7 +43,6 @@ use super::login_commands::QUIET;
 use super::mouse::TrackingOff;
 use super::notices::{NoticeScanner, ProgramNotice, TerminalNotice};
 use super::recording::{Recorded, RecordingLines, RecordingOutcome, record};
-use super::run::{BusyReason, RunFailure, RunHandle};
 use super::search::{MatchMarker, SearchDirection, SearchMark, SearchPosition, TerminalSearch};
 use super::xmodem::ModemTransfer;
 use super::zmodem::{Fed, Shown, TransferDirection, Zmodem, ZmodemControl, ZmodemReply};
@@ -1573,12 +1572,6 @@ impl TerminalEngine {
         super::kept_output::kept_output(&self.runtime.term.lock(), super::KEPT_LINES)
     }
 
-    /// The last `lines` rows of output with anything in them, as plain
-    /// text; on a full-screen program's screen, its picture.
-    pub fn recent_text(&self, lines: usize) -> super::TerminalText {
-        super::plain_text::recent_text(&self.runtime.term.lock(), lines)
-    }
-
     /// Whether there is a selection to take on from, be it only where the
     /// last click was, with nothing in it yet.
     pub fn selection_started(&self) -> bool {
@@ -1707,35 +1700,6 @@ impl TerminalEngine {
         self.runtime.exec(command)
     }
 
-    /// Take up an `exec --terminal` run (see [`super::TerminalRun`]): ^C to
-    /// whatever has the terminal, the rest as the output comes. Refused
-    /// while a full-screen program has the screen, which ^C does not end
-    /// and the command line would be keys to, and while another run has
-    /// the terminal, which the ^C would end.
-    pub fn run_command(&self, run: RunHandle) -> Result<(), RunFailure> {
-        if !self.lifecycle.accepts_input() {
-            return Err(RunFailure::NotConnected);
-        }
-        if self.mode().contains(TermMode::ALT_SCREEN) {
-            return Err(RunFailure::Busy(BusyReason::FullScreen));
-        }
-        if self.runtime.transferring() {
-            return Err(RunFailure::Busy(BusyReason::Transfer));
-        }
-        {
-            let mut slot = lock_run(&self.runtime.run);
-            if slot.as_ref().is_some_and(RunHandle::is_active) {
-                return Err(RunFailure::Busy(BusyReason::AnotherRun));
-            }
-            if !run.accept(self.runtime.commands.clone()) {
-                return Ok(());
-            }
-            *slot = Some(run);
-        }
-        self.send_user_input(b"\x03".to_vec());
-        Ok(())
-    }
-
     /// What the user chose for the transfer [`TerminalEvent::ZmodemAsk`]
     /// asked about.
     pub fn zmodem_reply(&self, reply: ZmodemReply) {
@@ -1762,20 +1726,13 @@ impl TerminalEngine {
 
     /// Start an XMODEM or YMODEM transfer the user chose from the menu
     /// (issue #108), once the other end runs its side. Says why not while
-    /// the terminal is not connected, a transfer has it, or a run that
-    /// another transfer would garble.
+    /// the terminal is not connected or a transfer has it.
     pub fn start_modem(&self, transfer: ModemTransfer) -> Result<(), SharedString> {
         if !self.lifecycle.accepts_input() {
             return Err(t!("terminal.transfer.not_connected"));
         }
         if self.runtime.transferring() {
             return Err(t!("terminal.transfer.busy"));
-        }
-        if lock_run(&self.runtime.run)
-            .as_ref()
-            .is_some_and(RunHandle::is_active)
-        {
-            return Err(t!("terminal.transfer.running_command"));
         }
         let _ = self.runtime.zmodem.try_send(ZmodemControl::Start(transfer));
         Ok(())
@@ -2022,9 +1979,6 @@ struct TerminalRuntime {
     commands: mpsc::Sender<TerminalTransportCommand>,
     size: Arc<Mutex<TerminalSize>>,
     wakeup_pending: Arc<AtomicBool>,
-    /// The `exec --terminal` run this connection carries, which the parser
-    /// thread reads the output for. Given up with the connection.
-    run: Arc<Mutex<Option<RunHandle>>>,
     /// What the user says to the parser thread's ZMODEM.
     zmodem: async_channel::Sender<ZmodemControl>,
     /// A ZMODEM transfer has the terminal (see [`Zmodem::active`]): the
@@ -2117,7 +2071,6 @@ impl TerminalRuntime {
         let term = Arc::new(FairMutex::new(AlacrittyTerm::new(config, &size, proxy)));
 
         let gutter: SharedGutter = Arc::default();
-        let run: Arc<Mutex<Option<RunHandle>>> = Arc::default();
         let (zmodem, zmodem_controls) = async_channel::unbounded();
         let transferring = Arc::new(AtomicBool::new(false));
         let typed = SharedTyped::default();
@@ -2144,7 +2097,6 @@ impl TerminalRuntime {
             watcher: LineWatcher::new(current(&highlights)),
             highlights,
             proxy: parser_proxy,
-            run: run.clone(),
             zmodem: Zmodem::default(),
             transferring: transferring.clone(),
             login,
@@ -2227,12 +2179,7 @@ impl TerminalRuntime {
                                 let fed = parser.zmodem.control(control, Instant::now());
                                 parser.transfer(fed);
                             }
-                            // `exec --terminal` reads the output for its
-                            // markers: no transfer starts under it.
-                            let detect = !lock_run(&parser.run)
-                                .as_ref()
-                                .is_some_and(RunHandle::is_active);
-                            let fed = parser.zmodem.feed(&bytes, Instant::now(), detect);
+                            let fed = parser.zmodem.feed(&bytes, Instant::now(), true);
                             parser.transfer(fed);
                             parser.proxy.wakeup();
                         }
@@ -2337,9 +2284,6 @@ impl TerminalRuntime {
                         }
                     }
                 }
-                if let Some(run) = lock_run(&parser.run).take() {
-                    run.disconnected();
-                }
             })
             .expect("terminal parser thread");
 
@@ -2360,7 +2304,6 @@ impl TerminalRuntime {
             commands,
             size: shared_size,
             wakeup_pending,
-            run,
             zmodem,
             transferring,
             typed,
@@ -2693,7 +2636,6 @@ struct Parser {
     watcher: LineWatcher,
     highlights: SharedHighlights,
     proxy: TerminalEventProxy,
-    run: Arc<Mutex<Option<RunHandle>>>,
     /// Takes the output first: `rz` and `sz`'s is not for the screen.
     zmodem: Zmodem,
     transferring: Arc<AtomicBool>,
@@ -2722,16 +2664,10 @@ impl Parser {
     }
 
     /// Type what the host does once the user has typed nothing for long
-    /// enough. Not into a transfer or an `exec --terminal` run: it comes
-    /// again as long after.
+    /// enough. Not into a transfer: it comes again as long after.
     fn type_while_idle(&mut self, now: Instant) {
         let typed = self.typed.get();
-        if !self.idle.due(&typed, now)
-            || self.zmodem.active()
-            || lock_run(&self.run)
-                .as_ref()
-                .is_some_and(RunHandle::is_active)
-        {
+        if !self.idle.due(&typed, now) || self.zmodem.active() {
             return;
         }
         let at = at_cursor(&self.term.lock());
@@ -2845,7 +2781,6 @@ impl Parser {
         if let Some(directory) = self.notices.take_directory() {
             self.proxy.send(TerminalUiEventKind::Directory(directory));
         }
-        feed_run(&self.run, bytes);
     }
 }
 
@@ -2863,21 +2798,6 @@ fn at_cursor(term: &AlacrittyTerm) -> AtCursor {
             .collect(),
         blank: row[cursor.column].c == ' ',
     }
-}
-
-/// Hand output to the run the connection carries, and let it go once it
-/// is over.
-fn feed_run(run: &Mutex<Option<RunHandle>>, bytes: &[u8]) {
-    let mut slot = lock_run(run);
-    if let Some(handle) = slot.as_ref()
-        && !handle.feed(bytes)
-    {
-        *slot = None;
-    }
-}
-
-fn lock_run(run: &Mutex<Option<RunHandle>>) -> std::sync::MutexGuard<'_, Option<RunHandle>> {
-    run.lock().unwrap_or_else(|error| error.into_inner())
 }
 
 /// Draw what an open synchronized update has held back, if its time is up.

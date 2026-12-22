@@ -496,7 +496,7 @@ ssh.terminal.resize_failed:
   en: Couldn’t resize the remote terminal
   ja: リモートターミナルのサイズを変更できませんでした
 
-# Commands: beside the shell, and the external CLI’s exec
+# Commands run beside the shell.
 ssh.exec.channel_failed:
   zh-CN: 无法打开 SSH 通道
   en: Couldn’t open an SSH channel
@@ -513,54 +513,6 @@ ssh.exec.timeout:
   zh-CN: 命令超时
   en: The command timed out
   ja: コマンドがタイムアウトしました
-ssh.exec.lost:
-  zh-CN: 命令结束前连接断开了
-  en: The connection closed before the command finished
-  ja: コマンドが終了する前に接続が切断されました
-ssh.exec.runtime_failed:
-  zh-CN: 无法启动连接：%{error}
-  en: "Couldn’t start the connection: %{error}"
-  ja: 接続を開始できませんでした：%{error}
-ssh.exec.command_failed:
-  zh-CN: 无法执行命令：%{error}
-  en: "Couldn’t run the command: %{error}"
-  ja: コマンドを実行できませんでした：%{error}
-ssh.exec.aborted:
-  zh-CN: 输出已无人接收，命令已放弃
-  en: Nothing was reading the output, so the command was abandoned
-  ja: 出力を受け取る相手がいないため、コマンドを中止しました
-ssh.exec.disconnected:
-  zh-CN: 连接在命令结束前断开
-  en: The connection closed before the command finished
-  ja: コマンドが終了する前に接続が切断されました
-ssh.exec.host_key_changed:
-  zh-CN: "%{endpoint} 的主机密钥与已保存的不一致，已拒绝连接。请先核实服务器身份"
-  en: The host key of %{endpoint} doesn’t match the saved one, so the connection was refused. Verify the server’s identity first
-  ja: "%{endpoint} のホスト鍵が保存済みのものと一致しないため、接続を拒否しました。先にサーバーの身元を確認してください"
-ssh.exec.host_key_unknown:
-  zh-CN: 尚未信任 %{endpoint} 的主机密钥：请先在 ShellRS 中连接一次这台主机
-  en: The host key of %{endpoint} isn’t trusted yet. Connect to this host in ShellRS once first
-  ja: "%{endpoint} のホスト鍵はまだ信頼されていません。先に ShellRS でこのホストに一度接続してください"
-ssh.exec.no_saved_password:
-  zh-CN: 这台主机没有保存密码：请先在 ShellRS 中连接一次这台主机并保存密码
-  en: This host has no saved password. Connect to it in ShellRS once and save the password
-  ja: このホストにはパスワードが保存されていません。先に ShellRS でこのホストに一度接続し、パスワードを保存してください
-ssh.exec.saved_password_rejected:
-  zh-CN: 保存的密码被服务器拒绝：请先在 ShellRS 中连接一次这台主机并保存密码
-  en: The server rejected the saved password. Connect to this host in ShellRS once and save the right one
-  ja: 保存したパスワードがサーバーに拒否されました。先に ShellRS でこのホストに一度接続し、正しいパスワードを保存してください
-ssh.exec.no_saved_passphrase:
-  zh-CN: 私钥已加密，但没有保存口令：请先在 ShellRS 中连接一次这台主机并保存密码
-  en: The private key is encrypted and has no saved passphrase. Connect to this host in ShellRS once and save it
-  ja: 秘密鍵は暗号化されていますが、パスフレーズが保存されていません。先に ShellRS でこのホストに一度接続し、パスフレーズを保存してください
-ssh.exec.saved_passphrase_rejected:
-  zh-CN: 保存的私钥口令不正确：请先在 ShellRS 中连接一次这台主机并保存密码
-  en: The saved private key passphrase is incorrect. Connect to this host in ShellRS once and save the right one
-  ja: 保存した秘密鍵のパスフレーズが正しくありません。先に ShellRS でこのホストに一度接続し、正しいパスフレーズを保存してください
-ssh.exec.keyboard_interactive:
-  zh-CN: 服务器在键盘交互式认证中提出了密码以外的问题（如验证码），外部 CLI 无法回答
-  en: The server asks keyboard-interactive questions besides the password (such as a verification code), which the external CLI can’t answer
-  ja: サーバーがキーボードインタラクティブ認証でパスワード以外の質問（認証コードなど）をしているため、外部 CLI では回答できません
 ssh.log.at_jump_host:
   zh-CN: "[跳板 %{name}] %{text}"
   en: "[jump host %{name}] %{text}"

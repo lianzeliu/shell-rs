@@ -7,7 +7,7 @@ sidebar:
 
 Click the gear at the top right or press ⌘, (Ctrl+, on Windows and Linux) to open Settings or switch to its existing tab.
 
-Search or select a category on the left and edit it on the right. Drag the divider to resize the list. Most changes apply immediately and persist in `settings.json` in the data folder. Some affect only new tabs or the next launch. See [AI assistant](right-sidebar.md#ai-assistant) and [Cloud sync](sync.md) for their settings.
+Search or select a category on the left and edit it on the right. Drag the divider to resize the list. Most changes apply immediately and persist in `settings.json` in the data folder. Some affect only new tabs or the next launch. See [Cloud sync](sync.md) for its settings.
 
 ## Appearance
 
@@ -204,10 +204,6 @@ In a terminal, Ctrl plus a single letter goes to the shell, including tmux’s C
 
 Linux supports this shortcut only on X11. On Wayland, bind a desktop shortcut to launch ShellRS. Launching it again brings the existing window forward.
 
-## External CLI
-
-Enable access, install `shellrs` or update Agent Skills here. Review [permissions](external-cli.md#enabling-and-installing) before enabling it. For commands and error codes see [External CLI](external-cli.md).
-
 ## General
 
 Under “General › Window”, “Remember window size” and “Remember window position” restore the size, maximized state, screen and position on the next launch. Both default to on. Full screen restores to the previous windowed size.
@@ -220,13 +216,13 @@ Under “General › Window”, “Remember window size” and “Remember windo
 
 Closing the window or quitting saves its size and position in `window.json` in the data folder. After a crash or forced quit the last normal close determines placement.
 
-Sidebar widths persist in `settings.json`. “Restore defaults” under “Sidebar widths” or resetting the page restores 280 px on the left, 320 px on the right and 420 px for the AI assistant.
+Sidebar widths persist in `settings.json`. “Restore defaults” under “Sidebar widths” or resetting the page restores 280 px on the left and 320 px on the right.
 
 “Confirm before quitting” defaults to on. “Minimize to tray on close” is Windows-only and off by default. See the [overview](index.md).
 
 ### Proxy
 
-“General › Network › Proxy” controls update checks and downloads, WebDAV and S3 sync, the AI assistant, anonymous statistics and start page promotions. Changes apply immediately on this computer only. Configure each host’s proxy under [Connection](hosts.md#connection).
+“General › Network › Proxy” controls update checks and downloads, WebDAV and S3 sync, anonymous statistics and start page promotions. Changes apply immediately on this computer only. Configure each host’s proxy under [Connection](hosts.md#connection).
 
 | Option | Behavior |
 | --- | --- |
@@ -259,14 +255,8 @@ Keyboard, mouse and scrolling activity or unlocking reset the timer. Background 
 
 Every launch starts at the unlock screen. Press Enter to submit. A wrong password leaves it locked. Escape and workspace shortcuts can’t bypass it. By default, hosts, local terminals, automatic connections and sync load only after verification.
 
-**CLI access while locked**
-
-By default the external CLI takes no new requests while ShellRS is locked. **Allowing access grants it to every program running under your account.** Background agents require both “Settings › External CLI › Enable external CLI” and “Allow external CLI access while locked” (off by default).
-
-With both switches on, the background workspace and CLI are available before the first unlock after a restart. The interface stays locked. Authentication prompts and external connection links wait for unlock.
-
 **When the keychain is unavailable**
 
 The system keychain entry for service `shellrs` and account `app-lock` stores the enabled state, random salt and Argon2id verifier. It never stores the password itself. Turning the app lock off also writes an explicit “off” state to the keychain. If enabling, changing or turning off the app lock can’t be saved, its earlier settings stay as they were.
 
-ShellRS reads the keychain in the background on launch. If access is denied, the keychain is unavailable or the entry is corrupt, both the UI and CLI stay locked. Restore access and click “Retry”.
+ShellRS reads the keychain in the background on launch. If access is denied, the keychain is unavailable or the entry is corrupt, the UI stays locked. Restore access and click “Retry”.

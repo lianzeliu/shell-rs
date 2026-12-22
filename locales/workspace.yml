@@ -462,34 +462,15 @@ workspace.auth.continue:
   en: Continue
   ja: 続行
 
-# 外部 CLI.
-workspace.cli.start_failed:
-  zh-CN: 外部 CLI 无法启动
-  en: The external CLI couldn’t start
-  ja: 外部 CLI を起動できませんでした
-workspace.cli.install_command_failed:
-  zh-CN: 无法安装 shellrs 命令
-  en: Couldn’t install the shellrs command
-  ja: shellrs コマンドをインストールできませんでした
-workspace.cli.remove_command_failed:
-  zh-CN: 无法移除 shellrs 命令
-  en: Couldn’t remove the shellrs command
-  ja: shellrs コマンドを削除できませんでした
-workspace.cli.install_skill_failed:
-  zh-CN: 无法安装 skill
-  en: Couldn’t install the skill
-  ja: skill をインストールできませんでした
-workspace.cli.remove_skill_failed:
-  zh-CN: 无法移除 skill
-  en: Couldn’t remove the skill
-  ja: skill を削除できませんでした
-workspace.cli.skill_copied:
-  zh-CN: 已复制 shellrs skill
-  en: Copied the shellrs skill
-  ja: shellrs skill をコピーしました
-
-# Changes not saved yet, which a close or a quit would lose. `files` is
-# one of the workspace.files phrases.
+# One ShellRS per data directory.
+workspace.instance.start_failed:
+  zh-CN: 无法监听再次打开 ShellRS 的请求
+  en: Couldn’t listen for ShellRS being opened again
+  ja: ShellRS を再度開く要求を待ち受けられませんでした
+workspace.instance.another_app:
+  zh-CN: 另一个 ShellRS 正在使用这个数据目录
+  en: Another ShellRS is using this data directory
+  ja: 別の ShellRS がこのデータフォルダーを使用しています
 workspace.files.single:
   zh-CN: “%{name}”
   en: “%{name}”

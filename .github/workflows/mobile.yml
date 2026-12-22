@@ -12,7 +12,6 @@ on:
       - "crates/shellrs-ssh/**"
       - "crates/shellrs-hosts/**"
       - "crates/shellrs-sync/**"
-      - "crates/shellrs-assistant/**"
       - "crates/shellrs-monitor/**"
       - "scripts/build-ios.sh"
       - "scripts/build-android.sh"

@@ -1,4 +1,4 @@
-# Fails when shellrs.exe or shellrs-cli.exe in the given folder needs a DLL
+# Fails when shellrs.exe in the given folder needs a DLL
 # of the Visual C++ runtime, which Windows leaves to the Redistributable:
 # LTSC editions and fresh installs without it cannot start them. The C
 # runtime goes into the programs instead (`+crt-static` in
@@ -18,7 +18,7 @@ if (-not $dumpbin) {
 
 $failed = $false
 $conpty = @("conpty.dll", "OpenConsole.exe" | Where-Object { Test-Path (Join-Path $Folder $_) })
-foreach ($program in @("shellrs.exe", "shellrs-cli.exe") + $conpty) {
+foreach ($program in @("shellrs.exe") + $conpty) {
   $path = Join-Path $Folder $program
   # Bare names only: not the "Dump of file ...\conpty.dll" line at the top.
   $dlls = @(& $dumpbin /nologo /dependents $path |

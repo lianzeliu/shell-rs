@@ -65,4 +65,4 @@ The dialog warns when you specify a non-loopback address.
 
 Ports below 1024 need administrator rights (root, on the server). Port 0 (letting the system pick a port) isn’t supported.
 
-Rule ordering and managing forwards from the external CLI are unavailable. The system’s reduced motion setting doesn’t disable the diagram animation.
+Rule ordering is unavailable. The system’s reduced motion setting doesn’t disable the diagram animation.

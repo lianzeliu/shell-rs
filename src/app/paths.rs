@@ -10,9 +10,8 @@ const DATA_DIR_ENV: &str = "SHELLRS_DATA_DIR";
 /// portable: its data lives there instead of in the user's profile.
 pub const PORTABLE_DATA: &str = "data";
 
-/// The folder of a portable copy on Windows that its `shellrs` command is
-/// copied into, for the PATH (设置 › 外部 CLI). On Linux the command is a
-/// link to the program itself.
+/// The folder of a portable copy on Windows that held its `shellrs`
+/// command, for the PATH; kept so an update leaves it alone.
 pub const PORTABLE_BIN: &str = "bin";
 
 /// The program a portable copy is started as.
@@ -105,20 +104,21 @@ pub fn analytics_path() -> PathBuf {
     data_dir().join("analytics.json")
 }
 
-/// Where the running app listens for the `shellrs` command. The command
-/// and the app both ask here, so both follow `SHELLRS_DATA_DIR`.
-pub fn cli_socket_path() -> PathBuf {
-    cli_endpoint(&data_dir())
+/// Where the running app listens for a second launch handing it a link.
+/// The name is the one it has always had, so a copy from before and this
+/// one still find each other.
+pub fn instance_socket_path() -> PathBuf {
+    instance_endpoint(&data_dir())
 }
 
-/// Where an app keeping its data in `dir` listens for the `shellrs`
-/// command: a socket in that directory, or on Windows a named pipe.
+/// Where an app keeping its data in `dir` listens for a second launch: a
+/// socket in that directory, or on Windows a named pipe.
 ///
 /// Pipe names are one namespace for the whole machine, so the name is made
 /// from the data directory. That usually lives in the user's profile, so
 /// each user, each `SHELLRS_DATA_DIR` and each portable folder gets a pipe
 /// of its own; two users running one portable folder would share it.
-pub fn cli_endpoint(dir: &Path) -> PathBuf {
+pub fn instance_endpoint(dir: &Path) -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(pipe_name(dir))
     } else {
@@ -156,8 +156,8 @@ pub fn portable_root() -> Option<&'static Path> {
             return None;
         }
         // The path as the system spells it: a short 8.3 name or another
-        // letter case would give the command on the PATH another pipe. On
-        // Linux it is the program itself, not a link to it.
+        // letter case would give a second launch another pipe. On Linux
+        // it is the program itself, not a link to it.
         let exe = std::env::current_exe().ok()?;
         let exe = dunce::canonicalize(&exe).unwrap_or(exe);
         portable_root_of(&exe)
@@ -166,9 +166,8 @@ pub fn portable_root() -> Option<&'static Path> {
 }
 
 /// The portable folder `exe` belongs to: its own folder when that has a
-/// `data` folder, or, for the `shellrs` command copied into a portable
-/// copy's `bin`, the folder above. Never a folder the setup program
-/// installed into.
+/// `data` folder, or, for a program in a portable copy's `bin`, the
+/// folder above. Never a folder the setup program installed into.
 pub(crate) fn portable_root_of(exe: &Path) -> Option<PathBuf> {
     let folder = exe.parent()?;
     let above = folder
@@ -221,8 +220,8 @@ mod tests {
         fs::create_dir(root.path().join(PORTABLE_DATA)).unwrap();
         assert_eq!(portable_root_of(&exe).as_deref(), Some(root.path()));
         // Its console program finds the same folder.
-        let cli = root.path().join("shellrs-cli.exe");
-        assert_eq!(portable_root_of(&cli).as_deref(), Some(root.path()));
+        let helper = root.path().join("helper.exe");
+        assert_eq!(portable_root_of(&helper).as_deref(), Some(root.path()));
     }
 
     #[test]
