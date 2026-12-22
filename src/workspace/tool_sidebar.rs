@@ -721,25 +721,33 @@ impl Render for ToolSidebar {
         };
         let tab = |page: RightPage, id: &'static str, label: SharedString| {
             let selected = self.page.tab() == Some(page);
+            // A plain closure capturing the page and tool as rendered,
+            // not `cx.listener`: dispatching is synchronous and the
+            // workspace's handler updates this very sidebar, so running
+            // it inside this entity's borrow panics on the second
+            // borrow. The render that made the button is the state a
+            // click on it means; a page change re-renders the tabs.
+            let showing = self.page;
+            let tool = self.tool;
+            let dispatch = self.dispatch.clone();
             let button = Button::new(id)
                 .flex_1()
                 .label(label.clone())
                 .accessibility_label(label)
                 .selected(selected)
                 .toggled(selected)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.page == page {
+                .on_click(move |_, window, cx| {
+                    if showing == page {
                         return;
                     }
                     // Through the workspace, which sizes the sidebar for
                     // the page and tells the tool it shows; the dispatch
                     // handle reaches it whatever is focused.
-                    let dispatch = this.dispatch.clone();
                     match page {
                         RightPage::Hosts => dispatch.dispatch_action(&ToggleHostList, window, cx),
-                        _ => dispatch.dispatch_action(&ToggleTool(this.tool), window, cx),
+                        _ => dispatch.dispatch_action(&ToggleTool(tool), window, cx),
                     }
-                }));
+                });
             if selected {
                 button.primary()
             } else {

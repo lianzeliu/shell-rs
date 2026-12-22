@@ -2063,3 +2063,33 @@ fn the_sidebars_keep_their_widths_until_reset(cx: &mut TestAppContext) {
         (px(f32::from(left).round()), px(400.))
     );
 }
+
+/// The right sidebar's 主机 / 工具 tabs switch pages without taking the
+/// window down, including clicking the page already showing and switching
+/// back and forth.
+#[gpui_kit::test]
+fn right_sidebar_tabs_switch_pages(cx: &mut TestAppContext) {
+    let (handle, _workspace) = open_workspace(cx);
+
+    // Starts on the host page; clicking it again is a no-op.
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_some());
+        window.click("right-tab-hosts", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_some());
+        window.click("right-tab-tools", cx);
+    });
+    // The tools page replaces the host page; clicking it again is a no-op.
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_none());
+        window.click("right-tab-tools", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_none());
+        window.click("right-tab-hosts", cx);
+    });
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("current-host").is_some());
+    });
+}

@@ -697,6 +697,36 @@ mod tests {
     }
 
     #[test]
+    fn boundary_inputs_do_not_panic_and_stay_in_bounds() {
+        // Empty, whitespace, control characters, unclosed quotes and
+        // substitutions, a trailing escape, wide characters, and a
+        // line far longer than any prompt: spans stay ordered, inside
+        // the line, and on character boundaries.
+        let long = format!("root@h:~# echo {}", "参数 ".repeat(4000));
+        for line in [
+            "",
+            "   ",
+            "\u{1b}[31mred\u{7} \u{0}bell",
+            "root@h:~# echo \"never closed",
+            "root@h:~# echo 'never closed",
+            "root@h:~# echo ${UNCLOSED $(also",
+            "root@h:~# echo trailing\\",
+            "中文输出 没有提示符 192.168.1.1:22",
+            long.as_str(),
+        ] {
+            let spans = semantic_spans(line);
+            let mut previous = 0;
+            for (range, _) in &spans {
+                assert!(range.start >= previous, "{line:?}: {spans:?}");
+                assert!(range.end <= line.len(), "{line:?}: {spans:?}");
+                assert!(line.is_char_boundary(range.start));
+                assert!(line.is_char_boundary(range.end));
+                previous = range.end;
+            }
+        }
+    }
+
+    #[test]
     fn comments_and_redirections() {
         let line = "root@h:~# tail -f /var/log/app.log > /tmp/out.txt # follow";
         assert_eq!(color_of(line, "tail"), Some(COMMAND));

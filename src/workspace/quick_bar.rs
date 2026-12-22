@@ -7,9 +7,11 @@
 //!
 //! Its own switch （设置 › 终端 › 快捷命令栏）, apart from semantic
 //! coloring and keyword highlighting. It shows only while a terminal
-//! tab is in front, at a fixed height, so the terminal's rows change
-//! once when it comes or goes and the resize reaches the host as any
-//! other layout change does.
+//! tab is in front. Buttons wrap onto as many rows as they need, up
+//! to three; past that the bar scrolls vertically inside itself, so
+//! its height — and the terminal's rows — change only when the row
+//! count does, and the resize reaches the host as any other layout
+//! change does.
 
 use std::collections::HashSet;
 
@@ -113,19 +115,25 @@ pub(super) fn render_quick_bar(store: &HostStore, dispatch: &FocusHandle, cx: &A
             })
             .into_any_element(),
     );
+    // Wrap, don't scroll sideways: the bar is as tall as the rows the
+    // buttons need (one row while they fit), capped at three rows of
+    // small buttons (h_6 each, two gap_1 between them, py_1 around)
+    // with the rest scrolling vertically inside the bar.
     h_flex()
         .id("quick-command-bar")
         .test_support()
         .w_full()
-        .h_9()
+        .max_h(rems(5.5))
         .flex_shrink_0()
+        .flex_wrap()
         .items_center()
         .gap_1()
         .px_2()
+        .py_1()
         .border_t_1()
         .border_color(cx.theme().border)
         .bg(cx.theme().background)
-        .overflow_x_scroll()
+        .overflow_y_scroll()
         .children(buttons)
         .into_any_element()
 }
