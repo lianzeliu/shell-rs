@@ -557,6 +557,7 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
                 .keywords(keywords(t!("settings.terminal.preview_keywords"))),
             ]),
         interaction_group(store),
+        quick_bar_group(store),
         sidebar_tools_group(&panel.drag_landing, store),
         notification_group(store),
         local_terminal_group(panel),
@@ -605,6 +606,30 @@ fn local_terminal_group(panel: &SettingsPanel) -> SettingGroup {
 
 /// 终端 → 终端交互: mouse behavior, the default cursor, and whether closing
 /// a tab asks.
+/// 终端 → 快捷命令栏: the snippet button bar under the terminal. Its
+/// own switch; the snippets themselves are 命令片段's.
+fn quick_bar_group(store: &Entity<SettingsStore>) -> SettingGroup {
+    let (reader, writer) = (store.clone(), store.clone());
+    SettingGroup::new()
+        .title(t!("settings.quick_bar.title"))
+        .items([SettingItem::new(
+            t!("settings.quick_bar.enabled"),
+            SettingField::switch(
+                move |cx| reader.read(cx).settings().terminal_quick_bar.enabled,
+                move |enabled, cx| {
+                    writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.terminal_quick_bar.enabled = enabled,
+                            cx,
+                        )
+                    });
+                },
+            )
+            .default_value(true),
+        )
+        .description(t!("settings.quick_bar.enabled_description"))])
+}
+
 fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
     let (reader, writer) = (store.clone(), store.clone());
     let (cursor_reader, cursor_writer) = (store.clone(), store.clone());
@@ -1043,6 +1068,7 @@ const HIGHLIGHT_PREVIEW_LINES: &[&str] = &[
 /// colors, and the rules.
 fn highlight_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     let (reader, writer) = (panel.store.clone(), panel.store.clone());
+    let (semantic_reader, semantic_writer) = (panel.store.clone(), panel.store.clone());
     let count = panel
         .store
         .read(cx)
@@ -1054,7 +1080,32 @@ fn highlight_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     vec![
         SettingGroup::new()
             .title(t!("settings.highlight.options"))
-            .items([SettingItem::new(
+            .items([
+                SettingItem::new(
+                    t!("settings.highlight.semantic_enabled"),
+                    SettingField::switch(
+                        move |cx| {
+                            semantic_reader
+                                .read(cx)
+                                .settings()
+                                .terminal_semantic_highlight
+                                .enabled
+                        },
+                        move |enabled, cx| {
+                            semantic_writer.update(cx, |store, cx| {
+                                store.update(
+                                    |settings| {
+                                        settings.terminal_semantic_highlight.enabled = enabled
+                                    },
+                                    cx,
+                                )
+                            });
+                        },
+                    )
+                    .default_value(true),
+                )
+                .description(t!("settings.highlight.semantic_enabled_description")),
+                SettingItem::new(
                 t!("settings.highlight.enabled"),
                 SettingField::switch(
                     move |cx| reader.read(cx).settings().terminal_highlight.enabled,

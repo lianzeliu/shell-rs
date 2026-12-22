@@ -9,6 +9,7 @@ mod snippet_dialog;
 mod snippet_panel;
 
 pub use model::category_options;
+pub(crate) use model::{SnippetRow, rows};
 pub use snippet_dialog::{
     CategoryDialog, SnippetDialog, open_category_dialog, open_snippet_dialog,
 };

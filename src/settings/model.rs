@@ -94,6 +94,12 @@ pub struct AppSettings {
     pub notifications: NotificationSettings,
     /// 关键字高亮.
     pub terminal_highlight: TerminalHighlightSettings,
+    /// 语义着色: WindTerm-style token coloring, its own switch beside
+    /// 关键字高亮; neither governs the other.
+    pub terminal_semantic_highlight: SemanticHighlightSettings,
+    /// 快捷命令栏: the snippet button bar under the terminal, its own
+    /// switch again.
+    pub terminal_quick_bar: QuickBarSettings,
     /// 应用 → 窗口.
     pub window: WindowSettings,
     /// 应用 → 网络.
@@ -844,6 +850,33 @@ pub struct TerminalHighlightSettings {
     pub enabled: bool,
     #[serde(deserialize_with = "readable_rules")]
     pub rules: Vec<HighlightRule>,
+}
+
+/// 语义着色's switch. On unless turned off, so a settings file from
+/// before it existed still gets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SemanticHighlightSettings {
+    pub enabled: bool,
+}
+
+impl Default for SemanticHighlightSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// 快捷命令栏's switch, on unless turned off, as above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickBarSettings {
+    pub enabled: bool,
+}
+
+impl Default for QuickBarSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 impl Default for TerminalHighlightSettings {
@@ -1718,6 +1751,24 @@ mod tests {
                 "notify": false
             })
         );
+    }
+
+    #[test]
+    fn semantic_coloring_and_the_quick_bar_start_on_and_stay_as_left() {
+        // A settings file from before either existed: both on, and the
+        // keyword rules still off, as they were.
+        let settings: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(settings.terminal_semantic_highlight.enabled);
+        assert!(settings.terminal_quick_bar.enabled);
+        assert!(!settings.terminal_highlight.enabled);
+        // Turned off, they stay off, each on its own.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"terminal_semantic_highlight":{"enabled":false},
+                "terminal_quick_bar":{"enabled":false}}"#,
+        )
+        .unwrap();
+        assert!(!settings.terminal_semantic_highlight.enabled);
+        assert!(!settings.terminal_quick_bar.enabled);
     }
 
     #[test]

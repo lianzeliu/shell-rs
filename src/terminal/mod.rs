@@ -28,6 +28,7 @@ mod recording;
 mod run;
 mod scrollbar;
 mod search;
+mod semantic;
 mod send;
 mod terminal_panel;
 mod terminal_view;

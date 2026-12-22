@@ -97,6 +97,7 @@ use super::{
     compose_pane::ComposePane,
     dock_skin::WorkspaceDockSkin,
     local_shells::LocalShells,
+    quick_bar::{quick_bar_visible, render_quick_bar},
     recent_hosts::RecentHosts,
     sidebar::{Sidebar, SidebarMode},
     sidebar_widths::opening_widths,
@@ -3611,6 +3612,19 @@ impl Render for Workspace {
             },
             _ => WorkspaceStatus::Host(None, None),
         };
+        // 快捷命令栏: under the terminal, terminal tabs only.
+        let quick_bar = quick_bar_visible(
+            self.settings
+                .read(cx)
+                .settings()
+                .terminal_quick_bar
+                .enabled,
+            matches!(
+                self.active_tab,
+                Some(CenterTab::Terminal(_) | CenterTab::LocalTerminal(_))
+            ),
+        )
+        .then(|| render_quick_bar(self.store.read(cx), &self.focus_handle, cx));
         let sidebar = self.sidebar_showing(cx);
         let running_forwards = self.forwards.read(cx).active_count();
         let tool = self.tool_showing(cx);
@@ -3900,6 +3914,7 @@ impl Render for Workspace {
                         ))
                     }),
             )
+            .when_some(quick_bar, |area, bar| area.child(bar))
             .child(WorkspaceStatusBar::new(status, self.status_note))
     }
 }

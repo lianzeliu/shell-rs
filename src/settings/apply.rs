@@ -135,15 +135,20 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     // Compiled once here for every terminal, which observe it; only when
     // the rules change, not on every change of the system appearance.
     let highlight = settings.terminal_highlight;
+    let semantic = settings.terminal_semantic_highlight.enabled;
     let unchanged = cx
         .try_global::<TerminalHighlights>()
         .is_some_and(|current| {
             current
                 .set()
-                .is_made_of(highlight.enabled, &highlight.rules)
+                .is_made_of(highlight.enabled, &highlight.rules, semantic)
         });
     if !unchanged {
-        cx.set_global(TerminalHighlights::new(highlight.enabled, highlight.rules));
+        cx.set_global(TerminalHighlights::new(
+            highlight.enabled,
+            highlight.rules,
+            semantic,
+        ));
     }
 
     // Rebuilds the keymap only when the user's changes differ from the

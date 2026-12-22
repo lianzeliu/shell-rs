@@ -1,0 +1,82 @@
+# The fork's Windows package: manual only, one build at a time.
+# Builds the portable zip and the Inno Setup installer the way the
+# upstream release workflow's windows job does, then publishes both as
+# a GitHub release named for the fork, so the download links need no
+# login. Nothing here runs on push.
+name: fork-windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-windows
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/setup-nasm@v1
+      - name: Format and tests
+        shell: bash
+        run: |
+          cargo test --locked --lib -- terminal::highlight terminal::semantic settings::model workspace::quick_bar
+      - name: Build
+        shell: bash
+        run: |
+          export SHELLRS_BUILD_DATE=$(date -u +%Y-%m-%d)
+          export SHELLRS_COMMIT=$GITHUB_SHA
+          cargo build --release --locked --bins
+      - name: ConPTY
+        shell: pwsh
+        run: ./scripts/windows-conpty.ps1 target/release
+      - name: Runtime
+        shell: pwsh
+        run: ./scripts/windows-runtime.ps1 target/release
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $date = Get-Date -Format yyyyMMdd
+          $short = $env:GITHUB_SHA.Substring(0, 7)
+          $name = "ShellRS-$version-fork-$date-$short-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          # Portable zip: both programs and ConPTY beside an empty data
+          # folder, which is what makes a copy portable.
+          $folder = Join-Path $env:RUNNER_TEMP "portable"
+          New-Item -ItemType Directory -Force -Path (Join-Path $folder "data") | Out-Null
+          $files = "shellrs.exe", "shellrs-cli.exe", "conpty.dll", "OpenConsole.exe"
+          Copy-Item ($files | ForEach-Object { "target\release\$_" }) $folder
+          Push-Location $folder
+          7z a -tzip -mx=9 "$env:GITHUB_WORKSPACE\dist\$name-portable.zip" shellrs.exe shellrs-cli.exe conpty.dll OpenConsole.exe data
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          # Installer, as upstream packages it.
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y; }
+          & $iscc "/DAppVersion=$version-fork-$date-$short" "/DBuildDir=$env:GITHUB_WORKSPACE\target\release" `
+            "/O$env:GITHUB_WORKSPACE\dist" packaging\windows\shellrs.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist | ForEach-Object { "$($_.Name) $($_.Length)" }
+          "TAG=fork-$date-$short" >> $env:GITHUB_ENV
+          "NAME=$name" >> $env:GITHUB_ENV
+      - name: Publish release
+        shell: bash
+        run: |
+          notes="Fork build of ShellRS with WindTerm-style semantic coloring and a quick command bar. Commit $GITHUB_SHA."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$NAME" --notes "$notes"
+          fi
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size) \(.url)")'

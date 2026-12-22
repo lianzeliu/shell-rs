@@ -692,6 +692,14 @@ settings.highlight.options:
   zh-CN: 常规
   en: Options
   ja: 全般
+settings.highlight.semantic_enabled:
+  zh-CN: 启用语义着色
+  en: Semantic coloring
+  ja: セマンティックカラーリングを有効にする
+settings.highlight.semantic_enabled_description:
+  zh-CN: 按提示符、命令、选项、路径、地址等给终端文字分色，程序自己带的颜色不覆盖。全屏程序里不着色。与关键字高亮互不影响，关键字规则优先。
+  en: Colors terminal text by prompt, command, option, path and address, without covering colors a program sent itself. Not in full-screen programs. Independent of keyword highlighting, whose rules win where both match.
+  ja: プロンプト、コマンド、オプション、パス、アドレスごとに色分けし、プログラム自身の色は上書きしません。全画面プログラムでは着色しません。キーワードハイライトとは独立で、重なる場合はキーワードルールが優先されます。
 settings.highlight.enabled:
   zh-CN: 启用关键字高亮
   en: Highlight keywords
@@ -721,6 +729,18 @@ settings.highlight.rules_keywords:
   en: rule,regex,keyword,highlight,color,note,notify,order
   ja: ルール,正規表現,キーワード,ハイライト,色,メモ,通知,順序
 
+settings.quick_bar.title:
+  zh-CN: 快捷命令栏
+  en: Quick command bar
+  ja: クイックコマンドバー
+settings.quick_bar.enabled:
+  zh-CN: 显示快捷命令栏
+  en: Show the quick command bar
+  ja: クイックコマンドバーを表示する
+settings.quick_bar.enabled_description:
+  zh-CN: 终端下方横排显示命令片段按钮，点一下按片段设置执行或填入。只在终端标签显示。
+  en: Shows command snippets as buttons under the terminal; a click runs or types one as the snippet says. Terminal tabs only.
+  ja: ターミナルの下にコマンドスニペットのボタンを横並びに表示します。クリックでスニペットの設定どおり実行または入力します。ターミナルタブのみ。
 settings.window.title:
   zh-CN: 窗口
   en: Window

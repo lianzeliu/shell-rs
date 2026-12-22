@@ -26,6 +26,7 @@ mod local_shells;
 mod network;
 mod notices;
 mod projects;
+mod quick_bar;
 mod promotions;
 mod quitting;
 mod recent_hosts;

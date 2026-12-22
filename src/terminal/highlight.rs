@@ -25,12 +25,13 @@ use alacritty_terminal::grid::Dimensions as _;
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Term, TermMode};
-use alacritty_terminal::vte::ansi::{Processor, Timeout as _};
+use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, Timeout as _};
 use gpui_kit::{App, Global, Hsla, Rgba, SharedString};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use super::search::MAX_WRAPPED_LINES;
+use super::semantic::semantic_spans;
 use crate::i18n::t;
 
 /// The longest pattern a rule may have, in characters.
@@ -294,6 +295,9 @@ fn finds_text(regex: &Regex, text: &str) -> bool {
 #[derive(Debug, Default)]
 pub struct HighlightSet {
     enabled: bool,
+    /// WindTerm-style semantic coloring, its own switch beside the
+    /// keyword rules: neither turns the other on or off.
+    semantic: bool,
     rules: Vec<HighlightRule>,
     compiled: Vec<Option<Regex>>,
 }
@@ -305,7 +309,7 @@ const _: fn() = || {
 };
 
 impl HighlightSet {
-    pub fn new(enabled: bool, rules: Vec<HighlightRule>) -> Self {
+    pub fn new(enabled: bool, rules: Vec<HighlightRule>, semantic: bool) -> Self {
         let compiled = rules
             .iter()
             .map(|rule| {
@@ -318,14 +322,20 @@ impl HighlightSet {
             .collect();
         Self {
             enabled,
+            semantic,
             rules,
             compiled,
         }
     }
 
     /// Whether this was made from `rules` with highlighting `enabled`.
-    pub fn is_made_of(&self, enabled: bool, rules: &[HighlightRule]) -> bool {
-        self.enabled == enabled && self.rules == rules
+    pub fn is_made_of(&self, enabled: bool, rules: &[HighlightRule], semantic: bool) -> bool {
+        self.enabled == enabled && self.rules == rules && self.semantic == semantic
+    }
+
+    /// Whether semantic coloring is on.
+    pub fn semantic(&self) -> bool {
+        self.semantic
     }
 
     /// Whether any rule tells of the lines it matches.
@@ -348,7 +358,34 @@ impl HighlightSet {
 
     /// The runs of `text` the rules color, in order, by byte range. Where
     /// rules overlap, the earlier one keeps its color.
+    /// The runs of `text` both layers color, for the settings preview:
+    /// semantic coloring underneath, a keyword rule over it where both
+    /// match, as on screen.
     pub fn spans(&self, text: &str) -> Vec<(Range<usize>, HighlightColor)> {
+        if !self.semantic {
+            return self.keyword_spans(text);
+        }
+        let mut colors = vec![None; text.len()];
+        for (range, color) in semantic_spans(text) {
+            colors[range].fill(Some(color));
+        }
+        for (range, color) in self.keyword_spans(text) {
+            colors[range].fill(Some(color));
+        }
+        let mut spans: Vec<(Range<usize>, HighlightColor)> = Vec::new();
+        for (offset, color) in colors.into_iter().enumerate() {
+            let Some(color) = color else { continue };
+            match spans.last_mut() {
+                Some((range, last)) if range.end == offset && *last == color => {
+                    range.end = offset + 1;
+                }
+                _ => spans.push((offset..offset + 1, color)),
+            }
+        }
+        spans
+    }
+
+    fn keyword_spans(&self, text: &str) -> Vec<(Range<usize>, HighlightColor)> {
         if self.active().next().is_none() {
             return Vec::new();
         }
@@ -382,7 +419,9 @@ impl HighlightSet {
             columns,
             colors: Vec::new(),
         };
-        if self.active().next().is_none() || term.mode().contains(TermMode::ALT_SCREEN) {
+        if (!self.semantic && self.active().next().is_none())
+            || term.mode().contains(TermMode::ALT_SCREEN)
+        {
             return screen;
         }
         screen.colors = vec![None; columns * rows];
@@ -394,7 +433,14 @@ impl HighlightSet {
         while line <= bottom {
             let end = line_end(term, line);
             let text = LineText::read(term, line, end);
-            for (span, color) in self.spans(&text.text) {
+            if self.semantic {
+                // Under the keyword rules, and only where the program
+                // sent no color of its own.
+                for (span, color) in semantic_spans(&text.text) {
+                    screen.mark_default(&text, span, color, top);
+                }
+            }
+            for (span, color) in self.keyword_spans(&text.text) {
                 screen.mark(&text, span, color, top);
             }
             line = Line(end.0 + 1);
@@ -411,8 +457,8 @@ pub struct TerminalHighlights(Arc<HighlightSet>);
 impl Global for TerminalHighlights {}
 
 impl TerminalHighlights {
-    pub fn new(enabled: bool, rules: Vec<HighlightRule>) -> Self {
-        Self(Arc::new(HighlightSet::new(enabled, rules)))
+    pub fn new(enabled: bool, rules: Vec<HighlightRule>, semantic: bool) -> Self {
+        Self(Arc::new(HighlightSet::new(enabled, rules, semantic)))
     }
 
     /// The rules in effect; none before settings are applied.
@@ -456,9 +502,36 @@ impl ScreenHighlights {
     /// Show the characters of `text` in the byte range `found` in `color`,
     /// those in view: the view's top row is `top`.
     fn mark(&mut self, text: &LineText, found: Range<usize>, color: HighlightColor, top: Line) {
+        self.mark_where(text, found, color, top, false);
+    }
+
+    /// As `mark`, but only the cells the program sent no color for:
+    /// semantic coloring never paints over a program's own colors. A
+    /// keyword rule still does, as it always has.
+    fn mark_default(
+        &mut self,
+        text: &LineText,
+        found: Range<usize>,
+        color: HighlightColor,
+        top: Line,
+    ) {
+        self.mark_where(text, found, color, top, true);
+    }
+
+    fn mark_where(
+        &mut self,
+        text: &LineText,
+        found: Range<usize>,
+        color: HighlightColor,
+        top: Line,
+        default_only: bool,
+    ) {
         let first = text.cells.partition_point(|cell| cell.offset < found.start);
         let last = text.cells.partition_point(|cell| cell.offset < found.end);
         for cell in &text.cells[first..last] {
+            if default_only && !cell.default_fg {
+                continue;
+            }
             let width = if cell.wide { 2 } else { 1 };
             for column in cell.point.column.0..cell.point.column.0 + width {
                 let row = cell.point.line.0 - top.0;
@@ -479,6 +552,9 @@ struct LineCell {
     offset: usize,
     point: Point,
     wide: bool,
+    /// The program sent no foreground color for this cell, so semantic
+    /// coloring may paint it; a colored cell keeps the program's color.
+    default_fg: bool,
 }
 
 /// One logical line of the grid, the rows it wraps over joined, as text.
@@ -509,6 +585,7 @@ impl LineText {
                     offset: text.len(),
                     point: Point::new(Line(line), Column(column)),
                     wide: cell.flags.contains(Flags::WIDE_CHAR),
+                    default_fg: cell.fg == Color::Named(NamedColor::Foreground),
                 });
                 if cell.flags.contains(Flags::HIDDEN) {
                     text.push(' ');
@@ -693,7 +770,7 @@ mod tests {
     }
 
     fn set(rules: Vec<HighlightRule>) -> HighlightSet {
-        HighlightSet::new(true, rules)
+        HighlightSet::new(true, rules, false)
     }
 
     /// A terminal fed by one parser, as a terminal's parser thread feeds it.
@@ -732,7 +809,11 @@ mod tests {
         /// color. A run goes on from the end of one row to the start of the
         /// next, as a wrapped match does.
         fn marks(&self, rules: Vec<HighlightRule>) -> Vec<(String, HighlightColor)> {
-            let screen = set(rules).screen(&self.term);
+            self.marks_of(&set(rules))
+        }
+
+        fn marks_of(&self, set: &HighlightSet) -> Vec<(String, HighlightColor)> {
+            let screen = set.screen(&self.term);
             let offset = self.term.grid().display_offset() as i32;
             let mut runs: Vec<(String, HighlightColor)> = Vec::new();
             let mut open = false;
@@ -907,7 +988,7 @@ mod tests {
         assert_eq!(set(rules.clone()).spans("ERROR WARN"), [(6..10, BLUE)]);
         // 启用关键字高亮 off, nothing at all.
         assert!(
-            HighlightSet::new(false, rules)
+            HighlightSet::new(false, rules, false)
                 .spans("ERROR WARN")
                 .is_empty()
         );
@@ -1017,6 +1098,47 @@ mod tests {
             screen.marks(vec![rule("ERROR", RED)]),
             runs(&[("ERROR", RED)])
         );
+    }
+
+    #[test]
+    fn semantic_coloring_is_its_own_switch() {
+        let mut screen = Screen::new(40, 3);
+        screen.feed("root@OWRT:~# ls --help /etc\r\n");
+        // Off: exactly as before, nothing painted without keyword rules.
+        let off = HighlightSet::new(false, Vec::new(), false);
+        assert!(screen.marks_of(&off).is_empty());
+        // On: prompt, command, option and path each take their color,
+        // with keyword highlighting still off.
+        let on = HighlightSet::new(false, Vec::new(), true);
+        let marks = screen.marks_of(&on);
+        assert!(marks.contains(&("root@OWRT:~#".into(), super::super::semantic::PROMPT)));
+        assert!(marks.contains(&("ls".into(), super::super::semantic::COMMAND)));
+        assert!(marks.contains(&("--help".into(), super::super::semantic::OPTION)));
+        assert!(marks.contains(&("/etc".into(), super::super::semantic::PATH)));
+    }
+
+    #[test]
+    fn keyword_rules_paint_over_semantic_colors() {
+        let mut screen = Screen::new(40, 3);
+        screen.feed("root@h:~# ls /etc\r\n");
+        let set = HighlightSet::new(true, vec![rule("/etc", RED)], true);
+        let marks = screen.marks_of(&set);
+        assert!(marks.contains(&("/etc".into(), RED)));
+        assert!(!marks.contains(&("/etc".into(), super::super::semantic::PATH)));
+    }
+
+    #[test]
+    fn semantic_coloring_keeps_the_programs_own_colors() {
+        let mut screen = Screen::new(40, 3);
+        // `INFO` in the program's green, then a default-colored address.
+        screen.feed("\x1b[32mINFO\x1b[0m listening on 0.0.0.0:21116\r\n");
+        let set = HighlightSet::new(false, Vec::new(), true);
+        let marks = screen.marks_of(&set);
+        assert!(!marks.iter().any(|(text, _)| text.contains("INFO")));
+        assert!(marks.contains(&("0.0.0.0:21116".into(), super::super::semantic::ADDRESS)));
+        // A keyword rule still paints over the program's color, as before.
+        let set = HighlightSet::new(true, vec![rule("INFO", RED)], true);
+        assert!(screen.marks_of(&set).contains(&("INFO".into(), RED)));
     }
 
     #[test]
