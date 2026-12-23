@@ -262,19 +262,6 @@ gpui_kit::actions!(
         FitPreview,
         /// Show the previewed image at its own size (100%).
         ActualSizePreview,
-        /// Look for a newer ShellRS now.
-        CheckForUpdates,
-        /// Download the newer ShellRS that was found.
-        DownloadUpdate,
-        /// Show the newer ShellRS: restarting into it, and where to read
-        /// what changed.
-        ShowUpdate,
-        /// Restart into the downloaded ShellRS.
-        RestartToUpdate,
-        /// Open the page to download ShellRS by hand.
-        OpenDownloadPage,
-        /// Open the website's changelog.
-        OpenChangelog,
         /// Open the ShellRS website.
         OpenWebsite,
         /// 开启同步 › 选择文件夹…: pick the folder to sync through, then make
@@ -496,13 +483,6 @@ id_actions! {
     /// Ask for confirmation, then delete a credential. The hosts using it
     /// go back to logging in on their own.
     DeleteCredential(CredentialId);
-}
-
-/// Open what a promotion on the start page links to, in the browser.
-#[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = shellrs, no_json)]
-pub struct OpenPromotion {
-    pub url: SharedString,
 }
 
 /// Move a host-tree row by dropping it beside a peer or into a group.

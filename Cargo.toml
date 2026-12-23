@@ -128,16 +128,11 @@ shellrs-hosts = { path = "crates/shellrs-hosts" }
 # say; its own crate, under MIT, so the mobile apps can link it too.
 shellrs-monitor = { path = "crates/shellrs-monitor" }
 trash = "5"
-# Online update: the signed manifest, its versions and the downloads. The
+# ShellRS's own requests (sync's WebDAV and S3, the proxy test). The
 # default features keep rustls with the OS trust store and the system proxy
 # (a GUI app started from Finder or the Start menu has no HTTPS_PROXY);
 # `socks` is for 应用 › 网络's SOCKS5 proxies.
-minisign-verify = "0.2"
 reqwest = { version = "0.13", features = ["blocking", "socks"] }
-semver = { version = "1", features = ["serde"] }
-# 匿名使用统计: the system's name and version for Aptabase, as its own Tauri
-# plugin reads them.
-os_info = { version = "3", default-features = false }
 serde_yaml_ng = "0.10.0"
 # ZMODEM (`rz` / `sz` in a terminal): the protocol only, driven by the
 # terminal's parser thread. Pinned: its 0.x API changes between releases.
@@ -149,18 +144,12 @@ global-hotkey = "0.9"
 yaml-rust2 = { version = "0.13", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
-# `access(2)`: whether the folder ShellRS runs from can take its update.
 libc = "0.2"
 
 # The Secret Service keyring uses, called directly to unlock the default
 # keyring when a secret isn't found: oo7 can't search a locked one (#190).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 secret-service = { version = "5", features = ["crypto-rust"] }
-
-# The Linux portable package updates itself from a tar.gz (gzip through our
-# own flate2). Without xattr: the package carries none.
-[target.'cfg(target_os = "linux")'.dependencies]
-tar = { version = "0.4", default-features = false }
 
 # The Dock icon when running outside an app bundle (`cargo run`), and the
 # menu bar's window menu and about panel. GPUI already builds these crates.
@@ -215,9 +204,6 @@ windows = { version = "0.62", features = [
     "Win32_System_Com",
     "Win32_UI_Shell",
 ] }
-# The Windows portable package updates itself from a zip. Deflate through
-# flate2, which keeps its default Rust backend: our own `flate2` asks for it.
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # The icon in the Windows executables (build.rs).
 [target.'cfg(windows)'.build-dependencies]
@@ -227,11 +213,6 @@ winresource = "0.1"
 tokio = { version = "1", features = ["process", "test-util"] }
 gpui-kit = { version = "0.12.0", features = ["test-support"] }
 tempfile = "3"
-minisign = "0.7"
-# The portable installer's tests build and unpack zips and tar.gz files on
-# every platform.
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
-tar = { version = "0.4", default-features = false }
 # The hosts core's fixtures, such as a database in memory.
 shellrs-hosts = { path = "crates/shellrs-hosts", features = ["testing"] }
 

@@ -11,7 +11,7 @@ const DATA_DIR_ENV: &str = "SHELLRS_DATA_DIR";
 pub const PORTABLE_DATA: &str = "data";
 
 /// The folder of a portable copy on Windows that held its `shellrs`
-/// command, for the PATH; kept so an update leaves it alone.
+/// command, for the PATH.
 pub const PORTABLE_BIN: &str = "bin";
 
 /// The program a portable copy is started as.
@@ -57,19 +57,6 @@ pub fn keys_dir() -> PathBuf {
     data_dir().join("keys")
 }
 
-/// Where updates are downloaded to: the user's cache folder. With
-/// `SHELLRS_DATA_DIR` set it is beside the data instead, so a test or
-/// development instance never shares downloads with the installed app; so
-/// it is for a portable copy, which then leaves nothing in the profile and
-/// unpacks its update on the volume it runs from.
-pub fn updates_dir() -> PathBuf {
-    if std::env::var_os(DATA_DIR_ENV).is_some() || portable_root().is_some() {
-        return data_dir().join("updates");
-    }
-    dirs::cache_dir()
-        .map(|dir| dir.join("shellrs").join("updates"))
-        .unwrap_or_else(|| data_dir().join("updates"))
-}
 
 /// The interface settings, a small JSON file beside the database.
 pub fn settings_path() -> std::io::Result<PathBuf> {
@@ -95,13 +82,6 @@ pub fn compose_history_path() -> PathBuf {
 /// computer, the newest twenty of each host. Beside the settings.
 pub fn command_history_path() -> PathBuf {
     data_dir().join("command-history.json")
-}
-
-/// What 匿名使用统计 keeps between runs: whether this installation was
-/// reported, and the uses not sent yet. Beside the database, so a fresh
-/// data directory is a fresh installation.
-pub fn analytics_path() -> PathBuf {
-    data_dir().join("analytics.json")
 }
 
 /// Where the running app listens for a second launch handing it a link.

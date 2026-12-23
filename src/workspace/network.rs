@@ -22,13 +22,11 @@ pub struct NetworkServices {
 }
 
 impl NetworkServices {
-    /// The keychain, and 测试 against the real update server.
+    /// The keychain, and 测试 against the real website.
     pub(super) fn system(settings: NetworkSettings) -> Self {
         Self {
             proxy: AppProxy::new(Arc::new(KeychainProxyPassword), settings),
-            tester: Arc::new(|proxy| {
-                crate::update::check_proxy(proxy).map_err(|error| error.to_string())
-            }),
+            tester: Arc::new(crate::network::check_proxy),
         }
     }
 

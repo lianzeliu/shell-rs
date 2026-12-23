@@ -20,7 +20,6 @@ use crate::terminal::{
     LINE_HEIGHT_RANGE, TerminalCursorStyle, TerminalInteraction, TerminalTheme,
     are_former_examples, default_rules,
 };
-use crate::update::Channel;
 
 /// Everything the settings page changes. Each field falls back to its
 /// default when the file does not mention it, so a file written by an older
@@ -55,9 +54,6 @@ pub struct AppSettings {
     pub host_details: bool,
     /// 同步.
     pub sync: SyncSettings,
-    pub update: UpdateSettings,
-    /// 关于 → 隐私.
-    pub analytics: AnalyticsSettings,
     /// The SFTP 大小 column, switched from the column title's menu rather
     /// than the settings page, as in WinSCP.
     pub file_size_format: FileSizeFormat,
@@ -202,8 +198,7 @@ impl Default for FileSidebarSettings {
 }
 
 /// A button of the title bar that 外观 → 标题栏功能 can hide (issue #228).
-/// 设置 always shows, as the way back here, and so does the update's while
-/// one waits.
+/// 设置 always shows, as the way back here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleBarButton {
     QuickConnect,
@@ -720,55 +715,6 @@ impl Default for NotificationSettings {
 pub struct SyncSettings {
     /// Where, while sync is on.
     pub location: Option<SyncLocation>,
-}
-
-/// 关于 → 应用更新.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct UpdateSettings {
-    /// 自动升级: look for a newer ShellRS in the background and download
-    /// it. On unless the user turns it off.
-    pub automatic: bool,
-    /// 更新渠道. A release build starts on the channel it was built for.
-    pub channel: Channel,
-}
-
-impl Default for UpdateSettings {
-    fn default() -> Self {
-        Self {
-            automatic: true,
-            channel: Channel::of_this_build().unwrap_or(Channel::Stable),
-        }
-    }
-}
-
-/// 关于 → 隐私.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AnalyticsSettings {
-    /// 发送匿名使用统计. On unless the user turns it off.
-    pub enabled: bool,
-}
-
-impl Default for AnalyticsSettings {
-    fn default() -> Self {
-        Self { enabled: true }
-    }
-}
-
-impl Choice for Channel {
-    const ALL: &'static [Self] = &[Self::Stable, Self::Beta];
-
-    fn key(self) -> &'static str {
-        Channel::key(self)
-    }
-
-    fn label(self) -> SharedString {
-        match self {
-            Self::Stable => t!("settings.channel.stable"),
-            Self::Beta => "Beta".into(),
-        }
-    }
 }
 
 impl Choice for FileIconStyle {
@@ -1677,40 +1623,14 @@ mod tests {
     }
 
     #[test]
-    fn automatic_updates_are_on_unless_the_file_says_otherwise() {
-        let settings: AppSettings = serde_json::from_str("{}").unwrap();
-        assert!(settings.update.automatic);
-        let settings: AppSettings = serde_json::from_str(r#"{"update":{}}"#).unwrap();
-        assert!(settings.update.automatic);
-        let settings: AppSettings =
-            serde_json::from_str(r#"{"update":{"automatic":false}}"#).unwrap();
-        assert!(!settings.update.automatic);
-    }
-
-    #[test]
-    fn usage_statistics_are_sent_unless_the_file_says_otherwise() {
-        let settings: AppSettings = serde_json::from_str("{}").unwrap();
-        assert!(settings.analytics.enabled);
-        let settings: AppSettings = serde_json::from_str(r#"{"analytics":{}}"#).unwrap();
-        assert!(settings.analytics.enabled);
-        let settings: AppSettings =
-            serde_json::from_str(r#"{"analytics":{"enabled":false}}"#).unwrap();
-        assert!(!settings.analytics.enabled);
-    }
-
-    #[test]
-    fn the_update_channel_is_the_builds_until_one_is_chosen() {
-        // A development build has no channel of its own.
-        let settings: AppSettings = serde_json::from_str(r#"{"update":{}}"#).unwrap();
-        assert_eq!(settings.update.channel, Channel::Stable);
-        let settings: AppSettings =
-            serde_json::from_str(r#"{"update":{"channel":"beta"}}"#).unwrap();
-        assert_eq!(settings.update.channel, Channel::Beta);
-        assert_eq!(
-            serde_json::to_value(&settings.update).unwrap()["channel"],
-            "beta"
-        );
-        assert_eq!(Channel::from_key("beta"), Some(Channel::Beta));
+    fn a_file_from_before_updates_and_statistics_were_removed_still_loads() {
+        // `update` and `analytics` are no longer settings; a file that
+        // still carries them loads, ignoring both.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"update":{"automatic":false,"channel":"beta"},"analytics":{"enabled":false}}"#,
+        )
+        .unwrap();
+        assert_eq!(settings, AppSettings::default());
     }
 
     #[test]

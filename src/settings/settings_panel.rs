@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, ThemeMode, TitleBar,
-    button::{Button, ButtonVariants as _},
+    button::Button,
     group_box::GroupBoxVariant,
     h_flex,
     label::Label,
@@ -18,10 +18,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CheckForUpdates, CloseSettings,
-    DownloadUpdate, OpenDownloadPage, OpenWebsite, RemoveSyncDevice, ReviewSync, SETTINGS_CONTEXT,
-    SetUpS3Sync, SetUpSync, SetUpSyncWithCode, SetUpWebDavSync, ShowSyncSetupCode, ShowUpdate,
-    SyncNow, TurnOffSync,
+    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CloseSettings, OpenWebsite,
+    RemoveSyncDevice, ReviewSync, SETTINGS_CONTEXT, SetUpS3Sync, SetUpSync, SetUpSyncWithCode,
+    SetUpWebDavSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
@@ -33,7 +32,6 @@ use crate::terminal::{
     TerminalFontPreview, TerminalGutter, TerminalHighlights, is_font_installed,
     monospace_font_families,
 };
-use crate::update::{Phase, Tone, UpdateSnapshot, UpdateStep, Updater, build_info, platform};
 
 use super::background_images::{BackgroundImagesEditor, background_group};
 use super::external_editor_editor::{ExternalEditorEditor, external_editor_field};
@@ -62,8 +60,6 @@ pub struct SettingsPanel {
     /// the workspace's handlers in the main window. The workspace gives
     /// the way across when it opens the window.
     dispatch: Option<Rc<dyn Fn(Box<dyn Action>, &mut App)>>,
-    /// Where updating stands, for 关于.
-    updater: Entity<Updater>,
     /// Where sync stands, for 同步.
     sync: Entity<SyncService>,
     /// The rule table of 关键字高亮, whose fields keep their state across
@@ -101,7 +97,6 @@ pub struct SettingsPanel {
 impl SettingsPanel {
     pub fn new(
         store: Entity<SettingsStore>,
-        updater: Entity<Updater>,
         sync: Entity<SyncService>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -123,7 +118,6 @@ impl SettingsPanel {
             cx.observe(&external_editor, |_, _, cx| cx.notify()),
             cx.observe(&local_folder, |_, _, cx| cx.notify()),
             cx.observe(&temporary_folder, |_, _, cx| cx.notify()),
-            cx.observe(&updater, |_, _, cx| cx.notify()),
             cx.observe(&sync, |_, _, cx| cx.notify()),
         ];
         // Loading every family takes a moment the first time; the process
@@ -151,7 +145,6 @@ impl SettingsPanel {
             _lock_subscription: lock_subscription,
             dispatch: None,
             store,
-            updater,
             sync,
             highlight_rules,
             drag_landing,
@@ -1325,58 +1318,12 @@ fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
     SettingGroup::new().title(t!("app_lock.title")).items(items)
 }
 
-/// 关于: 应用更新, as three rows: the version with where updating stands,
-/// the channel, and 自动升级; then 隐私, whether usage statistics are sent.
-fn about_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
-    let snapshot = panel.updater.read(cx).snapshot();
-    let (reader, writer) = (panel.store.clone(), panel.store.clone());
-    let (analytics_reader, analytics_writer) = (panel.store.clone(), panel.store.clone());
+/// 关于: the version, and the website.
+fn about_groups(_panel: &SettingsPanel, _cx: &App) -> Vec<SettingGroup> {
     vec![
-        SettingGroup::new()
-            .title(t!("settings.about.updates"))
-            .items([
-                current_version_item(snapshot),
-                SettingItem::new(
-                    t!("settings.about.channel"),
-                    choice_field(
-                        &panel.store,
-                        |settings| settings.update.channel,
-                        |settings, channel| settings.update.channel = channel,
-                    ),
-                )
-                .description(t!("settings.about.channel_description")),
-                SettingItem::new(
-                    t!("settings.about.automatic"),
-                    SettingField::switch(
-                        move |cx| reader.read(cx).settings().update.automatic,
-                        move |automatic, cx| {
-                            writer.update(cx, |store, cx| {
-                                store.update(|settings| settings.update.automatic = automatic, cx)
-                            });
-                        },
-                    )
-                    .default_value(true),
-                )
-                .description(t!("settings.about.automatic_description")),
-            ]),
-        SettingGroup::new()
-            .title(t!("settings.about.privacy"))
-            .items([SettingItem::new(
-                t!("settings.about.analytics"),
-                SettingField::switch(
-                    move |cx| analytics_reader.read(cx).settings().analytics.enabled,
-                    move |enabled, cx| {
-                        analytics_writer.update(cx, |store, cx| {
-                            store.update(|settings| settings.analytics.enabled = enabled, cx)
-                        });
-                    },
-                )
-                .default_value(true),
-            )
-            .description(t!("settings.about.analytics_description"))]),
-        SettingGroup::new()
-            .title("ShellRS")
-            .items([SettingItem::new(
+        SettingGroup::new().title("ShellRS").items([
+            current_version_item(),
+            SettingItem::new(
                 t!("settings.about.website"),
                 SettingField::render(|options, _, _| {
                     Button::new("open-website")
@@ -1387,67 +1334,17 @@ fn about_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
                         .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenWebsite), cx))
                 }),
             )
-            .description(t!("settings.about.website_description"))]),
+            .description(t!("settings.about.website_description")),
+        ]),
     ]
 }
 
-/// 当前版本: where updating stands under the title, and the version with the
-/// one button that applies: 检查更新, or the step the version on offer
-/// needs. Laid out like the page's other rows.
-fn current_version_item(snapshot: UpdateSnapshot) -> SettingItem {
+/// 当前版本: the version, with which build it is in its tooltip. Laid out
+/// like the page's other rows.
+fn current_version_item() -> SettingItem {
     SettingItem::render(move |options, _, cx| {
-        let (text, tone) = snapshot.status_line();
-        let color = match tone {
-            Tone::Plain => cx.theme().muted_foreground,
-            Tone::Warning => cx.theme().warning,
-            Tone::Danger => cx.theme().danger,
-        };
-        let version = SharedString::from(format!("v{}", build_info::VERSION));
+        let version = SharedString::from(format!("v{}", crate::app::VERSION));
         let build = SharedString::from(build_description());
-        let step = snapshot.step().map(|step| -> (_, _, Box<dyn Action>) {
-            match step {
-                UpdateStep::Restart => (
-                    "show-update",
-                    t!("settings.about.restart"),
-                    Box::new(ShowUpdate),
-                ),
-                UpdateStep::DownloadPage => (
-                    "open-download-page",
-                    t!("settings.about.download_page"),
-                    Box::new(OpenDownloadPage),
-                ),
-                UpdateStep::Download { retry } => (
-                    "download-update",
-                    if retry {
-                        t!("settings.about.retry_download")
-                    } else {
-                        t!("settings.about.download")
-                    },
-                    Box::new(DownloadUpdate),
-                ),
-            }
-        });
-        let button = match step {
-            Some((id, label, action)) => Some(
-                Button::new(id)
-                    .primary()
-                    .with_size(options.size())
-                    .label(label)
-                    .on_click(move |_, window, cx| {
-                        window.dispatch_action(action.boxed_clone(), cx)
-                    }),
-            ),
-            None => (snapshot.phase != Phase::Off).then(|| {
-                Button::new("check-for-updates")
-                    .outline()
-                    .with_size(options.size())
-                    .icon(Icon::new(CatalogIcon::RefreshCw))
-                    .label(t!("settings.about.check"))
-                    .loading(snapshot.phase == Phase::Checking)
-                    .disabled(!snapshot.can_check())
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(CheckForUpdates), cx))
-            }),
-        };
         // A narrow page stacks each row, the controls under the text.
         let stacked = options.layout() == Axis::Vertical;
         let row = if stacked {
@@ -1466,35 +1363,18 @@ fn current_version_item(snapshot: UpdateSnapshot) -> SettingItem {
                             text.flex_1().max_w_3_5()
                         }
                     })
-                    .child(Label::new(t!("settings.about.version")).text_sm())
-                    .child(
-                        div()
-                            .id("update-status")
-                            .test_support()
-                            .aria_label(text.clone())
-                            .text_sm()
-                            .text_color(color)
-                            .child(text),
-                    ),
+                    .child(Label::new(t!("settings.about.version")).text_sm()),
             )
             .child(
-                h_flex()
-                    .gap_3()
-                    .flex_shrink_0()
-                    .child(
-                        div()
-                            .id("about-version")
-                            .test_support()
-                            .aria_label(version.clone())
-                            .text_sm()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_color(cx.theme().muted_foreground)
-                            .tooltip(move |window, cx| {
-                                Tooltip::new(build.clone()).build(window, cx)
-                            })
-                            .child(version),
-                    )
-                    .children(button),
+                div()
+                    .id("about-version")
+                    .test_support()
+                    .aria_label(version.clone())
+                    .text_sm()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_color(cx.theme().muted_foreground)
+                    .tooltip(move |window, cx| Tooltip::new(build.clone()).build(window, cx))
+                    .child(version),
             )
     })
     .keywords(keywords(t!("settings.about.version_keywords")))
@@ -1502,12 +1382,13 @@ fn current_version_item(snapshot: UpdateSnapshot) -> SettingItem {
 
 /// The version's tooltip: which build this is, and for which system.
 fn build_description() -> String {
-    let build = match (build_info::COMMIT, build_info::BUILD_DATE) {
+    let build = match (crate::app::COMMIT, crate::app::BUILD_DATE) {
         (Some(commit), Some(date)) => format!("{} · {date}", commit.get(..7).unwrap_or(commit)),
         (Some(commit), None) => commit.get(..7).unwrap_or(commit).to_string(),
         _ => t!("settings.about.local_build").to_string(),
     };
-    let mut platform = platform::platform_label(crate::app::portable_root().is_some()).to_string();
+    let mut platform =
+        crate::app::platform_label(crate::app::portable_root().is_some()).to_string();
     if crate::app::software_rendering() {
         platform = format!("{platform} · {}", t!("settings.about.software_rendering"));
     }

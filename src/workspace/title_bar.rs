@@ -6,13 +6,9 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::app::{
-    CatalogIcon, NewTemporaryConnection, OpenSettings, QuickConnect, ShowUpdate, ToggleTheme,
-};
+use crate::app::{CatalogIcon, NewTemporaryConnection, OpenSettings, QuickConnect, ToggleTheme};
 use crate::i18n::t;
 use crate::settings::{CompactMode, TitleBarButton, TitleBarButtons};
-use crate::shared::tinted;
-use crate::update::UpdateBadge;
 
 /// The window chrome's rem, the title bar's and the right tool switch's,
 /// whatever the user sets 界面字号 to: medium buttons of 32 pixels with
@@ -43,11 +39,10 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// The custom title bar (issue #170). On the left the app name alone:
 /// the lists that used to sit there live in the right sidebar and its
 /// icon switch now. On the right the
-/// connections that need no saved host, the update when one waits,
-/// the theme and 设置. Every button dispatches an action on `target`
-/// (the workspace's focus handle) so the workspace handles it even
-/// when nothing is focused. Those 外观 → 标题栏功能 took out are left
-/// out (issue #228); 设置 and the update always show.
+/// connections that need no saved host, the theme and 设置. Every button
+/// dispatches an action on `target` (the workspace's focus handle) so the
+/// workspace handles it even when nothing is focused. Those 外观 →
+/// 标题栏功能 took out are left out (issue #228); 设置 always shows.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
 /// tool switch does: small ones drew the icons too small. 紧凑模式, which the
@@ -56,12 +51,7 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// Linux included, is laid out at [`CHROME_REM`]: window chrome the same at
 /// every 界面字号, as the bar's height is.
 ///
-/// `update` is the newer ShellRS waiting to be installed, when there is one.
-pub fn render_title_bar(
-    update: Option<UpdateBadge>,
-    target: &FocusHandle,
-    cx: &App,
-) -> impl IntoElement {
+pub fn render_title_bar(target: &FocusHandle, cx: &App) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let compact = CompactMode::get(cx);
     let buttons = cx
@@ -69,8 +59,7 @@ pub fn render_title_bar(
         .cloned()
         .unwrap_or_default();
     let shows = |button| buttons.shows(button);
-    let (quick, temporary, theme, show_update, settings) = (
-        target.clone(),
+    let (quick, temporary, theme, settings) = (
         target.clone(),
         target.clone(),
         target.clone(),
@@ -124,26 +113,6 @@ pub fn render_title_bar(
                                 }),
                         )
                     })
-                    .children(update.map(|update| {
-                        // The one coloured button up here, in the colour of
-                        // what it says: the only sign that an update waits.
-                        Button::new("update-available")
-                            .when(compact, |button| button.small())
-                            .custom(tinted(
-                                if update.trouble {
-                                    cx.theme().warning
-                                } else {
-                                    cx.theme().success
-                                },
-                                cx,
-                            ))
-                            .icon(CatalogIcon::CircleArrowUp)
-                            .tooltip(update.label.clone())
-                            .accessibility_label(update.label)
-                            .on_click(move |_, window, cx| {
-                                show_update.dispatch_action(&ShowUpdate, window, cx)
-                            })
-                    }))
                     .when(shows(TitleBarButton::Theme), |bar| {
                         bar.child(
                             Button::new("theme-toggle")

@@ -9,7 +9,6 @@ use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use super::Workspace;
-use crate::analytics::Counter;
 use crate::app::{CenterTab, ReceiveWithXmodem, ReceiveWithYmodem, SendWithXmodem, SendWithYmodem};
 use crate::i18n::t;
 use crate::terminal::{ModemTransfer, RemoteTerminalId, TransferDirection, ZmodemReply};
@@ -36,15 +35,6 @@ impl ModemChoice {
             Self::XmodemReceive => ModemTransfer::XmodemReceive(chosen.swap_remove(0)),
             Self::YmodemReceive => ModemTransfer::YmodemReceive(chosen.swap_remove(0)),
         })
-    }
-
-    fn counter(self) -> Counter {
-        match self {
-            Self::XmodemSend => Counter::XmodemUpload,
-            Self::YmodemSend => Counter::YmodemUpload,
-            Self::XmodemReceive => Counter::XmodemDownload,
-            Self::YmodemReceive => Counter::YmodemDownload,
-        }
     }
 }
 
@@ -84,12 +74,8 @@ impl Workspace {
             this.update(cx, |this, cx| {
                 let reply = match (direction, chosen.first()) {
                     (_, None) => ZmodemReply::Declined,
-                    (TransferDirection::Upload, Some(_)) => {
-                        this.count(Counter::ZmodemUpload);
-                        ZmodemReply::Files(chosen)
-                    }
+                    (TransferDirection::Upload, Some(_)) => ZmodemReply::Files(chosen),
                     (TransferDirection::Download, Some(folder)) => {
-                        this.count(Counter::ZmodemDownload);
                         ZmodemReply::Folder(folder.clone())
                     }
                 };
@@ -133,9 +119,8 @@ impl Workspace {
         } else {
             panel.update(cx, |panel, cx| panel.upload_dropped(files, cx))
         };
-        match uploaded {
-            Ok(()) => self.count(Counter::ZmodemUpload),
-            Err(message) => window.push_notification(Notification::warning(message), cx),
+        if let Err(message) = uploaded {
+            window.push_notification(Notification::warning(message), cx);
         }
     }
 
@@ -222,11 +207,11 @@ impl Workspace {
             let Some(transfer) = choice.transfer(chosen.unwrap_or_default()) else {
                 return;
             };
-            this.update_in(cx, |this, window, cx| {
+            this.update_in(cx, |_this, window, cx| {
                 let started =
                     terminal.update(cx, |terminal, cx| terminal.start_modem(transfer, cx));
                 match started {
-                    Ok(Ok(())) => this.count(choice.counter()),
+                    Ok(Ok(())) => {}
                     Ok(Err(message)) => {
                         window.push_notification(Notification::warning(message), cx);
                     }

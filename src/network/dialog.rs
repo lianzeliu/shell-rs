@@ -1,5 +1,5 @@
 //! 代理服务器: the server 手动设置 sends ShellRS's own requests through. 测试,
-//! in the footer, reads the update manifest through what the form holds.
+//! in the footer, reads the website through what the form holds.
 
 use std::rc::Rc;
 use std::sync::Arc;

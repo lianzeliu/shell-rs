@@ -3,7 +3,6 @@
 //! sidebar's tools, status bar, and the start page (recent hosts) the
 //! center shows while no tab is open.
 
-mod analytics;
 mod app_lock;
 mod app_shell;
 mod broadcast;
@@ -24,7 +23,6 @@ mod legacy;
 mod links;
 mod network;
 mod notices;
-mod promotions;
 mod quick_bar;
 mod quitting;
 mod recent_hosts;
@@ -40,7 +38,6 @@ mod title_bar;
 mod tmux;
 mod tool_sidebar;
 mod tools;
-mod updates;
 mod window_state;
 mod workspace_view;
 mod x11;

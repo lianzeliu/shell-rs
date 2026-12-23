@@ -25,8 +25,8 @@ use super::shortcuts::AppliedShortcuts;
 use super::{
     AboutApp, HideApp, HideOtherApps, MinimizeWindow, OpenSettings, Quit, ShowAllApps, ZoomWindow,
 };
+use super::{VERSION, WEBSITE};
 use crate::i18n::{UiLocale, t};
-use crate::update::build_info::{VERSION, WEBSITE};
 
 /// Where 窗口 is in the menu bar, after ShellRS's own menu.
 const WINDOW_MENU: isize = 1;

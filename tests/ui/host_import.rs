@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 
-use shellrs::analytics::{Analytics, Counter, Signal};
 use shellrs::app::{
     ExportGroupSshConfig, ExportSshConfig, ImportElecterm, ImportKnownHosts, ImportSshConfig,
     ImportTabby,
@@ -26,23 +25,6 @@ fn ssh_home(files: &[(&str, &str)]) -> tempfile::TempDir {
 
 fn ssh_dir(home: &tempfile::TempDir) -> PathBuf {
     home.path().join(".ssh")
-}
-
-/// Have the workspace report to a channel the test reads.
-fn report(
-    cx: &mut TestAppContext,
-    handle: WindowHandle<Root>,
-    workspace: &Entity<Workspace>,
-) -> mpsc::Receiver<Signal> {
-    let (sender, receiver) = mpsc::channel();
-    cx.update_window(handle.into(), |_, window, cx| {
-        workspace.update(cx, |workspace, cx| {
-            workspace.set_analytics(Analytics::new(sender, true), window, cx)
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-    receiver
 }
 
 /// Point 导入 at `dir`, open the dialog with `action` and wait for it to
@@ -110,7 +92,6 @@ Host *
         None,
     ));
     let (handle, workspace) = open_workspace_with_store(cx, store);
-    let signals = report(cx, handle, &workspace);
     open_import(
         cx,
         handle,
@@ -207,14 +188,6 @@ Host *
         assert_eq!(window.notifications(cx).len(), 1);
     })
     .unwrap();
-    let counted: Vec<Counter> = signals
-        .try_iter()
-        .filter_map(|signal| match signal {
-            Signal::Count(counter) => Some(counter),
-            _ => None,
-        })
-        .collect();
-    assert!(counted.contains(&Counter::ImportSshConfig), "{counted:?}");
 }
 
 #[gpui_kit::test]
@@ -424,7 +397,6 @@ groups:
     )
     .unwrap();
     let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
-    let signals = report(cx, handle, &workspace);
     open_import(
         cx,
         handle,
@@ -485,14 +457,6 @@ groups:
         );
         assert_eq!(store.groups().len(), 1);
     });
-    let counted: Vec<Counter> = signals
-        .try_iter()
-        .filter_map(|signal| match signal {
-            Signal::Count(counter) => Some(counter),
-            _ => None,
-        })
-        .collect();
-    assert!(counted.contains(&Counter::ImportTabby), "{counted:?}");
 }
 
 #[gpui_kit::test]
@@ -516,7 +480,6 @@ async fn electerm_bookmarks_are_added_with_their_groups(cx: &mut TestAppContext)
     )
     .unwrap();
     let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
-    let signals = report(cx, handle, &workspace);
     open_import(
         cx,
         handle,
@@ -579,14 +542,6 @@ async fn electerm_bookmarks_are_added_with_their_groups(cx: &mut TestAppContext)
         );
         assert_eq!(store.groups().len(), 2);
     });
-    let counted: Vec<Counter> = signals
-        .try_iter()
-        .filter_map(|signal| match signal {
-            Signal::Count(counter) => Some(counter),
-            _ => None,
-        })
-        .collect();
-    assert!(counted.contains(&Counter::ImportElecterm), "{counted:?}");
 }
 
 /// The saved SSH hosts go into an OpenSSH config file where the save panel
@@ -617,8 +572,7 @@ async fn ssh_hosts_are_exported_as_an_ssh_config(cx: &mut TestAppContext) {
     let mut telnet = HostDraft::new("sw", "10.0.2.1", 23, "", AuthKind::NoPassword, None);
     telnet.protocol = Protocol::Telnet(TelnetSettings::default());
     store.insert_unnotified(telnet);
-    let (handle, workspace) = open_workspace_with_store(cx, store);
-    let signals = report(cx, handle, &workspace);
+    let (handle, _workspace) = open_workspace_with_store(cx, store);
     let folder = tempfile::tempdir().unwrap();
 
     let path = folder.path().join("shellrs-hosts.conf");
@@ -647,14 +601,6 @@ async fn ssh_hosts_are_exported_as_an_ssh_config(cx: &mut TestAppContext) {
         assert_eq!(window.notifications(cx).len(), 1);
     })
     .unwrap();
-    let counted: Vec<Counter> = signals
-        .try_iter()
-        .filter_map(|signal| match signal {
-            Signal::Count(counter) => Some(counter),
-            _ => None,
-        })
-        .collect();
-    assert!(counted.contains(&Counter::ExportSshConfig), "{counted:?}");
 
     // A group's: only what is in it.
     let group_path = folder.path().join("shellrs-生产.conf");

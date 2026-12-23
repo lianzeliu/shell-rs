@@ -3,6 +3,7 @@
 mod actions;
 mod app_icon;
 mod assets;
+mod build_info;
 mod computer;
 mod keystrokes;
 #[cfg(target_os = "macos")]
@@ -20,14 +21,15 @@ mod window_hiding;
 pub use actions::*;
 pub use app_icon::show_logo_when_unbundled;
 pub use assets::{AppAssets, CatalogIcon, DOCKER_ICON};
+pub use build_info::{BUILD_DATE, COMMIT, VERSION, WEBSITE, platform_label};
 pub use computer::computer_name;
 pub use keystrokes::{parse_keys, unparse_keys};
 #[cfg(target_os = "macos")]
 pub use menu_bar::show_menu_bar;
 pub use paths::{
-    PORTABLE_BIN, PORTABLE_DATA, SETUP_UNINSTALLER, analytics_path, command_history_path,
-    compose_history_path, data_dir, database_path, instance_endpoint, instance_socket_path,
-    keys_dir, portable_root, settings_path, updates_dir, window_state_path,
+    PORTABLE_BIN, PORTABLE_DATA, SETUP_UNINSTALLER, command_history_path, compose_history_path,
+    data_dir, database_path, instance_endpoint, instance_socket_path, keys_dir, portable_root,
+    settings_path, window_state_path,
 };
 pub use quit::{quit_held_back, set_quit_guard};
 pub use rendering::{SOFTWARE_FRAME_INTERVAL, frame_due, note_renderer, software_rendering};

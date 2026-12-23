@@ -17,6 +17,16 @@ use crate::instance::OpenLink;
 use super::workspace_view::Workspace;
 
 impl Workspace {
+    /// 设置 › 关于 › 官网.
+    pub(super) fn on_open_website(
+        &mut self,
+        _: &crate::app::OpenWebsite,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.open_url(crate::app::WEBSITE);
+    }
+
     /// Bring the window forward whenever ShellRS is opened while it is
     /// already running, and open the links it was opened with. The second
     /// copy only passes the word on and exits: two of them on one data

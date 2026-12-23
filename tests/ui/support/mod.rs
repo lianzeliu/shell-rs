@@ -9,13 +9,12 @@ pub use gpui_kit::{
     App, AppContext as _, ClipboardItem, ElementId, Entity, InputEvent as _, MouseButton,
     MouseMoveEvent, TestAppContext, WindowHandle, point, px, size,
 };
-pub use semver::Version;
 pub use shellrs::app::{
-    AllowLegacyAlgorithms, AllowLegacyAlgorithmsInExplorer, CenterTab, CheckForUpdates,
-    ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost,
-    CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteGroup,
-    DeleteHost, DisconnectTerminal, EditCredential, EditHost, ExpandAllGroups, FindInTerminal,
-    FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup, OpenExplorer, OpenSettings,
+    AllowLegacyAlgorithms, AllowLegacyAlgorithmsInExplorer, CenterTab, ClearTerminal, CloseScope,
+    CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost, CopyCredentialPublicKey,
+    CopyHostAddress, CopyHostId, DeleteCredential, DeleteGroup, DeleteHost, DisconnectTerminal,
+    EditCredential, EditHost, ExpandAllGroups, FindInTerminal, FindNextInTerminal,
+    FindPreviousInTerminal, NewHostInGroup, OpenExplorer, OpenSettings,
     OpenSftpFromTerminal, ReconnectTerminal, RenameGroup, RenameTerminal, ToggleToolSidebar,
 };
 pub use shellrs::connection::{
@@ -45,10 +44,6 @@ pub use shellrs::terminal::{
     SftpChannel, SharedTerminalTransportFactory, TerminalFont, TerminalLifecycle, TerminalSize,
     TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
     X11Status,
-};
-pub use shellrs::update::{
-    Channel, InstallKind, Installer, Relaunch, Release, Staged, TrustedKeys, Unsupported,
-    UpdateError, UpdateFeed, UpdateServices,
 };
 pub use shellrs::workspace::Workspace;
 pub use std::sync::atomic::{AtomicUsize, Ordering};

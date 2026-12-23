@@ -186,6 +186,21 @@ impl AppProxy {
     }
 }
 
+/// Whether `proxy` can reach the internet: one request to the ShellRS
+/// website through it, as 应用 › 网络's 测试 does before the server is
+/// saved. Any answer counts; only failing to get one is an error.
+pub fn check_proxy(proxy: AppProxy) -> Result<(), String> {
+    let client = proxy
+        .blocking(reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(15)))?
+        .build()
+        .map_err(|error| error.to_string())?;
+    client
+        .get(crate::app::WEBSITE)
+        .send()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// Everything but this computer and its network goes through `server`.
 fn through(server: Url) -> Proxy {
     Proxy::custom(move |target| (!is_local(target)).then(|| server.clone()))
