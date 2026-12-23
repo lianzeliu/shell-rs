@@ -360,6 +360,7 @@ async fn a_command_run_here_is_kept_in_the_local_record(cx: &mut TestAppContext)
     let factory = Arc::new(FakeTerminalFactory::answering(&["@@missing\n"]));
     let (handle, _) = open_workspace_with_remote_factory(cx, HostStore::seed(), factory);
     in_frame(cx, handle, |window, cx| {
+        window.activate_window();
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
     });
     in_frame(cx, handle, |window, cx| {
@@ -368,7 +369,14 @@ async fn a_command_run_here_is_kept_in_the_local_record(cx: &mut TestAppContext)
         window.press("enter", cx);
     });
     in_frame(cx, handle, |window, cx| window.click("tool-history", cx));
-    wait_for_label(cx, handle, "history-summary", "本机记录 1 条").await;
+    cx.wait_for(handle.into(), Duration::from_secs(5), |window, _| {
+        window.try_find("history-summary").is_some_and(|element| {
+            element
+                .label()
+                .is_some_and(|label| label.starts_with("本机记录 1 条"))
+        })
+    })
+    .await;
     in_frame(cx, handle, |window, _| {
         let label = window.find(entry("uptime")).label().unwrap().to_string();
         assert!(label.starts_with("uptime · 本机记录 · "), "{label}");

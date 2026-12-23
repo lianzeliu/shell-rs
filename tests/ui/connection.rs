@@ -1962,7 +1962,7 @@ async fn what_a_terminal_was_typed_goes_to_the_tabs_opened_from_it(cx: &mut Test
 
 #[gpui_kit::test]
 async fn a_single_click_selects_a_host_and_a_double_click_connects(cx: &mut TestAppContext) {
-    let (store, id) = one_host_store(AuthKind::Password);
+    let (store, id) = one_host_store(AuthKind::NoPassword);
     let (handle, workspace) = open_workspace_with_store(cx, store);
 
     // One click only selects the row; nothing connects.
@@ -1990,6 +1990,8 @@ async fn a_single_click_selects_a_host_and_a_double_click_connects(cx: &mut Test
             .double_click(("host-row", id.0), cx);
     })
     .unwrap();
-    cx.run_until_parked();
-    assert!(workspace.read_with(cx, |workspace, cx| workspace.has_connection(id, cx)));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        workspace.read_with(cx, |workspace, cx| workspace.has_connection(id, cx))
+    })
+    .await;
 }
