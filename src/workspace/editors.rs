@@ -257,8 +257,13 @@ impl Workspace {
             // close was asked from.
             match self.editor_windows.get(&action.0).copied() {
                 Some(handle) if handle.window_id() != window.window_handle().window_id() => {
+                    // Deferred: `handle.update` runs inside that window's
+                    // Root update, and opening the dialog reads the Root.
                     let _ = handle.update(cx, |_, window, cx| {
-                        editor.update(cx, |editor, cx| editor.confirm_close(window, cx))
+                        let editor = editor.clone();
+                        window.defer(cx, move |window, cx| {
+                            editor.update(cx, |editor, cx| editor.confirm_close(window, cx))
+                        });
                     });
                 }
                 _ => editor.update(cx, |editor, cx| editor.confirm_close(window, cx)),

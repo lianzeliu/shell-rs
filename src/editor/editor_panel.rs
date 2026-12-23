@@ -615,6 +615,15 @@ impl Render for EditorPanel {
             .id(("editor", id.0))
             .test_support()
             .key_context(EDITOR_CONTEXT)
+            // The workspace handles editor commands, but it lives in the
+            // main window: shortcuts pressed here (Esc, ⌘W, ⌘S) are
+            // forwarded to it, deferred like button commands.
+            .on_action({
+                let dispatch = self.dispatch.clone();
+                move |action: &EditorShortcut, window, cx| {
+                    send(&dispatch, &EditorAction::new(id, action.0), window, cx)
+                }
+            })
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
