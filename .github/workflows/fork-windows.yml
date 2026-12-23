@@ -31,8 +31,8 @@ jobs:
         shell: bash
         run: |
           cargo fmt --check
-          cargo test --locked --lib -- terminal::highlight terminal::semantic terminal::engine terminal::terminal_view settings::model instance:: i18n:: workspace::quick_bar workspace::layout
-          cargo test --locked --test ui -- right_sidebar_tools_open_from_the_switch current_host_block_is_not_clipped files_open_on_the_terminals_own_connection sftp_hidden_files_show_and_hide_from_the_toolbar_and_key settings_open_in_their_own_window_once double_clicking_a_tab_closes_it editor_window_closes_with_escape_and_reopens double_clicking_a_remote_file_opens_it_once closing_an_edited_file_asks_whether_to_save_it saving_then_closing_by_hand_closes_the_editor_window system_close_of_an_edited_file_asks_in_its_own_window
+          cargo test --locked --lib -- history:: terminal::highlight terminal::semantic terminal::typed_line terminal::engine terminal::terminal_view settings::model instance:: i18n:: workspace::quick_bar workspace::layout
+          cargo test --locked --test ui -- right_sidebar_tools_open_from_the_switch current_host_block_is_not_clipped files_open_on_the_terminals_own_connection sftp_hidden_files_show_and_hide_from_the_toolbar_and_key settings_open_in_their_own_window_once double_clicking_a_tab_closes_it editor_window_closes_with_escape_and_reopens double_clicking_a_remote_file_opens_it_once closing_an_edited_file_asks_whether_to_save_it saving_then_closing_by_hand_closes_the_editor_window system_close_of_an_edited_file_asks_in_its_own_window a_command_run_here_is_kept_in_the_local_record
       - name: Build
         shell: bash
         run: |

@@ -1,7 +1,8 @@
-//! 历史命令: the right sidebar's tool that lists the commands in the history
-//! file of the login's shell (bash, zsh or fish) on the SSH terminal's
-//! host, read over the terminal's own connection, and puts them on the
-//! terminal's line.
+//! 历史命令: the right sidebar's tool that lists the commands run on the
+//! SSH terminal's host — the 本机记录 kept on this computer first, then
+//! the history file of the login's shell (bash, zsh, fish or ash), read
+//! over the terminal's own connection — and puts them on the terminal's
+//! line.
 
 use crate::support::*;
 use shellrs::app::{ChooseHistoryFile, CopyCommand, EnterCommand};
@@ -330,21 +331,51 @@ async fn a_host_without_a_history_file_says_so(cx: &mut TestAppContext) {
         cx,
         handle,
         "history-message",
-        "这台主机上还没有历史命令：没有找到 bash、zsh 或 fish 的历史文件。bash 和 zsh 一般在退出时才写入。",
+        "这台主机上还没有历史文件：没有找到 bash、zsh、fish 或 ash 的历史文件。在这里执行过的命令会记在本机记录里。",
     )
     .await;
 }
 
+/// On a Windows host there is no history file to read, and 历史命令 is
+/// still offered: the 本机记录 is the whole list.
 #[gpui_kit::test]
-fn the_history_is_not_offered_on_windows(cx: &mut TestAppContext) {
+fn the_history_is_offered_on_windows_for_the_local_record(cx: &mut TestAppContext) {
     let mut store = HostStore::seed();
     store.set_host_os_unnotified(HostId(WEB_01), Some(HostOs::Windows));
     let (handle, _) = open_workspace_with_store(cx, store);
     in_frame(cx, handle, |window, cx| {
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
     });
+    in_frame(cx, handle, |window, cx| window.click("tool-history", cx));
     in_frame(cx, handle, |window, _| {
-        assert!(window.try_find("tool-history").is_none());
-        assert!(window.find("tool-snippets").visible());
+        assert_eq!(window.find("history-empty").label(), Some("没有历史命令"));
+        assert!(window.try_find("history-refresh").is_none());
+    });
+}
+
+/// A command run in the terminal is kept on this computer at once, host
+/// history file or none, and 清空本机记录 takes it out.
+#[gpui_kit::test]
+async fn a_command_run_here_is_kept_in_the_local_record(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::answering(&["@@missing\n"]));
+    let (handle, _) = open_workspace_with_remote_factory(cx, HostStore::seed(), factory);
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", INITIAL_WEB_TERMINAL), cx);
+        window.input("uptime", cx);
+        window.press("enter", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("tool-history", cx));
+    wait_for_label(cx, handle, "history-summary", "本机记录 1 条").await;
+    in_frame(cx, handle, |window, _| {
+        let label = window.find(entry("uptime")).label().unwrap().to_string();
+        assert!(label.starts_with("uptime · 本机记录 · "), "{label}");
+    });
+
+    in_frame(cx, handle, |window, cx| window.click("history-clear-local", cx));
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(entry("uptime")).is_none());
     });
 }
