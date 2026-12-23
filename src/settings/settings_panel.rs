@@ -89,7 +89,7 @@ pub struct SettingsPanel {
     /// id `Settings` keeps its choice under.
     restarts: u64,
     focus_handle: FocusHandle,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 8],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
 }

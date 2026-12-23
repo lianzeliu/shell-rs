@@ -276,6 +276,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn sh_reads_dropped_paths_back_as_they_were() {
         let paths = [
