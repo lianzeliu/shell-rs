@@ -16,6 +16,7 @@ pub enum Shell {
     Bash,
     Zsh,
     Fish,
+    Ash,
 }
 
 impl Shell {
@@ -25,6 +26,7 @@ impl Shell {
             Self::Bash => "bash",
             Self::Zsh => "zsh",
             Self::Fish => "fish",
+            Self::Ash => "ash",
         }
     }
 
@@ -33,6 +35,7 @@ impl Shell {
             "bash" => Some(Self::Bash),
             "zsh" => Some(Self::Zsh),
             "fish" => Some(Self::Fish),
+            "ash" => Some(Self::Ash),
             _ => None,
         }
     }
@@ -47,7 +50,8 @@ impl Shell {
 /// (oh-my-zsh, Prezto, macOS, grml), `~/.zhistory` (zim, Prezto before) and
 /// `~/.histfile` (zsh's own first-run setup), under `$ZDOTDIR` when that is
 /// set; fish's `~/.local/share/fish/fish_history` (under `$XDG_DATA_HOME`
-/// when set). It reads `picked` (the host's `history_file`, as the user
+/// when set); ash's `~/.ash_history` and OpenWrt's
+/// `/tmp/.busybox_ash_history`. It reads `picked` (the host's `history_file`, as the user
 /// picked it in the list) when it is one of them; else the first of the
 /// login's shell (`$SHELL`, which sshd sets from the account); else, as for
 /// a login whose `.bashrc` runs `exec zsh` and has no `.bash_history`, the
@@ -72,13 +76,15 @@ pub fn command(picked: Option<&str>) -> String {
     };
     format!(
         "sh -c 'w={picked}; f=; s=; l=; k=; n=; m=; echo @@found; \
-         for t in bash zsh fish; do case $t in \
+         for t in bash zsh fish ash; do case $t in \
          bash) set -- \"$HOME/.bash_history\";; \
          zsh) z=${{ZDOTDIR:-$HOME}}; set -- \"$z/.zsh_history\" \"$z/.zhistory\" \"$z/.histfile\";; \
-         *) set -- \"${{XDG_DATA_HOME:-$HOME/.local/share}}/fish/fish_history\";; esac; \
+         fish) set -- \"${{XDG_DATA_HOME:-$HOME/.local/share}}/fish/fish_history\";; \
+         *) set -- \"$HOME/.ash_history\" \"/tmp/.busybox_ash_history\";; esac; \
          for c in \"$@\"; do if test -f \"$c\" && test -r \"$c\"; then echo \"$t $c\"; \
          if test \"$c\" = \"$w\"; then f=$c; s=$t; fi; \
          if test -z \"$l\" && test \"$t\" = \"${{SHELL##*/}}\"; then l=$c; k=$t; fi; \
+         if test -z \"$l\" && test \"$t\" = ash && test \"${{SHELL##*/}}\" = sh; then l=$c; k=$t; fi; \
          if test -z \"$n\" || test -n \"$(find \"$c\" -newer \"$n\")\"; then n=$c; m=$t; fi; \
          fi; done; done; \
          if test -z \"$f\"; then f=$l; s=$k; fi; if test -z \"$f\"; then f=$n; s=$m; fi; \
@@ -160,6 +166,7 @@ pub fn parse(output: &[u8]) -> Parsed {
         Shell::Bash => bash_commands(&String::from_utf8_lossy(body)),
         Shell::Zsh => zsh_commands(&String::from_utf8_lossy(&unmetafy(body))),
         Shell::Fish => fish_commands(&String::from_utf8_lossy(body)),
+        Shell::Ash => plain_commands(&String::from_utf8_lossy(body)),
     };
     Parsed::History(Reading {
         shell,
@@ -231,6 +238,15 @@ fn bash_commands(body: &str) -> Vec<(String, Option<i64>)> {
         }
     }
     commands
+}
+
+/// The commands of ash's history file, the oldest first: a line each,
+/// no times kept.
+fn plain_commands(body: &str) -> Vec<(String, Option<i64>)> {
+    body.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| (line.to_owned(), None))
+        .collect()
 }
 
 /// The time bash writes before a command: 「#」 and the seconds since 1970.
@@ -504,6 +520,24 @@ mod tests {
                 entry("echo a\\\\b", Some(1796303245), 1),
             ]
         );
+    }
+
+    /// ash's file, as OpenWrt's BusyBox keeps it in `/tmp`: a line a
+    /// command, the newest first once each.
+    #[test]
+    fn ash_s_file_reads_a_line_a_command() {
+        let body = "ls\nuptime\nls\n\n";
+        let output = output("ash", ".ash_history", body.len() as u64, body.as_bytes());
+        assert_eq!(
+            listed(parse(&output)),
+            [entry("ls", None, 2), entry("uptime", None, 1)]
+        );
+        // The command looks for ash's files too, the one in `/tmp`
+        // included, and a login shell of `sh` is ash's.
+        let command = command(None);
+        assert!(command.contains("for t in bash zsh fish ash;"));
+        assert!(command.contains("/tmp/.busybox_ash_history"));
+        assert!(command.contains("test \"$t\" = ash"));
     }
 
     #[test]

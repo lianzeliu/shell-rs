@@ -1,7 +1,8 @@
 _version: 2
 
-# 历史命令: the commands the login's shell (bash, zsh or fish) kept in its
-# history file on the host.
+# 历史命令: the commands run on the host in front — the last twenty run in
+# ShellRS's own terminals, kept on this computer （本机记录）, then the ones
+# the login's shell (bash, zsh, fish or ash) kept in its history file.
 
 history.panel.search:
   zh-CN: 搜索命令
@@ -25,13 +26,17 @@ history.panel.truncated:
   ja: 履歴ファイルが長いため、最後の %{size} KB だけを読み込みました。
 # Why the command just run is not listed yet; fish writes it at once.
 history.panel.note.bash:
-  zh-CN: 这个终端里执行的命令，bash 退出后才会出现在这里。
-  en: Commands run in this terminal show up here once bash exits.
-  ja: このターミナルで実行したコマンドは、bash が終了した後にここに表示されます。
+  zh-CN: 刚执行的命令在上面的本机记录里；主机上的历史文件要等 bash 退出后才更新。
+  en: Commands just run are in the local record above; the host’s history file updates once bash exits.
+  ja: 実行したばかりのコマンドは上のローカル記録にあります。ホストの履歴ファイルは bash の終了後に更新されます。
+history.panel.note.ash:
+  zh-CN: 刚执行的命令在上面的本机记录里；ash 断开连接时不保存历史，正常退出后才写入历史文件。
+  en: Commands just run are in the local record above; ash writes its history file only on a normal exit, not when the connection drops.
+  ja: 実行したばかりのコマンドは上のローカル記録にあります。ash は接続が切れると履歴を保存せず、正常終了時にだけ履歴ファイルへ書き込みます。
 history.panel.note.zsh:
-  zh-CN: 这个终端里执行的命令，zsh 退出后才会出现在这里；开了 SHARE_HISTORY 或 INC_APPEND_HISTORY 时（oh-my-zsh 默认开），刷新就能看到。
-  en: Commands run in this terminal show up here once zsh exits, or on refresh with SHARE_HISTORY or INC_APPEND_HISTORY set, as oh-my-zsh does.
-  ja: このターミナルで実行したコマンドは、zsh が終了した後にここに表示されます。SHARE_HISTORY または INC_APPEND_HISTORY が有効な場合（oh-my-zsh では既定で有効）は、更新すると表示されます。
+  zh-CN: 刚执行的命令在上面的本机记录里；主机上的历史文件要等 zsh 退出后才更新，开了 SHARE_HISTORY 或 INC_APPEND_HISTORY 时（oh-my-zsh 默认开）刷新就能看到。
+  en: Commands just run are in the local record above; the host’s history file updates once zsh exits, or on refresh with SHARE_HISTORY or INC_APPEND_HISTORY set, as oh-my-zsh does.
+  ja: 実行したばかりのコマンドは上のローカル記録にあります。ホストの履歴ファイルは zsh の終了後に更新されます。SHARE_HISTORY または INC_APPEND_HISTORY が有効な場合（oh-my-zsh では既定で有効）は、更新すると表示されます。
 history.panel.empty:
   zh-CN: 没有历史命令
   en: No history
@@ -45,13 +50,13 @@ history.panel.not_connected:
   en: The terminal isn’t connected. Once it is, the host’s command history shows here.
   ja: ターミナルが接続されていません。接続すると、ホストのコマンド履歴がここに表示されます。
 history.panel.missing:
-  zh-CN: 这台主机上还没有历史命令：没有找到 bash、zsh 或 fish 的历史文件。bash 和 zsh 一般在退出时才写入。
-  en: This host has no command history yet. There’s no bash, zsh or fish history file, and bash and zsh usually write theirs when they exit.
-  ja: このホストにはまだコマンド履歴がありません。bash、zsh、fish の履歴ファイルが見つかりませんでした。bash と zsh は通常、終了時に履歴を書き込みます。
+  zh-CN: 这台主机上还没有历史文件：没有找到 bash、zsh、fish 或 ash 的历史文件。在这里执行过的命令会记在本机记录里。
+  en: "This host has no history file yet: no bash, zsh, fish or ash one was found. Commands run here are kept in the local record."
+  ja: このホストにはまだ履歴ファイルがありません。bash、zsh、fish、ash のいずれも見つかりませんでした。ここで実行したコマンドはローカル記録に残ります。
 history.panel.unsupported:
-  zh-CN: 暂不支持读取这台主机的历史命令，只支持 bash、zsh 和 fish。
-  en: This host’s history can’t be read yet. Only bash, zsh and fish are supported.
-  ja: このホストのコマンド履歴の読み込みにはまだ対応していません。対応しているのは bash、zsh、fish だけです。
+  zh-CN: 暂不支持读取这台主机的历史文件，只支持 bash、zsh、fish 和 ash。在这里执行过的命令会记在本机记录里。
+  en: "This host’s history file can’t be read yet. Only bash, zsh, fish and ash are supported. Commands run here are kept in the local record."
+  ja: このホストの履歴ファイルの読み込みにはまだ対応していません。対応しているのは bash、zsh、fish、ash だけです。ここで実行したコマンドはローカル記録に残ります。
 history.menu.copy:
   zh-CN: 复制
   en: Copy
@@ -86,3 +91,22 @@ history.when.days.other:
   zh-CN: "%{count} 天前"
   en: "%{count} days ago"
   ja: "%{count} 日前"
+
+history.panel.local_count.one:
+  en: "Local record: %{count} command"
+history.panel.local_count.other:
+  zh-CN: 本机记录 %{count} 条
+  en: "Local record: %{count} commands"
+  ja: ローカル記録 %{count} 件
+history.panel.clear_local:
+  zh-CN: 清空本机记录
+  en: Clear the local record
+  ja: ローカル記録を消去
+history.menu.delete_local:
+  zh-CN: 从本机记录删除
+  en: Delete from the local record
+  ja: ローカル記録から削除
+history.entry.local:
+  zh-CN: 本机记录
+  en: Local record
+  ja: ローカル記録

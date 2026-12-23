@@ -43,15 +43,25 @@ impl ToolKind {
     /// the terminal, which a terminal a bastion host opened cannot have.
     /// Command snippets only type into the terminal.
     pub fn runs_commands(self) -> bool {
-        !matches!(self, ToolKind::Snippets | ToolKind::Projects)
+        // 历史命令's 本机记录 needs no channel beside the terminal; its
+        // reading of the host's history file is told apart there.
+        !matches!(
+            self,
+            ToolKind::Snippets | ToolKind::Projects | ToolKind::History
+        )
     }
 
     /// The tools beside a local terminal, in the switch's order: the ones it
     /// shares with remote terminals where they are there by default,
-    /// 命令片段 first and 文件 third, so nothing moves between the two; 项目,
-    /// its own, between. The order dragged in 侧栏功能 is the remote
+    /// 命令片段 first and 历史命令 second, as beside a remote one; 项目, its
+    /// own, then 文件. The order dragged in 侧栏功能 is the remote
     /// terminals' alone: this one stays.
-    pub const LOCAL: [ToolKind; 3] = [ToolKind::Snippets, ToolKind::Projects, ToolKind::Files];
+    pub const LOCAL: [ToolKind; 4] = [
+        ToolKind::Snippets,
+        ToolKind::History,
+        ToolKind::Projects,
+        ToolKind::Files,
+    ];
 
     /// Whether the tool goes with local terminals alone, none beside a
     /// remote one.
@@ -68,13 +78,12 @@ impl ToolKind {
             | ToolKind::Connections
             | ToolKind::Monitor
             | ToolKind::Gpu => os.is_none_or(HostOs::is_linux),
-            ToolKind::Snippets | ToolKind::Files | ToolKind::Projects => true,
+            // 历史命令's 本机记录 works on every host; only its reading
+            // of the host's history file needs `sh`, told apart there.
+            ToolKind::Snippets | ToolKind::Files | ToolKind::Projects | ToolKind::History => true,
             // Wherever `sh` runs `docker`, `kubectl` or `tmux`: Linux, and a
-            // Mac with Docker Desktop, kubectl or tmux; and bash's history
-            // file wherever `sh` reads it.
-            ToolKind::Docker | ToolKind::Kubernetes | ToolKind::Tmux | ToolKind::History => {
-                os != Some(HostOs::Windows)
-            }
+            // Mac with Docker Desktop, kubectl or tmux.
+            ToolKind::Docker | ToolKind::Kubernetes | ToolKind::Tmux => os != Some(HostOs::Windows),
         }
     }
 
@@ -114,6 +123,9 @@ pub struct ToolTerminal {
     /// The history file 历史命令 was told to read on the host, as the host
     /// has it now; `None` for the one the app finds.
     pub history_file: Option<SharedString>,
+    /// Whose 本机记录 历史命令 keeps for this terminal: the host's public
+    /// id, or a temporary connection's endpoint.
+    pub history_key: String,
     /// Runs the tools' commands on the terminal's own connection.
     pub view: WeakEntity<TerminalView>,
 }
@@ -371,6 +383,30 @@ impl ToolSidebar {
         self.history.update(cx, |history, cx| history.refresh(cx));
     }
 
+    /// Keep 历史命令's 本机记录 at `path`: the app's to call, not tests'.
+    pub fn keep_local_history(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
+        self.history
+            .update(cx, |history, cx| history.keep_local(path, cx));
+    }
+
+    /// A command ran on the host `key` names: 历史命令 keeps it.
+    pub fn record_history(&mut self, key: &str, command: &str, cx: &mut Context<Self>) {
+        self.history
+            .update(cx, |history, cx| history.record(key, command, cx));
+    }
+
+    /// 历史命令's 清空本机记录.
+    pub fn clear_local_history(&mut self, cx: &mut Context<Self>) {
+        self.history
+            .update(cx, |history, cx| history.clear_local(cx));
+    }
+
+    /// Take `command` out of 历史命令's 本机记录.
+    pub fn remove_local_history(&mut self, command: &str, cx: &mut Context<Self>) {
+        self.history
+            .update(cx, |history, cx| history.remove_local(command, cx));
+    }
+
     /// tmux's 刷新, and after a command.
     pub fn refresh_tmux(&mut self, cx: &mut Context<Self>) {
         self.tmux.update(cx, |tmux, cx| tmux.refresh(cx));
@@ -508,11 +544,28 @@ impl ToolSidebar {
             showing(ToolKind::Gpu),
             showing(ToolKind::Tmux),
         );
-        let history_file = self
-            .remote()
-            .and_then(|terminal| terminal.history_file.clone());
+        let (history_file, history_key, read_remote) = match &self.target {
+            Some(SidebarTarget::Remote(terminal)) => (
+                terminal.history_file.clone(),
+                Some(terminal.history_key.clone()),
+                // The host's history file is read over a channel beside
+                // the terminal, with `sh` there to read it: not a link's,
+                // a Telnet or serial host's, or a Windows host's. The
+                // 本机记录 shows either way.
+                terminal.ssh && !terminal.shell_only && terminal.os != Some(HostOs::Windows),
+            ),
+            Some(SidebarTarget::Local(_)) => (None, Some("local".to_owned()), false),
+            None => (None, None, false),
+        };
         self.history.update(cx, |panel, cx| {
-            panel.set_target(target.clone(), history_file, history, cx)
+            panel.set_target(
+                target.clone(),
+                history_key,
+                history_file,
+                read_remote,
+                history,
+                cx,
+            )
         });
         self.tmux
             .update(cx, |panel, cx| panel.set_target(target.clone(), tmux, cx));

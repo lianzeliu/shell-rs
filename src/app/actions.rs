@@ -160,6 +160,9 @@ gpui_kit::actions!(
         RefreshDocker,
         /// Read the command history of the SSH terminal's host again.
         RefreshHistory,
+        /// Take out the commands 历史命令 keeps on this computer of the
+        /// host in front.
+        ClearLocalHistory,
         /// Read the GPUs and NPUs of the SSH terminal's host again, and go
         /// on reading them after a failure stopped it.
         RefreshGpu,
@@ -474,6 +477,8 @@ id_actions! {
     /// the host of the SSH terminal the right sidebar works on, from now
     /// on: the host keeps it.
     ChooseHistoryFile(String);
+    /// Take this command out of the 本机记录 of the host in front.
+    DeleteLocalHistoryCommand(String);
     /// Open the new-snippet dialog with this category picked.
     NewSnippetIn(SnippetCategoryId);
     /// Open the edit-snippet dialog.

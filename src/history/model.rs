@@ -13,6 +13,9 @@ pub struct Entry {
     pub last_run: Option<i64>,
     /// How many times the history holds it.
     pub runs: usize,
+    /// Kept on this computer, of a command run in ShellRS's own
+    /// terminal, rather than read from the host's history file.
+    pub local: bool,
 }
 
 impl Entry {
@@ -22,8 +25,16 @@ impl Entry {
         crate::shared::one_line(&self.command)
     }
 
-    /// 「3 分钟前 · 执行 5 次」, or without a time 「执行 5 次」.
+    /// 「3 分钟前 · 执行 5 次」, or without a time 「执行 5 次」; a
+    /// command kept here says so: 「本机记录 · 3 分钟前」.
     pub fn summary(&self, now: i64) -> String {
+        if self.local {
+            let kept = t!("history.entry.local");
+            return match self.last_run {
+                Some(at) => format!("{kept} · {}", format_when(at, now)),
+                None => kept.into(),
+            };
+        }
         let runs = tn!("history.entry.runs", self.runs);
         match self.last_run {
             Some(at) => format!("{} · {runs}", format_when(at, now)),
@@ -56,6 +67,7 @@ impl History {
                 command,
                 last_run: at,
                 runs: 1,
+                local: false,
             });
         }
         Self { entries, truncated }
@@ -174,6 +186,7 @@ mod tests {
             command: "ls".into(),
             last_run: Some(now - 86_400),
             runs: 1,
+            local: false,
         };
         assert_eq!(entry.summary(now), "1 day ago · Ran once");
         assert_eq!(

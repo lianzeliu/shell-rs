@@ -354,6 +354,9 @@ impl Workspace {
         this.compose.update(cx, |pane, _| {
             pane.keep_history(crate::app::compose_history_path())
         });
+        this.tools.update(cx, |tools, cx| {
+            tools.keep_local_history(crate::app::command_history_path(), cx)
+        });
         let network =
             super::network::NetworkServices::system(this.settings.read(cx).settings().network);
         let proxy = network.proxy.clone();
@@ -2944,6 +2947,10 @@ fn new_terminal_panel(
                 this.note_paste(input, cx);
                 this.broadcast_input(CenterTab::Terminal(*id), input, cx);
             }
+            TerminalPanelEvent::CommandSubmitted(_, host_id, command) => {
+                let key = this.history_key(*host_id, cx);
+                this.record_history(&key, command, cx);
+            }
             TerminalPanelEvent::Copied(count) => {
                 this.show_status_note(StatusNote::Copied(*count), Some(STATUS_NOTE_DURATION), cx);
             }
@@ -3231,6 +3238,9 @@ fn new_local_terminal_panel(
                 this.note_paste(input, cx);
                 this.broadcast_input(CenterTab::LocalTerminal(*id), input, cx);
             }
+            LocalTerminalPanelEvent::CommandSubmitted(_, command) => {
+                this.record_history("local", command, cx);
+            }
             LocalTerminalPanelEvent::Copied(count) => {
                 this.show_status_note(StatusNote::Copied(*count), Some(STATUS_NOTE_DURATION), cx);
             }
@@ -3481,6 +3491,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_show_service))
             .on_action(cx.listener(Self::on_control_service))
             .on_action(cx.listener(Self::on_refresh_history))
+            .on_action(cx.listener(Self::on_clear_local_history))
+            .on_action(cx.listener(Self::on_delete_local_history_command))
             .on_action(cx.listener(Self::on_enter_command))
             .on_action(cx.listener(Self::on_copy_command))
             .on_action(cx.listener(Self::on_choose_history_file))

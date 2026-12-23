@@ -29,9 +29,10 @@ use gpui_kit::*;
 
 use crate::analytics::Counter;
 use crate::app::{
-    CenterTab, ChooseHistoryFile, ControlContainers, ControlService, CopyCommand, EndProcess,
-    EnterCommand, RefreshConnections, RefreshDocker, RefreshGpu, RefreshHistory, RefreshProcesses,
-    RefreshServices, RemoveDockerObject, ShowDockerObject, ShowProcess, ShowService, SortProcesses,
+    CenterTab, ChooseHistoryFile, ClearLocalHistory, ControlContainers, ControlService,
+    CopyCommand, DeleteLocalHistoryCommand, EndProcess, EnterCommand, RefreshConnections,
+    RefreshDocker, RefreshGpu, RefreshHistory, RefreshProcesses, RefreshServices,
+    RemoveDockerObject, ShowDockerObject, ShowProcess, ShowService, SortProcesses,
     ToggleAllGpuDevices, ToggleDockerProject, ToggleGpuDevice, ToggleMonitorDetail, ToggleTool,
     ToggleToolSidebar, ToolKind,
 };
@@ -133,6 +134,7 @@ impl Workspace {
             shell_only: panel.shell_only(),
             ssh: panel.host().is_ssh(),
             history_file,
+            history_key: self.history_key(panel.host_id(), cx),
             view: panel.terminal().downgrade(),
         })
     }
@@ -408,6 +410,49 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.tools.update(cx, |tools, cx| tools.refresh_history(cx));
+    }
+
+    /// Whose 本机记录 a host's commands are kept under: its public id,
+    /// which stays with it through renames and address changes, or a
+    /// temporary connection's endpoint, so connecting the same place
+    /// again finds them.
+    pub(super) fn history_key(&self, host: HostId, cx: &App) -> String {
+        let store = self.store.read(cx);
+        match store.host(host) {
+            Some(host) if store.is_temporary(host.id) => host.endpoint(),
+            Some(host) => host.public_id.to_string(),
+            None => format!("host:{}", host.0),
+        }
+    }
+
+    /// A command ran in a terminal: 历史命令 keeps it in the 本机记录 of
+    /// `key`'s host, or of this computer's terminals for `local`.
+    pub(super) fn record_history(&mut self, key: &str, command: &str, cx: &mut Context<Self>) {
+        self.tools
+            .update(cx, |tools, cx| tools.record_history(key, command, cx));
+    }
+
+    /// 历史命令's 清空本机记录, of the host in front.
+    pub(super) fn on_clear_local_history(
+        &mut self,
+        _: &ClearLocalHistory,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tools
+            .update(cx, |tools, cx| tools.clear_local_history(cx));
+    }
+
+    /// 历史命令's menu: take this command out of the 本机记录.
+    pub(super) fn on_delete_local_history_command(
+        &mut self,
+        action: &DeleteLocalHistoryCommand,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let command = action.0.clone();
+        self.tools
+            .update(cx, |tools, cx| tools.remove_local_history(&command, cx));
     }
 
     /// A command of 历史命令 or 命令片段 onto the input line of the

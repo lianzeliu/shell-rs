@@ -298,7 +298,12 @@ impl Workspace {
                             view.read(cx).generation(cx) == generation
                                 && view
                                     .update(cx, |view, cx| {
-                                        view.enter_command(&setup.source_line(), true, true, cx)
+                                        view.enter_command_unkept(
+                                            &setup.source_line(),
+                                            true,
+                                            true,
+                                            cx,
+                                        )
                                     })
                                     .is_ok()
                         });

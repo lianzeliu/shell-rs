@@ -32,6 +32,7 @@ mod terminal_panel;
 mod terminal_view;
 mod theme;
 mod transport;
+mod typed_line;
 mod xmodem;
 mod zmodem;
 

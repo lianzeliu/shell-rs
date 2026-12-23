@@ -97,6 +97,12 @@ pub fn compose_history_path() -> PathBuf {
     data_dir().join("compose-history.json")
 }
 
+/// The commands run in ShellRS's terminals, kept by 历史命令 on this
+/// computer, the newest twenty of each host. Beside the settings.
+pub fn command_history_path() -> PathBuf {
+    data_dir().join("command-history.json")
+}
+
 /// What 匿名使用统计 keeps between runs: whether this installation was
 /// reported, and the uses not sent yet. Beside the database, so a fresh
 /// data directory is a fresh installation.

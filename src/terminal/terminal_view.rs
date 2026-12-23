@@ -44,6 +44,7 @@ use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::send::delayed_steps;
+use super::typed_line::{TypedLine, asks_secret};
 use super::{
     ClickAction, GutterLine, ModemTransfer, SearchDirection, SharedTerminalTransportFactory,
     TerminalBackground, TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput,
@@ -394,6 +395,8 @@ pub struct TerminalView {
     /// Files dropped on it are for ZMODEM: see [`Self::take_dropped_files`].
     /// Otherwise their paths are pasted.
     takes_dropped_files: bool,
+    /// The line being typed, tracked for 历史命令's 本机记录.
+    typed: TypedLine,
     reconnect_action: Option<Box<dyn Action>>,
     close_action: Option<Box<dyn Action>>,
     /// Set by Enter or Space after the connection ended, until the
@@ -521,6 +524,7 @@ impl TerminalView {
             send_delay: SendDelay::default(),
             sending: None,
             takes_dropped_files: false,
+            typed: TypedLine::default(),
             reconnect_action: None,
             close_action: None,
             reconnect_pending: false,
@@ -731,6 +735,30 @@ impl TerminalView {
         replace: bool,
         cx: &mut Context<Self>,
     ) -> Result<(), SharedString> {
+        self.enter_command_kept(command, run, replace, true, cx)
+    }
+
+    /// [`Self::enter_command`] for a command the app itself types — the
+    /// folder a tab reopens in, 目录跟随's setup — which 历史命令's
+    /// 本机记录 does not keep: the user did not run it.
+    pub fn enter_command_unkept(
+        &mut self,
+        command: &str,
+        run: bool,
+        replace: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), SharedString> {
+        self.enter_command_kept(command, run, replace, false, cx)
+    }
+
+    fn enter_command_kept(
+        &mut self,
+        command: &str,
+        run: bool,
+        replace: bool,
+        keep: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), SharedString> {
         let delay = self.send_delay;
         // Lines not run go on the line only as a bracketed paste, at once.
         if delay.is_none() || (!run && command.contains('\n')) {
@@ -748,6 +776,43 @@ impl TerminalView {
             };
             steps.extend(delayed_steps(&text, delay));
             self.send_spread(steps, cx);
+        }
+        // 历史命令's 本机记录: run, the command is kept as it went out
+        // (each line of it, where no bracketed paste held them together);
+        // put on the line, it is kept when Enter runs it.
+        if run {
+            if keep && !self.typed.secret() {
+                let prefix = if replace {
+                    String::new()
+                } else {
+                    self.typed.known().unwrap_or_default().to_owned()
+                };
+                let bracketed = self
+                    .engine
+                    .read(cx)
+                    .mode()
+                    .contains(TermMode::BRACKETED_PASTE);
+                if bracketed || !command.contains('\n') {
+                    let whole = format!("{prefix}{command}");
+                    if !whole.trim().is_empty() {
+                        cx.emit(TerminalEvent::CommandSubmitted(whole));
+                    }
+                } else {
+                    for (index, line) in command.lines().enumerate() {
+                        let line = if index == 0 {
+                            format!("{prefix}{line}")
+                        } else {
+                            line.to_owned()
+                        };
+                        if !line.trim().is_empty() {
+                            cx.emit(TerminalEvent::CommandSubmitted(line));
+                        }
+                    }
+                }
+            }
+            self.typed.discard();
+        } else {
+            self.typed.put(command, replace);
         }
         self.selecting = false;
         self.scroll_accumulator.reset();
@@ -1299,6 +1364,226 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// The logical line the cursor is on, as the screen shows it, its
+    /// wrapped rows joined.
+    fn screen_line(&self, cx: &App) -> Option<String> {
+        let snapshot = self.engine.read(cx).snapshot();
+        let cursor = snapshot.cursor_row?;
+        let columns = snapshot.columns.max(1);
+        let rows = snapshot.cells.len() / columns;
+        let wraps = |row: usize| {
+            snapshot
+                .cells
+                .get(row * columns + columns - 1)
+                .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
+        };
+        let mut start = cursor;
+        while start > 0 && wraps(start - 1) {
+            start -= 1;
+        }
+        let mut end = cursor;
+        while end + 1 < rows && wraps(end) {
+            end += 1;
+        }
+        let mut line = String::new();
+        for row in start..=end {
+            for cell in &snapshot.cells[row * columns..(row + 1) * columns] {
+                if !cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    line.push_str(&cell.character);
+                }
+            }
+        }
+        Some(line.trim_end().to_owned())
+    }
+
+    /// Typing is starting on a fresh line: whether the prompt on screen
+    /// is one that does not echo (a password), whose line is never kept.
+    /// A shell prompt is not one, whatever the command typed at it says.
+    fn note_typing_start(&mut self, cx: &App) {
+        if self.typed.known() != Some("") {
+            return;
+        }
+        let secret = self.screen_line(cx).is_some_and(|line| {
+            super::semantic::command_of_line(&line).is_none() && asks_secret(&line)
+        });
+        self.typed.set_secret(secret);
+    }
+
+    /// Enter on the line being typed: tell the workspace the command it
+    /// ran, for 历史命令's 本机记录. The screen says what ran where it
+    /// echoes a command after a prompt — ↑ recall and Tab completion
+    /// included — and a prompt that does not echo leaves nothing there,
+    /// so a password is never told.
+    fn submit_typed(&mut self, cx: &mut Context<Self>) {
+        self.submit_typed_as(true, cx);
+    }
+
+    /// [`Self::submit_typed`], with the screen asked or not: a paste of
+    /// several lines runs before the screen echoes it, so its lines are
+    /// the tracking's alone.
+    fn submit_typed_as(&mut self, ask_screen: bool, cx: &mut Context<Self>) {
+        let screen = ask_screen.then(|| self.screen_line(cx)).flatten();
+        if let Some(line) = &screen
+            && super::semantic::command_of_line(line).is_none()
+            && asks_secret(line)
+        {
+            self.typed.set_secret(true);
+        }
+        let command = screen.as_deref().and_then(super::semantic::command_of_line);
+        if let Some(command) = self.typed.submit(command) {
+            cx.emit(TerminalEvent::CommandSubmitted(command));
+        }
+    }
+
+    /// Follow `input` on the line being typed, before it is sent. A
+    /// full-screen program has the keys: nothing there is a command
+    /// line, and what was typed before it is gone.
+    fn track_input(&mut self, input: &TerminalInput, cx: &mut Context<Self>) {
+        if self.engine.read(cx).mode().contains(TermMode::ALT_SCREEN) {
+            self.typed.discard();
+            return;
+        }
+        match input {
+            TerminalInput::Key(key) => self.track_key(key, cx),
+            TerminalInput::Bytes(bytes) => self.track_bytes(bytes, cx),
+            TerminalInput::Paste(text) => self.track_paste(text, cx),
+        }
+    }
+
+    fn track_key(&mut self, key: &Keystroke, cx: &mut Context<Self>) {
+        let modifiers = key.modifiers;
+        if modifiers.platform {
+            return;
+        }
+        if modifiers.control {
+            match key.key.as_str() {
+                "c" => self.typed.discard(),
+                "u" => self.typed.kill_before(),
+                "a" => self.typed.home(),
+                "e" => self.typed.end(),
+                "k" => self.typed.kill_after(),
+                "w" => self.typed.kill_word_before(),
+                "r" | "z" => self.typed.mark_unknown(),
+                "enter" => self.submit_typed(cx),
+                _ => {}
+            }
+            return;
+        }
+        if modifiers.alt {
+            match key.key.as_str() {
+                "b" => self.typed.word_left(),
+                "f" => self.typed.word_right(),
+                "d" => self.typed.kill_word_after(),
+                "backspace" => self.typed.kill_word_before(),
+                "." => self.typed.mark_unknown(),
+                _ => {}
+            }
+            return;
+        }
+        match key.key.as_str() {
+            "enter" => self.submit_typed(cx),
+            "backspace" => self.typed.backspace(),
+            "delete" => self.typed.delete(),
+            "left" => self.typed.left(),
+            "right" => self.typed.right(),
+            "home" => self.typed.home(),
+            "end" => self.typed.end(),
+            "up" | "down" | "tab" | "escape" => self.typed.mark_unknown(),
+            _ => {}
+        }
+    }
+
+    /// Bytes as they are sent: text from an input method, Tab, and what
+    /// a broadcast or a key binding sends as bytes.
+    fn track_bytes(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        let text = String::from_utf8_lossy(bytes);
+        let mut chars = text.chars().peekable();
+        while let Some(character) = chars.next() {
+            match character {
+                '\r' | '\n' => self.submit_typed(cx),
+                '\x03' => self.typed.discard(),
+                '\x15' => self.typed.kill_before(),
+                '\x01' => self.typed.home(),
+                '\x05' => self.typed.end(),
+                '\x0b' => self.typed.kill_after(),
+                '\x17' => self.typed.kill_word_before(),
+                '\x08' | '\x7f' => self.typed.backspace(),
+                '\t' => self.typed.mark_unknown(),
+                '\x1b' => {
+                    // An escape sequence: the arrows and editing keys
+                    // a broadcast sends, or Alt and a key.
+                    match chars.next() {
+                        Some('[') => {
+                            let mut params = String::new();
+                            let mut last = None;
+                            for next in chars.by_ref() {
+                                if next.is_ascii_alphabetic() || next == '~' {
+                                    last = Some(next);
+                                    break;
+                                }
+                                params.push(next);
+                            }
+                            match (params.as_str(), last) {
+                                (_, Some('A' | 'B')) => self.typed.mark_unknown(),
+                                (_, Some('C')) => self.typed.right(),
+                                (_, Some('D')) => self.typed.left(),
+                                (_, Some('H')) => self.typed.home(),
+                                (_, Some('F')) => self.typed.end(),
+                                ("3", Some('~')) => self.typed.delete(),
+                                ("1" | "7", Some('~')) => self.typed.home(),
+                                ("4" | "8", Some('~')) => self.typed.end(),
+                                _ => {}
+                            }
+                        }
+                        Some('O') => match chars.next() {
+                            Some('A' | 'B') => self.typed.mark_unknown(),
+                            Some('C') => self.typed.right(),
+                            Some('D') => self.typed.left(),
+                            Some('H') => self.typed.home(),
+                            Some('F') => self.typed.end(),
+                            _ => {}
+                        },
+                        Some('b') => self.typed.word_left(),
+                        Some('f') => self.typed.word_right(),
+                        Some('d') => self.typed.kill_word_after(),
+                        Some('\x7f') => self.typed.kill_word_before(),
+                        _ => {}
+                    }
+                }
+                character if character.is_control() => {}
+                character => {
+                    self.note_typing_start(cx);
+                    self.typed.insert(&character.to_string());
+                }
+            }
+        }
+    }
+
+    /// A paste: in a bracketed paste it lands on the line whole, line
+    /// breaks and all, for Enter to run; without one each line runs as
+    /// it lands, and is kept as its own command.
+    fn track_paste(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.note_typing_start(cx);
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if self
+            .engine
+            .read(cx)
+            .mode()
+            .contains(TermMode::BRACKETED_PASTE)
+        {
+            self.typed.put(&text, false);
+            return;
+        }
+        let lines: Vec<&str> = text.split('\n').collect();
+        let last = lines.len() - 1;
+        for (index, line) in lines.into_iter().enumerate() {
+            self.typed.insert(line);
+            if index < last {
+                self.submit_typed_as(false, cx);
+            }
+        }
+    }
+
     fn send_user_input(&mut self, bytes: impl Into<Vec<u8>>, cx: &mut Context<Self>) {
         self.send_input(TerminalInput::Bytes(bytes.into()), cx);
     }
@@ -1320,6 +1605,7 @@ impl TerminalView {
         if !self.lifecycle(cx).accepts_input() {
             return false;
         }
+        self.track_input(input, cx);
         let bytes = match input {
             TerminalInput::Key(key) => {
                 let mode = self.engine.read(cx).mode();

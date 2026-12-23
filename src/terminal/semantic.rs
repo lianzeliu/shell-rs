@@ -45,6 +45,12 @@ pub fn semantic_spans(text: &str) -> Vec<Span> {
     spans
 }
 
+/// The command a line holds after its prompt, when it has one: what
+/// 历史命令's 本机记录 keeps of a line the screen echoes.
+pub fn command_of_line(text: &str) -> Option<&str> {
+    prompt_end(text).map(|end| text[end..].trim_start())
+}
+
 /// Where the prompt at the start of `text` ends, if the line has one.
 /// Conservative on purpose: a log line must not pass for a prompt, so a
 /// Unix prompt needs `user@host` (optionally bracketed, with a path) and

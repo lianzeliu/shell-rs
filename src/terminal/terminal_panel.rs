@@ -33,6 +33,8 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalPanelEvent {
     Input(RemoteTerminalId, super::TerminalInputEvent),
+    /// A command the user ran in this terminal: 历史命令 keeps it.
+    CommandSubmitted(RemoteTerminalId, HostId, String),
     /// The user copied from the terminal: how many characters.
     Copied(usize),
     Activated(RemoteTerminalId, HostId),
@@ -247,6 +249,13 @@ impl TerminalPanel {
                     TerminalEvent::Input(input) => {
                         cx.emit(TerminalPanelEvent::Input(this.id, input.clone()));
                     }
+                    TerminalEvent::CommandSubmitted(command) => {
+                        cx.emit(TerminalPanelEvent::CommandSubmitted(
+                            this.id,
+                            this.host_id,
+                            command.clone(),
+                        ));
+                    }
                     TerminalEvent::Copied(count) => {
                         cx.emit(TerminalPanelEvent::Copied(*count));
                     }
@@ -259,7 +268,7 @@ impl TerminalPanel {
                             // Started means authentication and the shell channel
                             // are ready. The command goes only to the new tab.
                             if let Err(error) = this.terminal.update(cx, |terminal, cx| {
-                                terminal.enter_command(&command, true, false, cx)
+                                terminal.enter_command_unkept(&command, true, false, cx)
                             }) {
                                 window.push_notification(
                                     Notification::error(t!(

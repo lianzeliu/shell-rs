@@ -1,5 +1,6 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -17,9 +18,13 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::local::LocalHistory;
 use super::model::Entry;
 use super::reading::{self, LIMIT, Parsed, Reading, Shell};
-use crate::app::{CatalogIcon, ChooseHistoryFile, CopyCommand, EnterCommand, RefreshHistory};
+use crate::app::{
+    CatalogIcon, ChooseHistoryFile, ClearLocalHistory, CopyCommand, DeleteLocalHistoryCommand,
+    EnterCommand, RefreshHistory,
+};
 use crate::i18n::{UiLocale, t, tn};
 use crate::shared::command_tooltip;
 use crate::terminal::{ExecOutput, ExecTarget, RemoteTerminalId, exec_output};
@@ -27,29 +32,41 @@ use crate::terminal::{ExecOutput, ExecTarget, RemoteTerminalId, exec_output};
 /// How long a terminal not connected is left before it is asked again.
 const RETRY: Duration = Duration::from_secs(2);
 
-/// 历史命令: the commands the login's shell kept in its history file on the
-/// host of the SSH terminal in front (bash's `~/.bash_history`, zsh's
-/// `~/.zsh_history`, fish's; see [`reading::command`]), the newest first,
-/// each once. A click puts one on the terminal's input line to edit; 执行
-/// runs it there.
+/// 历史命令: the commands run on the host of the terminal in front, the
+/// newest first, each once. A click puts one on the terminal's input
+/// line to edit; 执行 runs it there.
 ///
-/// A host with more than one history file (a zsh login that ran bash
-/// before, a `.bashrc` that runs `exec zsh`) lists them on the file's
-/// name, to read another: the host keeps the one picked.
+/// First the 本机记录, the last twenty run in ShellRS's own terminals on
+/// that host, kept on this computer: they are there at once, connected
+/// or not, and for a local terminal and a host nothing runs beside
+/// (Telnet, serial, a bastion link, Windows) they are the whole list.
+/// Then the history file of the host's login shell (bash's
+/// `~/.bash_history`, zsh's `~/.zsh_history`, fish's, ash's; see
+/// [`reading::command`]), read beside the shell on the SSH terminal's
+/// own connection: no second login. A command the 本机记录 holds is not
+/// listed again from the file. A host with more than one history file
+/// lists them on the file's name, to read another: the host keeps the
+/// one picked.
 ///
-/// Read when the panel comes on screen and again on 刷新, beside the shell
-/// on the terminal's own connection: no second login. bash, and zsh unless
-/// told to write as it goes, write the file as a shell exits, so what this
-/// terminal ran shows up after it does, which the panel says. What each
-/// terminal's host showed last is kept, so coming back to a terminal shows
-/// its list at once while it is read again. The search stays as it is from
-/// one terminal to the next.
+/// The file is read when the panel comes on screen and again on 刷新.
+/// What each terminal's host showed last is kept, so coming back to a
+/// terminal shows its list at once while it is read again. The search
+/// stays as it is from one terminal to the next.
 pub struct HistoryPanel {
     target: Option<ExecTarget>,
+    /// Whose 本机记录 shows: the host's key, `local` for this computer's
+    /// terminals, none with no terminal in front.
+    key: Option<String>,
+    /// Whether the host's history file is read beside the terminal: an
+    /// SSH terminal of a host that is not Windows and has a channel to
+    /// spare.
+    read_remote: bool,
     /// The history file the target's host was told to read, `None` for the
     /// one found by itself.
     picked: Option<SharedString>,
     active: bool,
+    /// The commands kept on this computer, every host's.
+    local: LocalHistory,
     hosts: HashMap<RemoteTerminalId, HostState>,
     /// The reading on its way; dropping it stops it.
     reading: Option<Task<()>>,
@@ -58,9 +75,9 @@ pub struct HistoryPanel {
     search: Entity<InputState>,
     query: String,
     scroll_handle: UniformListScrollHandle,
-    /// The command a right click landed on, for the list's menu; `None`
-    /// off every command.
-    menu_hit: Rc<RefCell<Option<String>>>,
+    /// The command a right click landed on, and whether the 本机记录
+    /// holds it, for the list's menu; `None` off every command.
+    menu_hit: Rc<RefCell<Option<(String, bool)>>>,
     /// The workspace's focus handle: the panel's buttons dispatch on it, so
     /// they work whatever is focused.
     dispatch: FocusHandle,
@@ -78,7 +95,7 @@ struct HostState {
 enum Problem {
     /// The terminal is not connected, so there is no connection to read on.
     NotConnected,
-    /// No history file of bash, zsh or fish to read.
+    /// No history file of bash, zsh, fish or ash to read.
     Missing,
     /// No `sh` to run the command: Windows.
     Unsupported,
@@ -109,8 +126,11 @@ impl HistoryPanel {
         ];
         Self {
             target: None,
+            key: None,
+            read_remote: false,
             picked: None,
             active: false,
+            local: LocalHistory::default(),
             hosts: HashMap::new(),
             reading: None,
             loading: false,
@@ -124,21 +144,61 @@ impl HistoryPanel {
         }
     }
 
-    /// Read `target`'s host when `active`, the panel showing it, and was
-    /// not before; again when the host was told to read another file,
-    /// `picked` (`None` for the one found by itself).
+    /// Keep the 本机记录 at `path` from now on, reading what is there:
+    /// the app's to call, not tests'.
+    pub fn keep_local(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.local = LocalHistory::load(path);
+        cx.notify();
+    }
+
+    /// `command` ran on the host `key` names: keep it in its 本机记录.
+    pub fn record(&mut self, key: &str, command: &str, cx: &mut Context<Self>) {
+        self.local
+            .record(key, command, chrono::Utc::now().timestamp());
+        cx.notify();
+    }
+
+    /// 清空本机记录: take the commands kept of the host in front out.
+    pub fn clear_local(&mut self, cx: &mut Context<Self>) {
+        if let Some(key) = self.key.clone() {
+            self.local.clear(&key);
+            cx.notify();
+        }
+    }
+
+    /// Take `command` out of the 本机记录 of the host in front.
+    pub fn remove_local(&mut self, command: &str, cx: &mut Context<Self>) {
+        if let Some(key) = self.key.clone() {
+            self.local.remove(&key, command);
+            cx.notify();
+        }
+    }
+
+    /// Show `key`'s 本机记录, and read `target`'s host's history file
+    /// when `read_remote` and `active`, the panel showing it; again when
+    /// the host was told to read another file, `picked` (`None` for the
+    /// one found by itself).
     pub fn set_target(
         &mut self,
         target: Option<ExecTarget>,
+        key: Option<String>,
         picked: Option<SharedString>,
+        read_remote: bool,
         active: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.target == target && self.picked == picked && self.active == active {
+        if self.target == target
+            && self.key == key
+            && self.picked == picked
+            && self.read_remote == read_remote
+            && self.active == active
+        {
             return;
         }
         self.target = target;
+        self.key = key;
         self.picked = picked;
+        self.read_remote = read_remote;
         self.active = active;
         self.read(cx);
         cx.notify();
@@ -151,12 +211,16 @@ impl HistoryPanel {
     }
 
     /// Start reading the target's host over, or stop when there is nothing
-    /// to show. A terminal not connected is asked again every little while,
+    /// to read. A terminal not connected is asked again every little while,
     /// so its history comes once it connects.
     fn read(&mut self, cx: &mut Context<Self>) {
         self.reading = None;
         self.loading = false;
-        let Some(target) = self.target.clone().filter(|_| self.active) else {
+        let Some(target) = self
+            .target
+            .clone()
+            .filter(|_| self.active && self.read_remote)
+        else {
             return;
         };
         self.loading = true;
@@ -174,7 +238,9 @@ impl HistoryPanel {
                 };
                 let connected = answer.is_some();
                 if this
-                    .update(cx, |this, cx| this.record(target.terminal, answer, cx))
+                    .update(cx, |this, cx| {
+                        this.record_reading(target.terminal, answer, cx)
+                    })
                     .is_err()
                     || connected
                 {
@@ -185,7 +251,7 @@ impl HistoryPanel {
         }));
     }
 
-    fn record(
+    fn record_reading(
         &mut self,
         terminal: RemoteTerminalId,
         answer: Option<ExecOutput>,
@@ -212,22 +278,79 @@ impl HistoryPanel {
         cx.notify();
     }
 
-    fn render_history(
+    /// The commands to list: the 本机记录 of the host in front, then the
+    /// host's history file's, the ones already kept here left out.
+    fn entries(&self, reading: Option<&Reading>) -> Vec<Entry> {
+        let mut entries: Vec<Entry> = self
+            .key
+            .as_deref()
+            .map(|key| self.local.entries(key))
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| Entry {
+                command: entry.command.clone(),
+                last_run: Some(entry.at),
+                runs: 1,
+                local: true,
+            })
+            .collect();
+        if let Some(reading) = reading {
+            let kept: HashSet<String> = entries.iter().map(|entry| entry.command.clone()).collect();
+            entries.extend(
+                reading
+                    .history
+                    .entries()
+                    .iter()
+                    .filter(|entry| !kept.contains(&entry.command))
+                    .cloned(),
+            );
+        }
+        entries
+    }
+
+    fn render_list(
         &self,
-        reading: Rc<Reading>,
+        reading: Option<Rc<Reading>>,
         problem: Option<Problem>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let rows = Rc::new(reading.history.matching(&self.query));
-        let count = tn!("history.panel.count", reading.history.entries().len());
-        let summary = format!("{count} · {}", reading.file);
-        // Why the command just run is not there: fish writes it at once.
-        let note_text = match reading.shell {
+        let entries = Rc::new(self.entries(reading.as_deref()));
+        let local_count = entries.iter().filter(|entry| entry.local).count();
+        let words: Vec<String> = self
+            .query
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
+        let rows = Rc::new(
+            entries
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| {
+                    let command = entry.command.to_lowercase();
+                    words.iter().all(|word| command.contains(word.as_str()))
+                })
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>(),
+        );
+        let count = tn!("history.panel.count", entries.len());
+        let local =
+            (local_count > 0).then(|| tn!("history.panel.local_count", local_count).to_string());
+        let summary = match (&local, &reading) {
+            (Some(local), Some(reading)) => format!("{local} · {count} · {}", reading.file),
+            (Some(local), None) => local.clone(),
+            (None, Some(reading)) => format!("{count} · {}", reading.file),
+            (None, None) => count.to_string(),
+        };
+        // Why the file's list lags the terminal: fish writes it at once,
+        // and the 本机记录 above it does not lag at all.
+        let note_text = reading.as_ref().and_then(|reading| match reading.shell {
             Shell::Bash => Some(t!("history.panel.note.bash")),
             Shell::Zsh => Some(t!("history.panel.note.zsh")),
+            Shell::Ash => Some(t!("history.panel.note.ash")),
             Shell::Fish => None,
-        };
+        });
         let refresh = self.dispatch.clone();
+        let clear = self.dispatch.clone();
         let header = v_flex()
             .flex_shrink_0()
             .px_3()
@@ -246,39 +369,62 @@ impl HistoryPanel {
                             .min_w_0()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .map(|line| {
-                                if reading.found.len() > 1 {
+                            .map(|line| match &reading {
+                                Some(reading) if reading.found.len() > 1 => {
+                                    let before = match &local {
+                                        Some(local) => format!("{local} · {count} ·"),
+                                        None => format!("{count} ·"),
+                                    };
                                     line.gap_1()
-                                        .child(div().flex_shrink_0().child(format!("{count} ·")))
-                                        .child(self.render_file_picker(&reading))
-                                } else {
-                                    line.child(div().min_w_0().truncate().child(summary))
+                                        .child(div().flex_shrink_0().child(before))
+                                        .child(self.render_file_picker(reading))
                                 }
+                                _ => line.child(div().min_w_0().truncate().child(summary)),
                             }),
                     )
-                    .child(
-                        Button::new("history-refresh")
-                            .ghost()
-                            .xsmall()
-                            .icon(Icon::new(CatalogIcon::RefreshCw))
-                            .loading(self.loading)
-                            .tooltip(t!("tools.refresh"))
-                            .accessibility_label(t!("tools.refresh"))
-                            .on_click(move |_, window, cx| {
-                                refresh.dispatch_action(&RefreshHistory, window, cx)
-                            }),
-                    ),
+                    .when(local_count > 0, |row| {
+                        row.child(
+                            Button::new("history-clear-local")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(CatalogIcon::Eraser))
+                                .tooltip(t!("history.panel.clear_local"))
+                                .accessibility_label(t!("history.panel.clear_local"))
+                                .on_click(move |_, window, cx| {
+                                    clear.dispatch_action(&ClearLocalHistory, window, cx)
+                                }),
+                        )
+                    })
+                    .when(self.read_remote, |row| {
+                        row.child(
+                            Button::new("history-refresh")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(CatalogIcon::RefreshCw))
+                                .loading(self.loading)
+                                .tooltip(t!("tools.refresh"))
+                                .accessibility_label(t!("tools.refresh"))
+                                .on_click(move |_, window, cx| {
+                                    refresh.dispatch_action(&RefreshHistory, window, cx)
+                                }),
+                        )
+                    }),
             )
             .when_some(problem, |header, problem| {
                 header.child(render_problem(&problem, cx))
             })
-            .when(reading.history.truncated(), |header| {
-                header.child(note(
-                    "history-truncated",
-                    t!("history.panel.truncated", size = LIMIT / 1024),
-                    cx,
-                ))
-            })
+            .when(
+                reading
+                    .as_ref()
+                    .is_some_and(|reading| reading.history.truncated()),
+                |header| {
+                    header.child(note(
+                        "history-truncated",
+                        t!("history.panel.truncated", size = LIMIT / 1024),
+                        cx,
+                    ))
+                },
+            )
             .when_some(note_text, |header, text| {
                 header.child(note("history-note", text, cx))
             })
@@ -334,7 +480,7 @@ impl HistoryPanel {
                         uniform_list("history-entries", count, move |range, _, cx| {
                             range
                                 .map(|index| {
-                                    let entry = &reading.history.entries()[rows[index]];
+                                    let entry = &entries[rows[index]];
                                     div().px_3().pt_2().child(render_entry(
                                         entry,
                                         now,
@@ -405,21 +551,31 @@ impl Render for HistoryPanel {
             .target
             .as_ref()
             .and_then(|target| self.hosts.get(&target.terminal));
-        let history = host.and_then(|host| host.history.clone());
+        let reading = host.and_then(|host| host.history.clone());
         let problem = host.and_then(|host| host.problem.clone());
+        let local = self
+            .key
+            .as_deref()
+            .is_some_and(|key| !self.local.entries(key).is_empty());
         v_flex()
             .id("history")
             .test_support()
             .track_focus(&self.focus_handle)
             .size_full()
-            .map(|panel| match (history, problem) {
-                // A list from before a failed reading still says something;
-                // the failure goes above it.
-                (Some(history), problem @ (None | Some(Problem::Failed(_)))) => {
-                    panel.child(self.render_history(history, problem, cx))
+            .map(|panel| match (reading, problem) {
+                // The 本机记录 shows whatever the file's reading made of
+                // it; the failure goes above the list. A list from before
+                // a failed reading still says something too.
+                (reading, problem)
+                    if local
+                        || reading.is_some()
+                        || !self.read_remote
+                        || matches!(problem, Some(Problem::Failed(_))) =>
+                {
+                    panel.child(self.render_list(reading, problem, cx))
                 }
                 (_, Some(problem)) => panel.child(div().p_3().child(render_problem(&problem, cx))),
-                (None, None) => panel.child(
+                (_, None) => panel.child(
                     h_flex()
                         .id("history-loading")
                         .test_support()
@@ -465,32 +621,42 @@ fn note(id: &'static str, text: SharedString, cx: &App) -> impl IntoElement {
         .child(text)
 }
 
-fn build_context_menu(hit: Option<String>, menu: PopupMenu) -> PopupMenu {
-    let Some(command) = hit else {
+fn build_context_menu(hit: Option<(String, bool)>, menu: PopupMenu) -> PopupMenu {
+    let Some((command, local)) = hit else {
         return menu;
     };
-    menu.menu_with_icon(
-        t!("tools.menu.insert"),
-        Icon::new(CatalogIcon::SquareTerminal),
-        Box::new(EnterCommand {
-            command: command.clone(),
-            run: false,
-        }),
-    )
-    .menu_with_icon(
-        t!("tools.run"),
-        Icon::new(CatalogIcon::Play),
-        Box::new(EnterCommand {
-            command: command.clone(),
-            run: true,
-        }),
-    )
-    .separator()
-    .menu_with_icon(
-        t!("history.menu.copy"),
-        Icon::new(IconName::Copy),
-        Box::new(CopyCommand(command)),
-    )
+    let menu = menu
+        .menu_with_icon(
+            t!("tools.menu.insert"),
+            Icon::new(CatalogIcon::SquareTerminal),
+            Box::new(EnterCommand {
+                command: command.clone(),
+                run: false,
+            }),
+        )
+        .menu_with_icon(
+            t!("tools.run"),
+            Icon::new(CatalogIcon::Play),
+            Box::new(EnterCommand {
+                command: command.clone(),
+                run: true,
+            }),
+        )
+        .separator()
+        .menu_with_icon(
+            t!("history.menu.copy"),
+            Icon::new(IconName::Copy),
+            Box::new(CopyCommand(command.clone())),
+        );
+    if local {
+        menu.menu_with_icon(
+            t!("history.menu.delete_local"),
+            Icon::new(CatalogIcon::Trash),
+            Box::new(DeleteLocalHistoryCommand(command)),
+        )
+    } else {
+        menu
+    }
 }
 
 /// A command's card: the command on one line, when it last ran and how
@@ -499,12 +665,13 @@ fn build_context_menu(hit: Option<String>, menu: PopupMenu) -> PopupMenu {
 fn render_entry(
     entry: &Entry,
     now: i64,
-    menu_hit: Rc<RefCell<Option<String>>>,
+    menu_hit: Rc<RefCell<Option<(String, bool)>>>,
     focus: FocusHandle,
     dispatch: FocusHandle,
     cx: &App,
 ) -> impl IntoElement {
     let command = entry.command.clone();
+    let local = entry.local;
     let line = entry.one_line();
     let summary = entry.summary(now);
     let id = SharedString::from(format!("history-entry:{command}"));
@@ -546,7 +713,7 @@ fn render_entry(
         .on_mouse_down(MouseButton::Right, {
             let command = command.clone();
             move |_, window, cx| {
-                menu_hit.replace(Some(command.clone()));
+                menu_hit.replace(Some((command.clone(), local)));
                 focus.focus(window, cx);
             }
         })

@@ -27,6 +27,8 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalTerminalPanelEvent {
     Input(LocalTerminalId, super::TerminalInputEvent),
+    /// A command the user ran in this terminal: 历史命令 keeps it.
+    CommandSubmitted(LocalTerminalId, String),
     /// The user copied from the terminal: how many characters.
     Copied(usize),
     Activated(LocalTerminalId),
@@ -97,6 +99,12 @@ impl LocalTerminalPanel {
                 move |this, _, event: &TerminalEvent, cx| match event {
                     TerminalEvent::Input(input) => {
                         cx.emit(LocalTerminalPanelEvent::Input(id, input.clone()));
+                    }
+                    TerminalEvent::CommandSubmitted(command) => {
+                        cx.emit(LocalTerminalPanelEvent::CommandSubmitted(
+                            id,
+                            command.clone(),
+                        ));
                     }
                     TerminalEvent::Copied(count) => {
                         cx.emit(LocalTerminalPanelEvent::Copied(*count));

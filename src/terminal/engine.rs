@@ -1908,6 +1908,11 @@ fn lock_recording(
 pub enum TerminalEvent {
     /// Emitted only by TerminalView for direct user input, never by the engine.
     Input(super::TerminalInputEvent),
+    /// A command the user ran in this terminal, as Enter submitted it:
+    /// 历史命令 keeps it in its 本机记录. Emitted only by TerminalView;
+    /// what a password prompt took, and what the app itself types on
+    /// login, never comes here.
+    CommandSubmitted(String),
     /// The user copied the selection to the clipboard: how many characters
     /// (see [`super::character_count`]). Emitted only by TerminalView;
     /// what a program copies with OSC 52 doesn't count.
