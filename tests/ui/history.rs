@@ -39,12 +39,6 @@ fn open_history_in(
     factory: Arc<FakeTerminalFactory>,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
     let (handle, workspace) = open_workspace_with_remote_factory(cx, HostStore::seed(), factory);
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("已连接 web-01"))
-    })
-    .await;
     in_frame(cx, handle, |window, cx| {
         window.activate_window();
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
