@@ -257,10 +257,6 @@ workspace.status.problem:
   zh-CN: "%{state}：%{problem}"
   en: "%{state}: %{problem}"
   ja: "%{state}：%{problem}"
-workspace.status.local_file:
-  zh-CN: 本机文件
-  en: Local file
-  ja: ローカルファイル
 workspace.status.local_starting:
   zh-CN: 正在启动 本地终端
   en: Local terminal starting

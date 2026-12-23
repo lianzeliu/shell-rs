@@ -25,10 +25,6 @@ editor.command.reload:
   zh-CN: 重新加载
   en: Reload
   ja: 再読み込み
-editor.command.copy_path:
-  zh-CN: 复制路径
-  en: Copy path
-  ja: パスをコピー
 editor.text_label:
   zh-CN: 编辑 %{name}
   en: Edit %{name}
