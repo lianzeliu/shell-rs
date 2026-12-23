@@ -374,7 +374,9 @@ async fn a_command_run_here_is_kept_in_the_local_record(cx: &mut TestAppContext)
         assert!(label.starts_with("uptime · 本机记录 · "), "{label}");
     });
 
-    in_frame(cx, handle, |window, cx| window.click("history-clear-local", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.click("history-clear-local", cx)
+    });
     in_frame(cx, handle, |window, _| {
         assert!(window.try_find(entry("uptime")).is_none());
     });

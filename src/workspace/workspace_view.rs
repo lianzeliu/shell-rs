@@ -1747,8 +1747,23 @@ impl Workspace {
             ..TitleBar::window_options()
         };
         let mut view = None;
+        // 云同步's buttons dispatch actions the workspace handles: from
+        // the settings window they would reach nobody, so the panel is
+        // given the way back across, deferred out of its own update.
+        let main_window = window.window_handle();
+        let focus = self.focus_handle.clone();
+        let dispatch: std::rc::Rc<dyn Fn(Box<dyn Action>, &mut App)> =
+            std::rc::Rc::new(move |action, cx| {
+                let focus = focus.clone();
+                cx.defer(move |cx| {
+                    let _ = main_window.update(cx, |_, window, cx| {
+                        focus.dispatch_action(&*action, window, cx)
+                    });
+                });
+            });
         let opened = cx.open_window(options, |window, cx| {
             let panel = cx.new(|cx| SettingsPanel::new(store, updater, sync, window, cx));
+            panel.update(cx, |panel, _| panel.set_dispatch(dispatch));
             window.set_window_title(&t!("settings.tab.title"));
             window.activate_window();
             panel.update(cx, |panel, cx| panel.show(window, cx));

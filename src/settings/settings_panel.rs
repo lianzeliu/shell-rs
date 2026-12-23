@@ -18,8 +18,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, CheckForUpdates, CloseSettings, DownloadUpdate, OpenDownloadPage, OpenWebsite,
-    SETTINGS_CONTEXT, ShowUpdate,
+    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CheckForUpdates, CloseSettings,
+    DownloadUpdate, OpenDownloadPage, OpenWebsite, RemoveSyncDevice, ReviewSync, SETTINGS_CONTEXT,
+    SetUpS3Sync, SetUpSync, SetUpSyncWithCode, SetUpWebDavSync, ShowSyncSetupCode, ShowUpdate,
+    SyncNow, TurnOffSync,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
@@ -56,6 +58,11 @@ use super::{
 /// changes.
 pub struct SettingsPanel {
     store: Entity<SettingsStore>,
+    /// Where the buttons whose commands the workspace handles send them:
+    /// this window is its own, so an action dispatched here never reaches
+    /// the workspace's handlers in the main window. The workspace gives
+    /// the way across when it opens the window.
+    dispatch: Option<Rc<dyn Fn(Box<dyn Action>, &mut App)>>,
     /// Where updating stands, for 关于.
     updater: Entity<Updater>,
     /// Where sync stands, for 同步.
@@ -147,6 +154,7 @@ impl SettingsPanel {
         }
         Self {
             _lock_subscription: lock_subscription,
+            dispatch: None,
             store,
             updater,
             sync,
@@ -168,6 +176,18 @@ impl SettingsPanel {
     }
 
     /// Take the focus, when the window opens or is brought forward.
+    /// The way across to the workspace's command handlers, for the
+    /// buttons of 云同步 and 关于 whose actions it handles.
+    pub fn set_dispatch(&mut self, dispatch: Rc<dyn Fn(Box<dyn Action>, &mut App)>) {
+        self.dispatch = Some(dispatch);
+    }
+
+    fn forward(&self, action: Box<dyn Action>, cx: &mut App) {
+        if let Some(dispatch) = &self.dispatch {
+            dispatch(action, cx);
+        }
+    }
+
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
     }
@@ -181,6 +201,44 @@ impl Render for SettingsPanel {
             .key_context(SETTINGS_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|_, _: &CloseSettings, window, _| window.remove_window()))
+            .on_action(
+                cx.listener(|this, action: &SetUpSync, _, cx| {
+                    this.forward(action.boxed_clone(), cx)
+                }),
+            )
+            .on_action(cx.listener(|this, action: &SetUpWebDavSync, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &SetUpS3Sync, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &SetUpSyncWithCode, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &ShowSyncSetupCode, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &ChangeSyncLogin, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &ChangeSyncPassword, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &TurnOffSync, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(
+                cx.listener(|this, action: &SyncNow, _, cx| this.forward(action.boxed_clone(), cx)),
+            )
+            .on_action(cx.listener(|this, action: &ReviewSync, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &RemoveSyncDevice, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
+            .on_action(cx.listener(|this, action: &OpenWebsite, _, cx| {
+                this.forward(action.boxed_clone(), cx)
+            }))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)

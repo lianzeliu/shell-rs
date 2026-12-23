@@ -206,6 +206,7 @@ mod tests {
             command: "for f in *\ndo echo $f\ndone".into(),
             last_run: Some(100),
             runs: 2,
+            local: false,
         };
         assert_eq!(entry.one_line(), "for f in * ↵ do echo $f ↵ done");
         assert_eq!(entry.summary(100 + 120), "2 分钟前 · 执行 2 次");

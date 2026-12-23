@@ -1133,3 +1133,35 @@ async fn a_setup_code_that_cannot_be_made_says_why(cx: &mut TestAppContext) {
         assert!(!enabled(&window.find("sync-copy-code")));
     });
 }
+
+/// The 云同步 buttons work from the settings window: their actions are
+/// the workspace's, in the main window, and reach it from there. (They
+/// once dispatched in the settings window, where nobody handled them,
+/// and every button was dead.)
+#[gpui_kit::test]
+fn the_sync_buttons_work_from_the_settings_window(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    in_frame(cx, desk.handle, |window, cx| {
+        window.click("open-settings", cx)
+    });
+    let settings = settings_handle(cx, &desk.workspace);
+    in_frame(cx, settings, |window, cx| {
+        window.within("settings").click("0-5", cx)
+    });
+    // 连接 WebDAV… opens its dialog, in the main window.
+    in_frame(cx, settings, |window, cx| {
+        window.click("sync-set-up-webdav", cx)
+    });
+    in_frame(cx, desk.handle, |window, _| {
+        assert!(window.find("remote-commit").visible());
+    });
+    in_frame(cx, desk.handle, |window, cx| window.press("escape", cx));
+    // 输入配置码… opens its dialog too.
+    in_frame(cx, settings, |window, cx| {
+        window.click("sync-set-up-code", cx)
+    });
+    in_frame(cx, desk.handle, |window, _| {
+        assert!(window.find("sync-code").visible());
+    });
+}

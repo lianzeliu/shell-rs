@@ -140,7 +140,7 @@ fn write(hosts: &HashMap<String, Vec<LocalEntry>>, path: &Path) {
 mod tests {
     use super::{LIMIT, LocalHistory};
 
-    fn commands(history: &LocalHistory, host: &str) -> Vec<&str> {
+    fn commands<'a>(history: &'a LocalHistory, host: &str) -> Vec<&'a str> {
         history
             .entries(host)
             .iter()
