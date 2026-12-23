@@ -379,15 +379,6 @@ mod tests {
         assert_eq!(SearchPosition::new(None, 4).label(), "4 项");
     }
 
-    #[test]
-    fn position_labels_count_matches_in_english() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        assert_eq!(SearchPosition::new(None, 0).label(), "No results");
-        assert_eq!(SearchPosition::new(None, 1).label(), "1 match");
-        assert_eq!(SearchPosition::new(None, 4).label(), "4 matches");
-    }
-
     fn step(
         matches: &[Match],
         focused: Option<usize>,

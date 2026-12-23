@@ -173,22 +173,20 @@ mod tests {
     }
 
     #[test]
-    fn english_says_how_long_ago_and_how_often() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
+    fn it_says_how_long_ago_and_how_often() {
         let now = 1_727_846_400;
-        assert_eq!(format_when(now - 20, now), "Just now");
-        assert_eq!(format_when(now - 60, now), "1 minute ago");
-        assert_eq!(format_when(now - 5 * 60, now), "5 minutes ago");
-        assert_eq!(format_when(now - 3600, now), "1 hour ago");
-        assert_eq!(format_when(now - 2 * 86_400, now), "2 days ago");
+        assert_eq!(format_when(now - 20, now), "刚刚");
+        assert_eq!(format_when(now - 60, now), "1 分钟前");
+        assert_eq!(format_when(now - 5 * 60, now), "5 分钟前");
+        assert_eq!(format_when(now - 3600, now), "1 小时前");
+        assert_eq!(format_when(now - 2 * 86_400, now), "2 天前");
         let entry = Entry {
             command: "ls".into(),
             last_run: Some(now - 86_400),
             runs: 1,
             local: false,
         };
-        assert_eq!(entry.summary(now), "1 day ago · Ran once");
+        assert_eq!(entry.summary(now), "1 天前 · 执行 1 次");
         assert_eq!(
             Entry {
                 last_run: None,
@@ -196,7 +194,7 @@ mod tests {
                 ..entry
             }
             .summary(now),
-            "Ran 4 times"
+            "执行 4 次"
         );
     }
 

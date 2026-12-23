@@ -144,16 +144,14 @@ pub fn one_host_store(auth: AuthKind) -> (HostStore, HostId) {
 }
 
 /// What every fixture starts with: ShellRS's globals, in Chinese, the
-/// language the assertions are written in. The test's interface language is
-/// its own, so one that switches to English switches no other test.
+/// language the assertions are written in.
 pub fn init_app(cx: &mut TestAppContext) {
     shellrs::i18n::isolate_thread();
     shellrs::i18n::set_locale("zh-CN");
     cx.update(shellrs::init);
 }
 
-/// Settings kept in memory, in Chinese: by default the interface follows the
-/// system, and CI's is English. 关闭标签前确认 is off, so a test closes a
+/// Settings kept in memory, in Chinese. 关闭标签前确认 is off, so a test closes a
 /// tab in one step; `closing.rs` turns it on.
 pub fn settings_store() -> SettingsStore {
     let mut store = SettingsStore::in_memory();

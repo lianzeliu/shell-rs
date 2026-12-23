@@ -417,32 +417,24 @@ mod tests {
     }
 
     #[test]
-    fn in_english_too() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
+    fn reconnect_and_failure_notes_read_in_chinese() {
         let note = |seconds, attempt| {
             describe_reason_link(&reason(SftpError::ReconnectIn { seconds, attempt }))
         };
-        assert_eq!(note(1, 1), "Reconnecting in 1 second (1/3)");
-        assert_eq!(note(10, 3), "Reconnecting in 10 seconds (3/3)");
+        assert_eq!(note(1, 1), "将在 1 秒后重连（1/3）");
+        assert_eq!(note(10, 3), "将在 10 秒后重连（3/3）");
         let failed = Reason::from(anyhow!("permission denied")).under(UploadError::Failed);
-        assert_eq!(
-            describe_reason_link(&failed),
-            "Couldn’t upload: permission denied"
-        );
+        assert_eq!(describe_reason_link(&failed), "无法上传：permission denied");
         assert_eq!(
             describe_reason(&reason(SftpError::RemoteFolderMissing {
                 path: "/srv/none".into()
             })),
-            "The remote folder /srv/none doesn’t exist"
+            "远程目录 /srv/none 不存在"
         );
         assert_eq!(
             describe_read_failure(&ReadFailure::TooLarge(1)),
-            "File too large (1 byte)"
+            "文件太大（1 字节）"
         );
-        assert_eq!(
-            describe_disconnect(&Disconnect::ByUser),
-            "SFTP disconnected"
-        );
+        assert_eq!(describe_disconnect(&Disconnect::ByUser), "SFTP 已断开");
     }
 }

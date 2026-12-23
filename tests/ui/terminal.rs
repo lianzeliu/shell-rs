@@ -1640,10 +1640,10 @@ async fn find_highlights_matches_and_steps_between_them(cx: &mut TestAppContext)
     .await;
 }
 
-/// The interface language changes under an open find bar: the placeholder
-/// gpui-kit keeps is given again, and what is drawn is drawn in English.
+/// A stored English language changes nothing under an open find bar:
+/// the placeholder gpui-kit keeps, and what is drawn, stay Chinese.
 #[gpui_kit::test]
-async fn an_open_find_bar_follows_the_interface_language(cx: &mut TestAppContext) {
+async fn an_open_find_bar_stays_chinese(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
     let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
     cx.update_window(handle.into(), |_, window, cx| {
@@ -1671,14 +1671,14 @@ async fn an_open_find_bar_follows_the_interface_language(cx: &mut TestAppContext
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find("terminal-find").label(), Some("Find"));
+        assert_eq!(window.find("terminal-find").label(), Some("查找"));
         assert_eq!(
             window.find(("local-terminal", 1_u64)).label(),
-            Some("Local terminal 1")
+            Some("本地终端 1")
         );
     })
     .unwrap();
-    wait_for_find_count(cx, handle, "No results").await;
+    wait_for_find_count(cx, handle, "无结果").await;
 }
 
 #[gpui_kit::test]

@@ -1,66 +1,36 @@
-//! 多语言: ShellRS's own text, in Simplified Chinese, English and Japanese.
+//! 界面文案: ShellRS's own text, in Simplified Chinese only.
 //!
 //! The text lives in `locales/*.yml`, one file per module, each key with
-//! its `zh-CN`, `en` and `ja` side by side. Code asks for a key with `t!`, or
-//! `tn!` where a count picks the English singular. A key names what the
-//! text is for (`host.dialog.title_new`), never the Chinese sentence, and a
-//! sentence is always one key: each language has its own word order.
+//! its `zh-CN` text. Code asks for a key with `t!`, or `tn!` where a count
+//! goes in it. A key names what the text is for (`host.dialog.title_new`),
+//! never the Chinese sentence, and a sentence is always one key.
 //!
-//! The interface language changes while ShellRS runs (界面语言), so text is
-//! translated where it is shown and a redraw brings the new language.
 //! Entities that hand text to gpui-kit to keep (an input's placeholder, a
 //! table's columns) give it again when `UiLocale` changes.
 
 use std::borrow::Cow;
-use std::cell::Cell;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui_kit::{Global, SharedString};
 
-/// Every language there is text in. The first is the one the text is
-/// written in, and what everything starts in until the settings are read:
-/// unit tests see the text as written.
-pub const LOCALES: [&str; 3] = ["zh-CN", "en", "ja"];
+/// Every language there is text in: Simplified Chinese, and only it.
+pub const LOCALES: [&str; 1] = ["zh-CN"];
 
-static LOCALE: AtomicUsize = AtomicUsize::new(0);
-
-thread_local! {
-    /// A thread's own language, once `isolate_thread` gave it one.
-    static THREAD_LOCALE: Cell<Option<usize>> = const { Cell::new(None) };
-}
-
-/// The language ShellRS's text is in now, one of `LOCALES`.
+/// The language ShellRS's text is in: always Simplified Chinese.
 pub fn locale() -> &'static str {
-    let index = THREAD_LOCALE
-        .with(Cell::get)
-        .unwrap_or_else(|| LOCALE.load(Ordering::Relaxed));
-    LOCALES[index]
+    LOCALES[0]
 }
 
-/// Put ShellRS's text, and gpui-kit's own, in `locale`. One that is not in
-/// `LOCALES` gives the language the text is written in.
-pub fn set_locale(locale: &str) {
-    let index = LOCALES
-        .iter()
-        .position(|known| *known == locale)
-        .unwrap_or(0);
-    if THREAD_LOCALE.with(|own| own.get().is_some()) {
-        THREAD_LOCALE.with(|own| own.set(Some(index)));
-        return;
-    }
-    LOCALE.store(index, Ordering::Relaxed);
-    gpui_kit::component::set_locale(LOCALES[index]);
+/// Put gpui-kit's own text in Simplified Chinese, whatever `locale` asks
+/// for: a settings file that chose English or Japanese, from when those
+/// existed, still opens in Chinese.
+pub fn set_locale(_locale: &str) {
+    gpui_kit::component::set_locale(LOCALES[0]);
 }
 
-/// From now on this thread has a language of its own, which `set_locale`
-/// changes without touching any other thread or gpui-kit's text. For UI
-/// tests: they run side by side in one process, and one that switches to
-/// English must not switch the others.
+/// Kept for the tests that call it: with one language there is nothing
+/// for a thread to keep to itself.
 #[doc(hidden)]
-pub fn isolate_thread() {
-    let current = LOCALES.iter().position(|known| *known == locale());
-    THREAD_LOCALE.with(|own| own.set(current));
-}
+pub fn isolate_thread() {}
 
 /// The interface language the window was last brought in line with.
 /// Entities that keep translated text observe it and give the text again.
@@ -86,20 +56,13 @@ macro_rules! t {
 }
 pub(crate) use t;
 
-/// `t!` for text with a count in it, which also fills `%{count}`: the key's
-/// `.one` text when the count is 1 and the language has one (English), its
-/// `.other` text otherwise. Chinese and Japanese have only `.other`.
+/// `t!` for text with a count in it, which also fills `%{count}`: the
+/// key's `.other` text, the only form Chinese has.
 macro_rules! tn {
     ($key:literal, $count:expr $(, $($args:tt)+)?) => {{
         let count = $count;
         crate::i18n::shared(crate::_rust_i18n_t!(
-            {
-                if count == 1 && crate::i18n::has(concat!($key, ".one")) {
-                    concat!($key, ".one")
-                } else {
-                    concat!($key, ".other")
-                }
-            },
+            concat!($key, ".other"),
             locale = crate::i18n::locale(),
             count = count
             $(, $($args)+)?
@@ -165,7 +128,7 @@ fn is_han(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -232,118 +195,34 @@ mod tests {
         )
     }
 
-    fn placeholders(text: &str) -> BTreeSet<String> {
-        let pattern = Regex::new(r"%\{(\w+)\}").expect("pattern");
-        pattern
-            .captures_iter(text)
-            .map(|capture| capture[1].to_string())
-            .collect()
-    }
-
-    /// The plural forms of one text share its key: `.one` and `.other`.
+    /// A counted text's key ends in `.other`, the only form Chinese has.
     fn base_key(key: &str) -> &str {
-        key.strip_suffix(".one")
-            .or_else(|| key.strip_suffix(".other"))
-            .unwrap_or(key)
+        key.strip_suffix(".other").unwrap_or(key)
     }
 
     #[test]
-    fn every_text_is_in_every_language() {
+    fn every_text_is_chinese_and_only_chinese() {
         let chinese = messages("zh-CN");
-        let english = messages("en");
-        let japanese = messages("ja");
-        assert!(!chinese.is_empty() && !english.is_empty() && !japanese.is_empty());
-        let mut problems = Vec::new();
-        for key in chinese.keys() {
-            if key.ends_with(".one") {
-                problems.push(format!("{key}: Chinese has no singular"));
-                continue;
-            }
-            if !english.contains_key(key) {
-                problems.push(format!("{key}: no English"));
-            }
-            if !japanese.contains_key(key) {
-                problems.push(format!("{key}: no Japanese"));
-            }
-        }
-        for key in japanese.keys() {
-            if key.ends_with(".one") {
-                problems.push(format!("{key}: Japanese has no singular"));
-            } else if !chinese.contains_key(key) {
-                problems.push(format!("{key}: no Chinese"));
-            }
-        }
-        for key in english.keys() {
-            match key.strip_suffix(".one") {
-                Some(base) if !english.contains_key(&format!("{base}.other")) => {
-                    problems.push(format!("{key}: no .other beside it"));
-                }
-                Some(_) => {}
-                None if !chinese.contains_key(key) => {
-                    problems.push(format!("{key}: no Chinese"));
-                }
-                None => {}
-            }
-        }
-        assert!(problems.is_empty(), "{problems:#?}");
-    }
-
-    #[test]
-    fn every_language_fills_the_same_values() {
-        let chinese = messages("zh-CN");
-        let mut problems = Vec::new();
-        for (key, text) in messages("ja") {
-            if let Some(chinese) = chinese.get(&key)
-                && placeholders(chinese) != placeholders(&text)
-            {
-                problems.push(key);
-            }
-        }
-        for (key, text) in messages("en") {
-            let Some(base) = key.strip_suffix(".one") else {
-                if let Some(chinese) = chinese.get(&key)
-                    && placeholders(chinese) != placeholders(&text)
-                {
-                    problems.push(key);
-                }
-                continue;
-            };
-            // "1 host" may say the number in words; it fills nothing else.
-            let other = chinese
-                .get(&format!("{base}.other"))
-                .map(|text| placeholders(text));
-            if !placeholders(&text).is_subset(&other.unwrap_or_default()) {
-                problems.push(key);
-            }
-        }
+        assert!(!chinese.is_empty());
+        assert!(messages("en").is_empty(), "English text is gone");
+        assert!(messages("ja").is_empty(), "Japanese text is gone");
+        let problems: Vec<_> = chinese
+            .keys()
+            .filter(|key| key.ends_with(".one"))
+            .map(|key| format!("{key}: Chinese has no singular"))
+            .collect();
         assert!(problems.is_empty(), "{problems:#?}");
     }
 
     #[test]
     fn texts_follow_the_interface_language_rules() {
         let mut problems = Vec::new();
-        for (key, text) in messages("en") {
-            if text.chars().any(is_cjk) {
-                problems.push(format!("{key}: Chinese in English: {text}"));
+        for (key, text) in messages("zh-CN") {
+            if text.contains("...") {
+                problems.push(format!("{key}: three dots instead of …"));
             }
-        }
-        // Characters only Simplified Chinese writes: Japanese has 設定, 接続,
-        // 削除, never 设置, 连接, 删除. And its comma is 、, never ，.
-        let simplified = "这们个么设认证连删录选择输键态览换隐显务统码闭开关时间为从发对无网络语页项档动应资视图钥终载传标签栏启击复说请错误读过还进远样让给经该并运转库储户盘齿轮实现种类贴续线计导构层级组编辑访问题节两头";
-        for (key, text) in messages("ja") {
-            if text.chars().any(|c| simplified.contains(c)) || text.contains('，') {
-                problems.push(format!("{key}: Chinese in Japanese: {text}"));
-            }
-        }
-        for locale in LOCALES {
-            for (key, text) in messages(locale) {
-                if text.contains("...") {
-                    problems.push(format!("{key} ({locale}): three dots instead of …"));
-                }
-                // The list words carry their own spaces: ", ", " and ".
-                if text.trim() != text && !key.starts_with("common.list.") {
-                    problems.push(format!("{key} ({locale}): spaces around the text"));
-                }
+            if text.trim() != text && !key.starts_with("common.list.") {
+                problems.push(format!("{key}: spaces around the text"));
             }
         }
         assert!(problems.is_empty(), "{problems:#?}");
@@ -591,46 +470,35 @@ mod tests {
     }
 
     #[test]
-    fn a_count_of_one_takes_the_singular_where_there_is_one() {
+    fn a_count_reads_in_chinese_whatever_locale_is_asked_for() {
         isolate_thread();
         set_locale("en");
-        assert_eq!(
-            tn!("shared.duration.days", 1, clock = "01:02:03"),
-            "1 day 01:02:03"
-        );
-        assert_eq!(
-            tn!("shared.duration.days", 3, clock = "01:02:03"),
-            "3 days 01:02:03"
-        );
-        set_locale("zh-CN");
+        assert_eq!(locale(), "zh-CN");
         assert_eq!(
             tn!("shared.duration.days", 1, clock = "01:02:03"),
             "1 天 01:02:03"
         );
+        assert_eq!(
+            tn!("shared.duration.days", 3, clock = "01:02:03"),
+            "3 天 01:02:03"
+        );
+        set_locale("ja");
         assert_eq!(join_list(&["甲", "乙", "丙"]), "甲、乙和丙");
         assert_eq!(
             join_list(&["2 个远程终端", "1 个 SFTP 标签", "1 个本地终端"]),
             "2 个远程终端、1 个 SFTP 标签和 1 个本地终端"
         );
-        set_locale("en");
-        assert_eq!(join_list(&["a", "b", "c"]), "a, b and c");
-        assert_eq!(join_list(&["a"]), "a");
-        set_locale("ja");
-        assert_eq!(
-            tn!("shared.duration.days", 1, clock = "01:02:03"),
-            t!("shared.duration.days.other", count = 1, clock = "01:02:03")
-        );
-        assert_eq!(join_list(&["甲", "乙", "丙"]), "甲、乙、丙");
+        assert_eq!(join_list(&["甲"]), "甲");
     }
 
     #[test]
-    fn an_isolated_thread_keeps_its_language_to_itself() {
+    fn any_locale_asked_for_falls_back_to_chinese() {
         let other = std::thread::spawn(|| {
             isolate_thread();
             set_locale("en");
             locale()
         });
-        assert_eq!(other.join().expect("thread"), "en");
+        assert_eq!(other.join().expect("thread"), "zh-CN");
         assert_eq!(locale(), "zh-CN");
     }
 }

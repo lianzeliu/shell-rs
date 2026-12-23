@@ -384,16 +384,10 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_error_says_what_to_fix_in_either_language() {
+    fn a_draft_error_says_what_to_fix() {
         crate::i18n::isolate_thread();
         assert_eq!(SnippetDraftError::Name.message(), "请输入名称");
         assert_eq!(SnippetDraftError::Command.message(), "请输入命令");
-        crate::i18n::set_locale("en");
-        assert_eq!(SnippetDraftError::Name.message(), "Enter a name");
-        assert_eq!(
-            OpenError::TooOld { version: 12 }.message(),
-            "The database is from an early development version of ShellRS (schema version 12) and can’t be upgraded."
-        );
         assert_eq!(FlowControl::RtsCts.label(), "RTS/CTS");
     }
 

@@ -230,8 +230,7 @@ impl ExplorerPanel {
         self.dialog_open = true;
         self.question_shown = true;
         let upload = self.transfer_direction() == TransferDirection::Upload;
-        // Each direction says its own words: English puts them in another
-        // order than Chinese.
+        // Each direction says its own words.
         let either = |upload_text: SharedString, download_text: SharedString| {
             if upload { upload_text } else { download_text }
         };
@@ -758,21 +757,5 @@ mod tests {
         assert_eq!(root.folder.as_deref(), Some("/"));
         assert_eq!(root.items[0].name, "boot");
         assert_eq!(root.count(), "1 个文件夹");
-    }
-
-    #[test]
-    fn english_counts_each_kind_in_its_own_number() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        let count = |items: &[(&str, bool, bool)]| sources(items).count();
-        assert_eq!(count(&[("/a", true, false)]), "1 file");
-        assert_eq!(
-            count(&[("/a", true, true), ("/b", true, true)]),
-            "2 folders"
-        );
-        assert_eq!(
-            count(&[("/a", true, true), ("/b", true, false)]),
-            "2 items (1 folder, 1 file)"
-        );
     }
 }

@@ -66,7 +66,7 @@ fn settings_open_in_their_own_window_once(cx: &mut TestAppContext) {
         assert_eq!(window.find("settings").focused(), Some(true));
         // Two columns: the first category, 外观, is shown until another is
         // picked. `Settings` names its category rows by position.
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("简体中文"));
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
         assert!(window.try_find("terminal-font-preview").is_none());
         window.within("settings").click("0-1", cx);
     })
@@ -147,8 +147,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("简体中文"));
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
     })
     .unwrap();
 
@@ -167,7 +166,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("深色"));
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("深色"));
         // The title bar's switch picks the other appearance outright.
         window.click("theme-toggle", cx);
     })
@@ -182,7 +181,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("浅色"));
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("浅色"));
     })
     .unwrap();
 }
@@ -809,7 +808,7 @@ fn the_interface_font_size_is_set_on_the_appearance_page(cx: &mut TestAppContext
     });
     in_frame(cx, handle, |window, _| {
         assert_eq!(
-            appearance_dropdown(window, 2),
+            appearance_dropdown(window, 1),
             Some(format!("{DEFAULT_INTERFACE_FONT_SIZE}（默认）"))
         )
     });
@@ -823,7 +822,7 @@ fn the_interface_font_size_is_set_on_the_appearance_page(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     in_frame(cx, handle, |window, _| {
-        assert_eq!(appearance_dropdown(window, 2).as_deref(), Some("18"))
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("18"))
     });
     cx.update(|cx| assert_eq!(cx.theme().font_size.as_f32(), 18.));
 }
@@ -1176,12 +1175,21 @@ async fn highlight_rules_are_edited_in_place_on_their_page(cx: &mut TestAppConte
     });
 }
 
-/// 界面语言 changes the window at once, to the language just chosen and
-/// back. The fixture keeps this test's language to itself.
+/// A settings file that chose English, from when that existed, still
+/// opens in Chinese, and there is no language to choose any more.
 #[gpui_kit::test]
-fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
+fn a_stored_english_language_still_shows_chinese(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
+    cx.update(|cx| {
+        settings.update(cx, |settings, cx| {
+            settings.update(
+                |settings| settings.language = InterfaceLanguage::English,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("open-settings", cx);
@@ -1197,54 +1205,13 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
+        // 外观 › 常规 starts with the appearance, not a language.
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
     })
     .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        // Set once when the list was made, and kept by the input.
         assert_eq!(window.find("host-search").label(), Some("搜索主机或分组"));
-    })
-    .unwrap();
-
-    let choose = |language, cx: &mut TestAppContext| {
-        cx.update(|cx| {
-            settings.update(cx, |settings, cx| {
-                settings.update(|settings| settings.language = language, cx)
-            })
-        });
-        cx.run_until_parked();
-    };
-    choose(InterfaceLanguage::English, cx);
-    cx.update_window(settings_window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("English"));
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("System"));
-    })
-    .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(
-            window.find("host-search").label(),
-            Some("Search hosts or groups")
-        );
-    })
-    .unwrap();
-
-    choose(InterfaceLanguage::Japanese, cx);
-    cx.update_window(settings_window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("日本語"));
-        assert_eq!(
-            appearance_dropdown(window, 1).as_deref(),
-            Some("システムに合わせる")
-        );
-    })
-    .unwrap();
-    choose(InterfaceLanguage::SimplifiedChinese, cx);
-    cx.update_window(settings_window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
     })
     .unwrap();
 }

@@ -3691,8 +3691,8 @@ fn describe_host_delete(dependents: Dependents) -> Option<SharedString> {
     join_sentences(description)
 }
 
-/// Sentences one after another, as a description says them: Chinese ones
-/// end in 。 and follow straight on, English ones take a space between.
+/// Sentences one after another, as a description says them: they end
+/// in 。 and follow straight on; one ending in ASCII takes a space.
 /// `None` for no sentences.
 pub fn join_sentences(sentences: Vec<SharedString>) -> Option<SharedString> {
     let mut text = String::new();
@@ -3722,17 +3722,6 @@ mod tests {
         assert_eq!(
             describe_host_delete(Dependents { jump_users: 3 }).as_deref(),
             Some("有 3 台主机把它用作跳板主机，删除后要重新选择跳板主机才能连接。")
-        );
-    }
-
-    #[test]
-    fn the_sentences_of_an_english_description_are_spaced() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        let dependents = Dependents { jump_users: 1 };
-        assert_eq!(
-            describe_host_delete(dependents).as_deref(),
-            Some("1 host uses it as a jump host and will need another one to connect.")
         );
     }
 

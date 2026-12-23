@@ -309,14 +309,6 @@ fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
         .title(t!("settings.appearance.interface"))
         .items([
             SettingItem::new(
-                t!("settings.appearance.language"),
-                choice_field(
-                    store,
-                    |settings| settings.language,
-                    |settings, language| settings.language = language,
-                ),
-            ),
-            SettingItem::new(
                 t!("settings.appearance.mode"),
                 choice_field(
                     store,

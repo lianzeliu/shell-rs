@@ -148,7 +148,7 @@ fn label(
 }
 
 #[gpui_kit::test]
-async fn the_start_page_shows_the_sites_promotions_in_its_language(cx: &mut TestAppContext) {
+async fn the_start_page_shows_the_sites_promotions_in_chinese(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
     let site = FakeSite::serving(document());
     serve(cx, &workspace, &site);
@@ -213,32 +213,6 @@ async fn the_start_page_shows_the_sites_promotions_in_its_language(cx: &mut Test
     assert_eq!(
         cx.opened_url().as_deref(),
         Some("https://shellrs.com/download")
-    );
-
-    // In English: English's, and nothing for what has no English.
-    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
-    cx.update(|cx| {
-        settings.update(cx, |settings, cx| {
-            settings.update(
-                |settings| settings.language = InterfaceLanguage::English,
-                cx,
-            )
-        })
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        label(cx, handle, ("promotion-banner", 0)).as_deref(),
-        Some("Mobile")
-    );
-    assert_eq!(
-        label(cx, handle, ("promotion-link", 0)).as_deref(),
-        Some("Get the app")
-    );
-    assert_eq!(label(cx, handle, ("promotion-link", 1)), None);
-    assert_eq!(
-        bounds(cx, ("promotion-link", 0_usize).into()),
-        links[0],
-        "alone now, on the left as before"
     );
 }
 

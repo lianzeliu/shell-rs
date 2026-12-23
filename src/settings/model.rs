@@ -1014,12 +1014,11 @@ impl Choice for ProxyMode {
     }
 }
 
-/// 界面语言, for ShellRS's text and gpui-kit's own. It changes the window
-/// at once.
+/// 界面语言 as older versions let the user choose it. The field stays so
+/// a settings file that chose English or Japanese still loads; it is
+/// ignored, and the interface is always Simplified Chinese.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InterfaceLanguage {
-    // A settings file written before there was English says `zh-CN`, as
-    // the default was then, and stays Chinese.
     #[default]
     #[serde(rename = "system")]
     System,
@@ -1032,64 +1031,28 @@ pub enum InterfaceLanguage {
 }
 
 impl Choice for InterfaceLanguage {
-    const ALL: &'static [Self] = &[
-        Self::System,
-        Self::SimplifiedChinese,
-        Self::English,
-        Self::Japanese,
-    ];
+    const ALL: &'static [Self] = &[Self::SimplifiedChinese];
 
     fn key(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::SimplifiedChinese => "zh-CN",
-            Self::English => "en",
-            Self::Japanese => "ja",
-        }
+        "zh-CN"
     }
 
     fn label(self) -> SharedString {
-        match self {
-            Self::System => t!("settings.choice.system"),
-            // A language is named in itself, so it can be found by someone
-            // who cannot read the rest of the menu.
-            Self::SimplifiedChinese => "简体中文".into(), // i18n: keep
-            Self::English => "English".into(),
-            Self::Japanese => "日本語".into(), // i18n: keep
-        }
+        // A language is named in itself.
+        "简体中文".into() // i18n: keep
     }
 }
 
 impl InterfaceLanguage {
-    /// The locale the interface runs in. `system` is the operating system's
-    /// preferred language tag, such as `zh-Hans-CN`, `ja-JP` or `en-US`; any
-    /// Chinese gets Simplified Chinese, the only Chinese there is, Japanese
-    /// Japanese, and anything else English. When the system does not say,
-    /// the interface stays Chinese.
-    pub fn locale(self, system: Option<&str>) -> &'static str {
-        match self {
-            Self::SimplifiedChinese => "zh-CN",
-            Self::English => "en",
-            Self::Japanese => "ja",
-            Self::System => match system {
-                Some(tag) => {
-                    let language = tag.split(['-', '_']).next().unwrap_or_default();
-                    if language.eq_ignore_ascii_case("zh") {
-                        "zh-CN"
-                    } else if language.eq_ignore_ascii_case("ja") {
-                        "ja"
-                    } else {
-                        "en"
-                    }
-                }
-                None => "zh-CN",
-            },
-        }
+    /// The locale the interface runs in: Simplified Chinese, whatever was
+    /// chosen before and whatever the system prefers.
+    pub fn locale(self, _system: Option<&str>) -> &'static str {
+        "zh-CN"
     }
 
-    /// `locale` with the operating system's preferred language.
+    /// `locale`, as the interface runs.
     pub fn resolved(self) -> &'static str {
-        self.locale(sys_locale::get_locale().as_deref())
+        self.locale(None)
     }
 }
 
@@ -1860,22 +1823,23 @@ mod tests {
     }
 
     #[test]
-    fn following_the_system_language_picks_chinese_japanese_or_english() {
-        let system = InterfaceLanguage::System;
-        assert_eq!(system.locale(Some("zh-Hans-CN")), "zh-CN");
-        assert_eq!(system.locale(Some("zh_TW")), "zh-CN");
-        assert_eq!(system.locale(Some("ZH")), "zh-CN");
-        assert_eq!(system.locale(Some("en-US")), "en");
-        assert_eq!(system.locale(Some("ja-JP")), "ja");
-        assert_eq!(system.locale(Some("ja")), "ja");
-        assert_eq!(system.locale(Some("ko-KR")), "en");
-        assert_eq!(system.locale(None), "zh-CN");
-        assert_eq!(InterfaceLanguage::English.locale(Some("zh-CN")), "en");
-        assert_eq!(InterfaceLanguage::Japanese.locale(Some("en-US")), "ja");
-        assert_eq!(
-            InterfaceLanguage::SimplifiedChinese.locale(Some("en-US")),
-            "zh-CN"
-        );
+    fn any_stored_language_resolves_to_chinese() {
+        for language in [
+            InterfaceLanguage::System,
+            InterfaceLanguage::SimplifiedChinese,
+            InterfaceLanguage::English,
+            InterfaceLanguage::Japanese,
+        ] {
+            assert_eq!(language.locale(Some("en-US")), "zh-CN");
+            assert_eq!(language.locale(Some("ja-JP")), "zh-CN");
+            assert_eq!(language.resolved(), "zh-CN");
+            assert_eq!(language.key(), "zh-CN");
+        }
+        // An old file that chose English or Japanese still loads.
+        let settings: AppSettings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(settings.language, InterfaceLanguage::English);
+        let settings: AppSettings = serde_json::from_str(r#"{"language":"ja"}"#).unwrap();
+        assert_eq!(settings.language, InterfaceLanguage::Japanese);
     }
 
     #[test]

@@ -522,7 +522,7 @@ async fn on_windows_a_snippet_is_typed_after_what_is_there(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
-async fn the_sidebar_follows_a_switch_to_english(cx: &mut TestAppContext) {
+async fn the_sidebar_stays_chinese(cx: &mut TestAppContext) {
     let (handle, workspace, _) = open_snippets(cx, store_with_snippets()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
     cx.update(|cx| {
@@ -537,15 +537,15 @@ async fn the_sidebar_follows_a_switch_to_english(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, _| {
         assert_eq!(
             window.find(("tool-sidebar", INITIAL_WEB_TERMINAL)).label(),
-            Some("Snippets")
+            Some("片段")
         );
         assert_eq!(
             window.find("snippets-summary").label(),
-            Some("4 snippets · 2 categories")
+            Some("共 4 个片段 · 2 个分类")
         );
         assert_eq!(
             window.find(("snippet", JOURNAL)).label(),
-            Some("系统日志 · journalctl -f · Runs on click")
+            Some("系统日志 · journalctl -f · 点击时自动执行")
         );
     });
 }
