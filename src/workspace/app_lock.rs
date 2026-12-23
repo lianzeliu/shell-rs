@@ -56,7 +56,11 @@ impl Workspace {
         // screen's cover: it closes with the lock. Editor windows too,
         // keeping their editors (and unsaved changes) for unlocking.
         if let Some((handle, _)) = self.settings_window.take() {
-            let _ = handle.update(cx, |_, window, _| window.remove_window());
+            // Deferred: asked from inside that window, it cannot be
+            // updated until its own update returns it to the app.
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            });
         }
         self.close_editor_windows(cx);
         lock.update(cx, |lock, cx| lock.lock(cx));

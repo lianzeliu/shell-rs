@@ -195,7 +195,12 @@ impl Workspace {
     /// again (see `reopen_editor_windows`).
     pub(super) fn close_editor_windows(&mut self, cx: &mut Context<Self>) {
         for (_, handle) in self.editor_windows.drain() {
-            let _ = handle.update(cx, |_, window, _| window.remove_window());
+            // Deferred like `remove_editor`: the lock may be asked from
+            // inside one of these windows, which is then taken out of
+            // the app and cannot be updated until it is back.
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            });
         }
     }
 
@@ -314,16 +319,22 @@ impl Workspace {
     pub(super) fn remove_editor(
         &mut self,
         id: EditorId,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.editors.remove(&id);
         if let Some(handle) = self.editor_windows.remove(&id) {
-            if handle.window_id() == window.window_handle().window_id() {
-                window.remove_window();
-            } else {
+            // Deferred, always: a close asked from inside the editor
+            // window (its ×, Esc, the 放弃修改/保存 buttons, a save
+            // finishing there) reaches here while that window is taken
+            // out of the app for its update, so `handle.update` on it
+            // fails with "window not found" and the window would stay
+            // open with no editor registered to close it through. At
+            // the end of the effect cycle the window is back, and
+            // removing it works whoever asked.
+            cx.defer(move |cx| {
                 let _ = handle.update(cx, |_, window, _| window.remove_window());
-            }
+            });
         }
         cx.notify();
     }

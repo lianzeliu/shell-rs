@@ -110,6 +110,17 @@ fn is_open(workspace: &Entity<Workspace>, id: EditorId, cx: &mut TestAppContext)
     cx.update(|cx| workspace.read(cx).editor(id).is_some())
 }
 
+/// The window itself is gone, not just the workspace's record of it: a
+/// close asked from inside the editor window once cleared the record
+/// while the window stayed open, and nothing could close it after.
+fn assert_window_closed(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
+    cx.run_until_parked();
+    assert!(
+        cx.update(|cx| handle.update(cx, |_, _, _| ()).is_err()),
+        "editor window actually closed"
+    );
+}
+
 /// Type at the start of the editor, which holds focus once it opens.
 fn type_text(cx: &mut TestAppContext, workspace: &Entity<Workspace>, id: EditorId, text: &str) {
     let handle = editor_handle(cx, workspace, id);
@@ -219,6 +230,7 @@ async fn editor_window_closes_with_escape_and_reopens(cx: &mut TestAppContext) {
     in_frame(cx, editor, |window, cx| window.press("escape", cx));
     cx.run_until_parked();
     assert!(!is_open(&workspace, FIRST, cx));
+    assert_window_closed(cx, editor);
 
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
     wait_for_editor(cx, &workspace, EditorId(2)).await;
@@ -458,10 +470,12 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
         window.press("secondary-w", cx)
     });
     wait_in_editor(cx, &workspace, FIRST, "editor-close-discard").await;
+    let first_window = editor_handle(cx, &workspace, FIRST);
     in_editor_frame(cx, &workspace, FIRST, |window, cx| {
         window.click("editor-close-discard", cx)
     });
     assert!(!is_open(&workspace, FIRST, cx));
+    assert_window_closed(cx, first_window);
     assert!(provider.writes.lock().unwrap().is_empty());
 
     // 保存 writes, then closes. (Closing the editor showed the SFTP tab.)
@@ -472,6 +486,7 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
         window.dispatch_action(Box::new(CloseEditor(EditorId(2))), cx)
     });
     wait_in_editor(cx, &workspace, EditorId(2), "editor-close-save").await;
+    let second_window = editor_handle(cx, &workspace, EditorId(2));
     in_editor_frame(cx, &workspace, EditorId(2), |window, cx| {
         window.click("editor-close-save", cx)
     });
@@ -479,14 +494,39 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert_eq!(provider.file(REMOTE_FILE), b"2text\n");
     assert!(!is_open(&workspace, EditorId(2), cx));
+    assert_window_closed(cx, second_window);
 
     // Without changes nothing is asked.
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
     wait_for_editor(cx, &workspace, EditorId(3)).await;
+    let third_window = editor_handle(cx, &workspace, EditorId(3));
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(CloseEditor(EditorId(3))), cx)
     });
     assert!(!is_open(&workspace, EditorId(3), cx));
+    assert_window_closed(cx, third_window);
+}
+
+/// Saving from the toolbar keeps the window; closing it by hand after
+/// must still work (it once left an unclosable window behind).
+#[gpui_kit::test]
+async fn saving_then_closing_by_hand_closes_the_editor_window(cx: &mut TestAppContext) {
+    let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    let editor = editor_handle(cx, &workspace, FIRST);
+    type_text(cx, &workspace, FIRST, "1");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.click(("editor-save", FIRST.0), cx)
+    });
+    wait_for_writes(cx, &provider, 1).await;
+    cx.run_until_parked();
+    assert!(is_open(&workspace, FIRST, cx));
+    assert_eq!(provider.file(REMOTE_FILE), b"1text\n");
+
+    in_frame(cx, editor, |window, cx| window.press("escape", cx));
+    assert!(!is_open(&workspace, FIRST, cx));
+    assert_window_closed(cx, editor);
 }
 
 #[gpui_kit::test]

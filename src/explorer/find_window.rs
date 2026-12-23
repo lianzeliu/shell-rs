@@ -1364,9 +1364,13 @@ impl ExplorerPanel {
     /// Close the separate search window, when the tab closes or the app locks.
     pub fn close_find(&mut self, cx: &mut App) {
         if let Some(find) = self.find.take() {
-            let _ = find
-                .window
-                .update(cx, |_, window, _| window.remove_window());
+            // Deferred: asked from inside that window, it cannot be
+            // updated until its own update returns it to the app.
+            cx.defer(move |cx| {
+                let _ = find
+                    .window
+                    .update(cx, |_, window, _| window.remove_window());
+            });
         }
     }
 

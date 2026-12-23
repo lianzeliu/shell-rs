@@ -1898,7 +1898,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some((handle, _)) = self.settings_window.take() {
-            let _ = handle.update(cx, |_, window, _| window.remove_window());
+            // Deferred: asked from inside that window, it cannot be
+            // updated until its own update returns it to the app.
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            });
         }
     }
 
