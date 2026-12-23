@@ -1959,3 +1959,37 @@ async fn what_a_terminal_was_typed_goes_to_the_tabs_opened_from_it(cx: &mut Test
     dispatch(cx, Box::new(ConnectHost(HostId(WEB_01))));
     assert_eq!(password(remote.remembered().last().unwrap()), None);
 }
+
+#[gpui_kit::test]
+async fn a_single_click_selects_a_host_and_a_double_click_connects(cx: &mut TestAppContext) {
+    let (store, id) = one_host_store(AuthKind::Password);
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+
+    // One click only selects the row; nothing connects.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.within("host-tree").click(("host-row", id.0), cx);
+        window.render_frame(cx);
+        assert_eq!(
+            window
+                .within("host-tree")
+                .find(("host-row", id.0))
+                .selected(),
+            Some(true)
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(!workspace.read_with(cx, |workspace, cx| workspace.has_connection(id, cx)));
+
+    // A double click connects.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .within("host-tree")
+            .double_click(("host-row", id.0), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |workspace, cx| workspace.has_connection(id, cx)));
+}

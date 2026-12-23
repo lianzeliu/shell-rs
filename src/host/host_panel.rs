@@ -66,7 +66,7 @@ impl ShowHostDetails {
 /// notes under it: rows then differ in height, so the tree is a virtual
 /// list of measured rows rather than gpui-kit's `Tree`, whose rows must all
 /// be as tall as the first.
-/// What a click on a host does, set by the workspace.
+/// What a double click on a host does, set by the workspace.
 type ActivateHandler = Rc<dyn Fn(HostId, &mut Window, &mut App)>;
 
 pub struct HostPanel {
@@ -104,7 +104,7 @@ pub struct HostPanel {
     /// The hosts with a connected terminal or SFTP tab, as the workspace
     /// last told it: their rows say 已连接.
     connected: Rc<HashSet<HostId>>,
-    /// What a click on a host does, set by the workspace: switch to its
+    /// What a double click on a host does, set by the workspace: switch to its
     /// terminal, or connect. `None` (a panel without a workspace) falls
     /// back to dispatching `ConnectHost`.
     activate: Option<ActivateHandler>,
@@ -299,7 +299,7 @@ impl HostPanel {
         self.select_node(node, cx);
     }
 
-    /// What a click on a host does; see `activate`.
+    /// What a double click on a host does; see `activate`.
     pub fn set_activate_handler(&mut self, handler: ActivateHandler) {
         self.activate = Some(handler);
     }
@@ -1138,18 +1138,19 @@ fn render_row(
         })
         .when_some(host_id, |item, id| {
             item.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // One click switches to the host's terminal, or connects.
-                // A modifier held picks rows instead, the second click of
-                // a double click has nothing left to do, and a press that
-                // moved was a reorder drag, not a click (GPUI's own drag
-                // threshold, as the file lists measure it).
+                // A double click switches to the host's terminal, or
+                // connects; a single click only selects the row (the
+                // press already did). A modifier held picks rows
+                // instead, and a press that moved was a reorder drag,
+                // not a click (GPUI's own drag threshold, as the file
+                // lists measure it).
                 let modifiers = event.modifiers();
                 let dragged = matches!(
                     event,
                     ClickEvent::Mouse(click)
                         if (click.up.position - click.down.position).magnitude() > 2.
                 );
-                if event.click_count() == 1
+                if event.click_count() == 2
                     && !dragged
                     && !modifiers.shift
                     && !modifiers.secondary(cx)
