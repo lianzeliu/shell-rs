@@ -1847,6 +1847,15 @@ impl Workspace {
         if crate::app_lock::is_locked(cx) {
             return;
         }
+        // Asked from inside the settings window itself, it cannot be
+        // updated until its own update returns it to the app; that
+        // failure is not the window being gone (see `show_editor`).
+        if let Some((handle, _)) = self.settings_window.clone()
+            && handle.window_id() == window.window_handle().window_id()
+        {
+            window.activate_window();
+            return;
+        }
         if let Some((handle, panel)) = self.settings_window.clone()
             && handle
                 .update(cx, |_, window, cx| {

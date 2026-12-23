@@ -529,6 +529,78 @@ async fn saving_then_closing_by_hand_closes_the_editor_window(cx: &mut TestAppCo
     assert_window_closed(cx, editor);
 }
 
+/// The system's close — the × on Windows, Alt+F4 — asks through
+/// `on_window_should_close` while the editor window is taken out of
+/// the app for its update. That once read as the window being gone:
+/// a second window opened for the same editor, the question went
+/// there, 保存/放弃修改 closed that one, and the first stayed open
+/// with no record to close it through, by hand either. The other
+/// close tests ask by shortcut or dispatched action, never this way.
+#[gpui_kit::test]
+async fn system_close_of_an_edited_file_asks_in_its_own_window(cx: &mut TestAppContext) {
+    let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    let editor = editor_handle(cx, &workspace, FIRST);
+    type_text(cx, &workspace, FIRST, "1");
+
+    // The system asks; the editor asks back, in the same window.
+    let should_close = gpui_kit::VisualTestContext::from_window(editor.into(), cx).simulate_close();
+    assert!(!should_close, "the close is the editor's to finish");
+    cx.run_until_parked();
+    assert_eq!(editor_handle(cx, &workspace, FIRST), editor);
+    wait_in_editor(cx, &workspace, FIRST, "editor-close-cancel").await;
+
+    // 取消 keeps the window and the changes, and asking again works.
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.click("editor-close-cancel", cx)
+    });
+    cx.run_until_parked();
+    assert!(is_open(&workspace, FIRST, cx));
+    assert_eq!(editor_handle(cx, &workspace, FIRST), editor);
+
+    // 保存 writes, then the window itself is gone.
+    let should_close = gpui_kit::VisualTestContext::from_window(editor.into(), cx).simulate_close();
+    assert!(!should_close);
+    wait_in_editor(cx, &workspace, FIRST, "editor-close-save").await;
+    assert_eq!(editor_handle(cx, &workspace, FIRST), editor);
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.click("editor-close-save", cx)
+    });
+    wait_for_writes(cx, &provider, 1).await;
+    cx.run_until_parked();
+    assert_eq!(provider.file(REMOTE_FILE), b"1text\n");
+    assert!(!is_open(&workspace, FIRST, cx));
+    assert_window_closed(cx, editor);
+
+    // 放弃修改 the same way: no write, window gone.
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, EditorId(2)).await;
+    let editor = editor_handle(cx, &workspace, EditorId(2));
+    type_text(cx, &workspace, EditorId(2), "2");
+    let should_close = gpui_kit::VisualTestContext::from_window(editor.into(), cx).simulate_close();
+    assert!(!should_close);
+    wait_in_editor(cx, &workspace, EditorId(2), "editor-close-discard").await;
+    assert_eq!(editor_handle(cx, &workspace, EditorId(2)), editor);
+    in_editor_frame(cx, &workspace, EditorId(2), |window, cx| {
+        window.click("editor-close-discard", cx)
+    });
+    cx.run_until_parked();
+    assert!(!is_open(&workspace, EditorId(2), cx));
+    assert_window_closed(cx, editor);
+    assert_eq!(provider.writes.lock().unwrap().len(), 1);
+
+    // Without changes the system close needs no question.
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, EditorId(3)).await;
+    let editor = editor_handle(cx, &workspace, EditorId(3));
+    let should_close = gpui_kit::VisualTestContext::from_window(editor.into(), cx).simulate_close();
+    assert!(!should_close);
+    cx.run_until_parked();
+    assert!(!is_open(&workspace, EditorId(3), cx));
+    assert_window_closed(cx, editor);
+}
+
 #[gpui_kit::test]
 async fn a_binary_file_to_edit_or_a_too_large_one_is_explained_not_opened(cx: &mut TestAppContext) {
     let large = vec![b'a'; EDIT_LIMIT as usize + 1];

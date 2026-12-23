@@ -69,6 +69,10 @@ pub struct EditorPanel {
     stamp: Option<FileStamp>,
     dirty: bool,
     phase: Phase,
+    /// The window this editor shows in, once the workspace opens it:
+    /// closing from inside it removes that window directly, whoever
+    /// else has or has not kept a record of it.
+    window_id: Option<WindowId>,
     /// Close the window once the save under way succeeds (保存 when closing).
     close_after_save: bool,
     cursor: Position,
@@ -121,6 +125,7 @@ impl EditorPanel {
             stamp: Some(stamp),
             dirty: false,
             phase: Phase::Idle,
+            window_id: None,
             close_after_save: false,
             cursor: Position::default(),
             _task: None,
@@ -130,6 +135,22 @@ impl EditorPanel {
 
     pub fn id(&self) -> EditorId {
         self.id
+    }
+    /// The workspace opened (or reopened) this editor's window.
+    pub fn set_window_id(&mut self, window_id: WindowId) {
+        self.window_id = Some(window_id);
+    }
+    /// Close this editor: the workspace drops its record, and when the
+    /// close is asked from inside the editor's own window — its ×,
+    /// Esc, the 保存/放弃修改 buttons, a save finishing there — that
+    /// window is removed here and now, not through the workspace's
+    /// record of it. Asked from another window (the main one), only
+    /// the event goes out and the workspace closes the window.
+    fn close_window(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(EditorPanelEvent::CloseRequested(self.id));
+        if self.window_id == Some(window.window_handle().window_id()) {
+            window.remove_window();
+        }
     }
     /// The file this window edits, to find it when the file is opened again.
     pub fn key(&self) -> EditorKey {
@@ -193,7 +214,7 @@ impl EditorPanel {
                     self.close_after_save = true;
                     self.save(false, window, cx);
                 } else {
-                    cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                    self.close_window(window, cx);
                 }
             }
             EditorCommand::Reload => {
@@ -220,11 +241,11 @@ impl EditorPanel {
                 if self.dirty {
                     self.confirm_close(window, cx);
                 } else {
-                    cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                    self.close_window(window, cx);
                 }
             }
             EditorCommand::CloseConfirmed => {
-                cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                self.close_window(window, cx);
             }
             EditorCommand::CopyPath => {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.location.path()))
@@ -250,7 +271,7 @@ impl EditorPanel {
         if self.phase != Phase::Idle || !self.dirty && !overwrite {
             if self.close_after_save && !self.dirty {
                 self.close_after_save = false;
-                cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                self.close_window(window, cx);
             }
             return;
         }
@@ -329,7 +350,7 @@ impl EditorPanel {
                 self.update_dirty(cx);
                 cx.emit(EditorPanelEvent::Saved(self.id));
                 if close && !self.dirty {
-                    cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                    self.close_window(window, cx);
                 }
             }
             Err(SaveFailure::Changed) => {

@@ -62,6 +62,21 @@ impl Workspace {
         let Some(handle) = self.editor_windows.get(&id).copied() else {
             return false;
         };
+        // Asked from inside that very window — the system's close (the
+        // × on Windows, Alt+F4) reaches `on_close_editor` through
+        // `on_window_should_close`, while the window is taken out of
+        // the app for its update, so `handle.update` on it fails. That
+        // failure is not the window being gone: treating it as gone
+        // unregistered the window and opened a second one for the
+        // same editor, the question went to the new window, and
+        // saving or discarding closed that one, leaving the first
+        // open with no record to close it through.
+        if handle.window_id() == window.window_handle().window_id() {
+            window.activate_window();
+            let focus = editor.read(cx).state().read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+            return true;
+        }
         let editor = editor.clone();
         let shown = handle
             .update(cx, |_, window, cx| {
@@ -163,7 +178,9 @@ impl Workspace {
             ..TitleBar::window_options()
         };
         let workspace = cx.weak_entity();
+        let editor_in_window = editor.clone();
         let opened = cx.open_window(options, |window, cx| {
+            let editor = editor_in_window;
             window.set_window_title(&editor.read(cx).name());
             // The system's close (the × on Windows, Alt+F4) asks about
             // changes first, as the title bar's own close does on Linux.
@@ -181,6 +198,7 @@ impl Workspace {
         });
         match opened {
             Ok(handle) => {
+                editor.update(cx, |editor, _| editor.set_window_id(handle.window_id()));
                 self.editor_windows.insert(id, handle);
             }
             Err(error) => {
