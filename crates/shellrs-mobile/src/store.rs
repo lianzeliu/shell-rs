@@ -1049,9 +1049,6 @@ impl From<Change> for ChangeKind {
             | Change::SaveSnippetCategory
             | Change::DeleteSnippetCategory
             | Change::MoveSnippetNode
-            | Change::NewAiProvider
-            | Change::SaveAiProvider
-            | Change::DeleteAiProvider
             | Change::Batch => Self::Other,
         }
     }

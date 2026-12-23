@@ -33,12 +33,11 @@ use super::{BookmarkMeta, Failure, HostData, SecretError};
 use crate::private_key::{read_small, write_key_file};
 use crate::secrets::{SecretRef, SecretStore};
 use crate::{
-    AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
-    Charset, Credential, CredentialDraft, CredentialId, CredentialKind, GroupDraft, GroupId, Host,
-    HostDraft, HostGroup, HostId, IdleKeepalive, IdleSend, LoginRule, Protocol,
-    ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, SendDelay, Snippet,
-    SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetId,
-    SnippetScope, TelnetSettings, TotpSettings,
+    AuthKind, Backspace, BookmarkSide, Charset, Credential, CredentialDraft, CredentialId,
+    CredentialKind, GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId, IdleKeepalive,
+    IdleSend, LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
+    SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft,
+    SnippetId, SnippetScope, TelnetSettings, TotpSettings,
 };
 
 /// What one round of sync takes from the store, on the UI thread.
@@ -184,7 +183,6 @@ pub fn read_secrets(
             (Kind::SecretPrivateKey, _) => Some(RecordData::PrivateKey(value)),
             (Kind::SecretTotp, _) => Some(RecordData::Totp(value)),
             (Kind::SecretLoginRule, _) => Some(RecordData::LoginRulePassword(value)),
-            (Kind::SecretAiKey, _) => Some(RecordData::AiKey(value)),
             _ => None,
         };
         if let Some(data) = data {
@@ -352,8 +350,6 @@ enum Write {
     DeleteCategory(SnippetCategoryId),
     Snippet(SnippetId, bool),
     DeleteSnippet(SnippetId),
-    AiProvider(AiProviderId, bool),
-    DeleteAiProvider(AiProviderId),
 }
 
 /// Memory as it was before a round was applied, to go back to.
@@ -363,12 +359,11 @@ struct Saved {
     credentials: Vec<Credential>,
     snippets: Vec<Snippet>,
     snippet_categories: Vec<SnippetCategory>,
-    ai_providers: Vec<AiProvider>,
     bookmarks: HashMap<(HostId, BookmarkSide), Vec<String>>,
     bookmark_meta: HashMap<(HostId, BookmarkSide, String), BookmarkMeta>,
     recent: Vec<HostId>,
     sync_pending: BTreeSet<RecordKey>,
-    next: [u64; 6],
+    next: [u64; 5],
 }
 
 /// Which internal record each global id is, the new ones included.
@@ -379,7 +374,6 @@ struct Ids {
     credentials: HashMap<String, CredentialId>,
     categories: HashMap<String, SnippetCategoryId>,
     snippets: HashMap<String, SnippetId>,
-    ai_providers: HashMap<String, AiProviderId>,
 }
 
 impl HostData {
@@ -596,24 +590,6 @@ impl HostData {
                 edited_ms: snippet.edited_ms,
             });
         }
-        for provider in &self.ai_providers {
-            records.push(LocalRecord {
-                id: provider.public_id.to_string(),
-                data: RecordData::AiProvider(sync::AiProviderData {
-                    name: provider.name.to_string(),
-                    protocol: match provider.protocol {
-                        AiProtocol::Anthropic => sync::AiProtocol::Anthropic,
-                        AiProtocol::OpenAi => sync::AiProtocol::OpenAi,
-                        AiProtocol::OpenAiResponses => sync::AiProtocol::OpenAiResponses,
-                    },
-                    base_url: provider.base_url.to_string(),
-                    models: provider.models.iter().map(ToString::to_string).collect(),
-                    sort_order: provider.sort_order,
-                    context_window: provider.context_window,
-                }),
-                edited_ms: provider.edited_ms,
-            });
-        }
         SyncExport {
             records,
             secrets: self.secret_sources(),
@@ -705,13 +681,6 @@ impl HostData {
                 _ => {}
             }
         }
-        for provider in &self.ai_providers {
-            add(
-                Kind::SecretAiKey,
-                provider.public_id.to_string(),
-                SecretPlace::Keychain(provider.key_secret(), None),
-            );
-        }
         sources
     }
 
@@ -743,7 +712,6 @@ impl HostData {
                     sync::login_rule_secret_id(host, rule),
                 )]
             }
-            SecretRef::AiKey { provider } => vec![(Kind::SecretAiKey, provider.clone())],
             SecretRef::Passphrase { key_path } => self
                 .credentials
                 .iter()
@@ -847,7 +815,6 @@ impl HostData {
                 &mut passphrases,
             );
         }
-        self.sort_ai_providers();
         // A passphrase goes under its key's file: one the round brings, or
         // the one there. A credential with neither waits for its key.
         for (credential, passphrase) in passphrases {
@@ -941,7 +908,6 @@ impl HostData {
             credentials: self.credentials.clone(),
             snippets: self.snippets.clone(),
             snippet_categories: self.snippet_categories.clone(),
-            ai_providers: self.ai_providers.clone(),
             bookmarks: self.bookmarks.clone(),
             bookmark_meta: self.bookmark_meta.clone(),
             recent: self.recent.clone(),
@@ -952,7 +918,6 @@ impl HostData {
                 self.next_credential_id,
                 self.next_snippet_category_id,
                 self.next_snippet_id,
-                self.next_ai_provider_id,
             ],
         }
     }
@@ -963,7 +928,6 @@ impl HostData {
         self.credentials = saved.credentials;
         self.snippets = saved.snippets;
         self.snippet_categories = saved.snippet_categories;
-        self.ai_providers = saved.ai_providers;
         self.bookmarks = saved.bookmarks;
         self.bookmark_meta = saved.bookmark_meta;
         self.recent = saved.recent;
@@ -974,7 +938,6 @@ impl HostData {
             self.next_credential_id,
             self.next_snippet_category_id,
             self.next_snippet_id,
-            self.next_ai_provider_id,
         ] = saved.next;
     }
 
@@ -999,10 +962,6 @@ impl HostData {
         }
         for snippet in &self.snippets {
             ids.snippets.insert(snippet.sync_id.to_string(), snippet.id);
-        }
-        for provider in &self.ai_providers {
-            ids.ai_providers
-                .insert(provider.public_id.to_string(), provider.id);
         }
         for change in changes {
             let sync::Change::Upsert { id, data } = change else {
@@ -1031,11 +990,6 @@ impl HostData {
                 RecordData::Snippet(_) if !ids.snippets.contains_key(&id) => {
                     ids.snippets.insert(id, SnippetId(self.next_snippet_id));
                     self.next_snippet_id += 1;
-                }
-                RecordData::AiProvider(_) if !ids.ai_providers.contains_key(&id) => {
-                    ids.ai_providers
-                        .insert(id, AiProviderId(self.next_ai_provider_id));
-                    self.next_ai_provider_id += 1;
                 }
                 _ => {}
             }
@@ -1395,43 +1349,6 @@ impl HostData {
                     ));
                 }
             }
-            RecordData::AiKey(value) => work.keychain.push((
-                RecordKey::new(Kind::SecretAiKey, id),
-                SecretRef::ai_key(id),
-                Some(Zeroizing::new(value.expose().to_owned())),
-            )),
-            RecordData::AiProvider(data) => {
-                let Some(&provider_id) = ids.ai_providers.get(id) else {
-                    return;
-                };
-                let protocol = match data.protocol {
-                    sync::AiProtocol::Anthropic => AiProtocol::Anthropic,
-                    sync::AiProtocol::OpenAi => AiProtocol::OpenAi,
-                    sync::AiProtocol::OpenAiResponses => AiProtocol::OpenAiResponses,
-                };
-                let draft = AiProviderDraft::new(
-                    data.name.as_str(),
-                    protocol,
-                    data.base_url.as_str(),
-                    data.models.iter().map(String::as_str),
-                )
-                .with_context_window(data.context_window);
-                let mut fresh = AiProvider::new(provider_id, draft);
-                fresh.public_id = PublicId::from_stored(id.to_owned());
-                fresh.sort_order = data.sort_order;
-                let is_new = match self.ai_providers.iter_mut().find(|p| p.id == provider_id) {
-                    Some(old) => {
-                        fresh.edited_ms = old.edited_ms;
-                        *old = fresh;
-                        false
-                    }
-                    None => {
-                        self.ai_providers.push(fresh);
-                        true
-                    }
-                };
-                writes.push(Write::AiProvider(provider_id, is_new));
-            }
             RecordData::Passphrase(value) => passphrases.push((
                 PublicId::from_stored(id.to_owned()),
                 Zeroizing::new(value.expose().to_owned()),
@@ -1564,18 +1481,6 @@ impl HostData {
                     ));
                 }
             }
-            Kind::SecretAiKey => work.keychain.push((
-                RecordKey::new(Kind::SecretAiKey, id),
-                SecretRef::ai_key(id),
-                None,
-            )),
-            Kind::AiProvider => {
-                if let Some(&provider_id) = ids.ai_providers.get(id) {
-                    self.ai_providers
-                        .retain(|provider| provider.id != provider_id);
-                    writes.push(Write::DeleteAiProvider(provider_id));
-                }
-            }
             Kind::SecretPassphrase | Kind::SecretPrivateKey => {
                 let Some(credential) = ids
                     .credentials
@@ -1690,12 +1595,6 @@ impl HostData {
                 None => Ok(()),
             },
             Write::DeleteSnippet(id) => db.remove_snippet(*id),
-            Write::AiProvider(id, new) => match self.ai_provider(*id) {
-                Some(provider) if *new => db.insert_ai_provider(provider),
-                Some(provider) => db.update_ai_provider(provider),
-                None => Ok(()),
-            },
-            Write::DeleteAiProvider(id) => db.remove_ai_provider(*id),
         }
     }
 }
@@ -2395,88 +2294,6 @@ mod tests {
         let new = Route::ProxyCommand(ProxyCommandSettings::new("ssh -W %h:%p new"));
         assert_eq!(a.store.host(web).unwrap().route, new);
         assert_eq!(b.store.hosts()[0].route, new);
-        assert_eq!(b.held(), a.held());
-    }
-
-    #[test]
-    fn model_services_sync_with_their_keys() {
-        use crate::secrets::SecretStore as _;
-        use crate::{AiProtocol, AiProviderDraft};
-
-        let (vault, keys) = vault();
-        let mut a = Device::new('a');
-        let mut b = Device::new('b');
-        let claude = a.store.insert_ai_provider(AiProviderDraft::new(
-            "Claude",
-            AiProtocol::Anthropic,
-            "https://api.anthropic.com",
-            ["claude-x", "claude-y"],
-        ));
-        let local = a.store.insert_ai_provider(AiProviderDraft::new(
-            "Ollama",
-            AiProtocol::OpenAiResponses,
-            "http://localhost:11434",
-            ["qwen"],
-        ));
-        let secret = a.store.ai_provider(claude).unwrap().key_secret();
-        a.store
-            .save_secret(secret.clone(), Some("sk-ant-test".into()));
-        run_secret_jobs(&mut a.store);
-        a.sync(&vault, &keys);
-        b.sync(&vault, &keys);
-        assert_eq!(b.held(), a.held());
-        let names: Vec<_> = b
-            .store
-            .ai_providers()
-            .iter()
-            .map(|p| p.name.to_string())
-            .collect();
-        assert_eq!(names, ["Claude", "Ollama"]);
-        assert_eq!(b.store.ai_providers()[0].models, ["claude-x", "claude-y"]);
-        assert_eq!(
-            b.store.ai_providers()[1].protocol,
-            AiProtocol::OpenAiResponses
-        );
-        assert_eq!(b.store.ai_providers()[0].key_secret(), secret);
-        assert_eq!(
-            b.secrets
-                .get(&secret)
-                .unwrap()
-                .as_deref()
-                .map(String::as_str),
-            Some("sk-ant-test")
-        );
-        assert_eq!(a.sync(&vault, &keys), 0);
-        assert_eq!(b.sync(&vault, &keys), 0);
-
-        // Moved and edited on one, so on the other.
-        let on_b = b.store.ai_providers()[1].id;
-        b.store.move_ai_provider(on_b, 0);
-        b.sync(&vault, &keys);
-        a.sync(&vault, &keys);
-        assert_eq!(a.store.ai_providers()[0].id, local);
-        assert_eq!(a.store.ai_provider(local).unwrap().context_window, None);
-        // Its 上下文大小 set on the other one, after the move it took in:
-        // the edit is the newer, and stays.
-        let draft = a.store.ai_provider(local).unwrap().draft();
-        a.store
-            .update_ai_provider(local, draft.with_context_window(Some(64_000)));
-        a.sync(&vault, &keys);
-        b.sync(&vault, &keys);
-        assert_eq!(
-            a.store.ai_provider(local).unwrap().context_window,
-            Some(64_000)
-        );
-        assert_eq!(b.store.ai_providers()[0].context_window, Some(64_000));
-
-        // Deleted on one, it goes with its key on both.
-        a.store.remove_ai_provider(claude);
-        run_secret_jobs(&mut a.store);
-        a.sync(&vault, &keys);
-        b.sync(&vault, &keys);
-        assert_eq!(b.store.ai_providers().len(), 1);
-        assert!(b.secrets.get(&secret).unwrap().is_none());
-        assert!(a.secrets.get(&secret).unwrap().is_none());
         assert_eq!(b.held(), a.held());
     }
 

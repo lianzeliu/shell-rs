@@ -65,11 +65,11 @@ pub use vault::{
     unlock_vault, vault_status,
 };
 pub use wire::{
-    AI_CONTEXT_WINDOW, AiProtocol, AiProviderData, Auth, Backspace, BookmarkData, Capabilities,
-    Charset, CredentialData, CredentialKind, GroupData, HostData, IdleKeepaliveData, IdleSend,
-    LoginRuleData, Protocol, ProxyData, ProxyKind, RecordData, Route, SnippetCategoryData,
-    SnippetData, SnippetScope, TelnetData, TotpData, bookmark_id, is_history_file, is_rule_id,
-    login_rule_secret_id, login_rule_secret_owner,
+    Auth, Backspace, BookmarkData, Capabilities, Charset, CredentialData, CredentialKind,
+    GroupData, HostData, IdleKeepaliveData, IdleSend, LoginRuleData, Protocol, ProxyData,
+    ProxyKind, RecordData, Route, SnippetCategoryData, SnippetData, SnippetScope, TelnetData,
+    TotpData, bookmark_id, is_history_file, is_rule_id, login_rule_secret_id,
+    login_rule_secret_owner,
 };
 
 /// The snapshot format this version writes and reads.

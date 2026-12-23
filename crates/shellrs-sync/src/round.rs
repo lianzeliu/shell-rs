@@ -238,6 +238,14 @@ pub fn pull(
             }
         }
     }
+    // Records of removed features (port forwards, AI model services and
+    // their keys) an older version left in the state are dropped here:
+    // not given to the app, not tombstoned as deletions of its, and not
+    // written back. The other devices' copies go the same way in
+    // `snapshot::decode`.
+    known.retain(|key, _| !key.kind.is_retired());
+    app_had_before.retain(|key| !key.kind.is_retired());
+    edited_seen.retain(|key, _| !key.kind.is_retired());
     let mut set = known.clone();
 
     // What the app could not read stays as it was: its secrets when it did
@@ -518,10 +526,26 @@ pub fn push(
         return Err(SyncError::ReadOnly { min_reader });
     }
     let mut records = state.records.clone();
+    records.retain(|key, _| !key.kind.is_retired());
+    let mut secrets = None;
     if let Some(sealed) = &state.secrets {
-        let secrets = secret::open(sealed, keys)
+        let opened = secret::open(sealed, keys)
             .ok_or_else(|| SyncError::StateUnreadable("its secrets do not open".into()))?;
-        records.extend(secrets);
+        let kept: RecordSet = opened
+            .iter()
+            .filter(|(key, _)| !key.kind.is_retired())
+            .map(|(key, record)| (key.clone(), record.clone()))
+            .collect();
+        // The state handed back holds no retired secret either: resealed
+        // without them, or none when only they were there.
+        secrets = if kept == opened {
+            state.secrets.clone()
+        } else if kept.is_empty() {
+            None
+        } else {
+            Some(secret::seal(&kept, keys, env)?)
+        };
+        records.extend(kept);
     }
     let digest = records_digest(device, &records);
     let generation = keys.current_generation();
@@ -550,6 +574,23 @@ pub fn push(
                     digest,
                     generation,
                 }),
+                records: records
+                    .into_iter()
+                    .filter(|(key, _)| !key.kind.is_secret())
+                    .collect(),
+                secrets,
+                app_had: state
+                    .app_had
+                    .iter()
+                    .filter(|key| !key.kind.is_retired())
+                    .cloned()
+                    .collect(),
+                edited_seen: state
+                    .edited_seen
+                    .iter()
+                    .filter(|(key, _)| !key.kind.is_retired())
+                    .map(|(key, at)| (key.clone(), *at))
+                    .collect(),
                 ..state.clone()
             },
         }),
@@ -907,10 +948,7 @@ fn deliverable(
             RecordData::Totp(_) => totp_hosts.contains(key.id.as_str()),
             // A login rule's, only while the rule hides what it sends.
             RecordData::LoginRulePassword(_) => hidden_rules.contains(&key.id),
-            // A model service's, while the service is there.
-            RecordData::AiKey(_) => has(Kind::AiProvider, &key.id),
-            RecordData::AiProvider(_)
-            | RecordData::Credential(_)
+            RecordData::Credential(_)
             | RecordData::SnippetCategory(_)
             | RecordData::Password(_)
             | RecordData::ProxyPassword(_) => true,

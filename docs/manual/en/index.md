@@ -19,7 +19,7 @@ Start by [installing ShellRS](download-and-updates.md). For a one-time login, cl
 | Task | Where to start |
 | --- | --- |
 | Find a saved host | Click the magnifier on the right of the title bar to [find a host](hosts.md#finding-hosts). |
-| Switch lists | Use the [hosts](hosts.md), [port forwarding](port-forwarding.md) or [credentials](credentials.md) icon next to “ShellRS”. |
+| Switch lists | Use the [hosts](hosts.md) or [credentials](credentials.md) icon next to “ShellRS”. |
 | Compare CPU, memory and disks across hosts | Click “System status” after the three list icons to open [Status](status.md). |
 | Work side by side | Drag a [tab](tabs.md) into a split or [open SFTP](sftp.md) to browse local and remote folders together. |
 | Switch light and dark modes | Click the theme button on the right of the title bar. |
@@ -37,8 +37,8 @@ Only one instance can use a data folder at a time. This prevents concurrent chan
 
 | System | Closing the window | Restore or quit |
 | --- | --- | --- |
-| macOS | Hides the window and keeps tabs, connections, SFTP transfers and forwards active. | Click the Dock icon to restore. Press ⌘Q or right-click the Dock icon and choose “Quit” to exit. |
-| Windows | Quits by default. “Minimize to tray on close” keeps connections, transfers and forwards running. | Click the tray icon or choose “Show window” to restore. Choose “Quit” to exit. |
+| macOS | Hides the window and keeps tabs, connections and SFTP transfers active. | Click the Dock icon to restore. Press ⌘Q or right-click the Dock icon and choose “Quit” to exit. |
+| Windows | Quits by default. “Minimize to tray on close” keeps connections and transfers running. | Click the tray icon or choose “Show window” to restore. Choose “Quit” to exit. |
 | Linux | Quits ShellRS. | Launch ShellRS again. |
 
 The tray option appears only on Windows, under “Settings › General › Window”. When enabled, launching ShellRS again or using the global shortcut also restores the window. If the tray icon can’t be created, ShellRS reports the error and keeps the window open.

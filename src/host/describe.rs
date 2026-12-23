@@ -217,9 +217,6 @@ fn not_saved(change: Change, error: &str) -> SharedString {
             error = error
         ),
         Change::MoveSnippetNode => t!("host.store.not_saved.move_snippet_node", error = error),
-        Change::NewAiProvider => t!("host.store.not_saved.new_ai_provider", error = error),
-        Change::SaveAiProvider => t!("host.store.not_saved.save_ai_provider", error = error),
-        Change::DeleteAiProvider => t!("host.store.not_saved.delete_ai_provider", error = error),
         Change::Batch => t!("host.store.not_saved.batch", error = error),
     }
 }
@@ -261,12 +258,6 @@ fn secret_failure(secret: &SecretRef, writing: bool) -> fn(&str) -> SharedString
         }
         (SecretRef::LoginRule { .. }, false) => {
             |error| t!("host.store.secret.login_rule_delete", error = error)
-        }
-        (SecretRef::AiKey { .. }, true) => {
-            |error| t!("host.store.secret.ai_key_write", error = error)
-        }
-        (SecretRef::AiKey { .. }, false) => {
-            |error| t!("host.store.secret.ai_key_delete", error = error)
         }
         // Kept in memory, which does not fail.
         (SecretRef::Temporary { .. }, _) => {

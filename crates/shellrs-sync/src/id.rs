@@ -64,8 +64,6 @@ pub enum Kind {
     Bookmark,
     SnippetCategory,
     Snippet,
-    /// A model service of the AI assistant.
-    AiProvider,
     /// An endpoint's sign-in password (SSH, Telnet).
     SecretPassword,
     /// A proxy's password.
@@ -81,8 +79,6 @@ pub enum Kind {
     /// What a Telnet host's login rule sends hidden; its id is the host's
     /// and the rule's (`login_rule_secret_id`).
     SecretLoginRule,
-    /// A model service's API key; its id is the service's.
-    SecretAiKey,
     Secret(String),
     Other(String),
 }
@@ -90,14 +86,13 @@ pub enum Kind {
 impl Kind {
     /// Every kind this version knows, in the order the app takes them in:
     /// what a record points at comes before it.
-    pub const KNOWN: [Kind; 15] = [
+    pub const KNOWN: [Kind; 13] = [
         Kind::Group,
         Kind::Credential,
         Kind::Host,
         Kind::Bookmark,
         Kind::SnippetCategory,
         Kind::Snippet,
-        Kind::AiProvider,
         Kind::SecretPassword,
         Kind::SecretProxy,
         Kind::SecretCredential,
@@ -105,7 +100,6 @@ impl Kind {
         Kind::SecretPrivateKey,
         Kind::SecretTotp,
         Kind::SecretLoginRule,
-        Kind::SecretAiKey,
     ];
 
     /// The kind written as `name`, or `None` when it is not shaped like a
@@ -126,7 +120,6 @@ impl Kind {
             "bookmark" => Self::Bookmark,
             "snippet_category" => Self::SnippetCategory,
             "snippet" => Self::Snippet,
-            "ai_provider" => Self::AiProvider,
             "secret.password" => Self::SecretPassword,
             "secret.proxy" => Self::SecretProxy,
             "secret.credential" => Self::SecretCredential,
@@ -134,7 +127,6 @@ impl Kind {
             "secret.private_key" => Self::SecretPrivateKey,
             "secret.totp" => Self::SecretTotp,
             "secret.login_rule" => Self::SecretLoginRule,
-            "secret.ai_key" => Self::SecretAiKey,
             secret if secret == "secret" || secret.starts_with("secret.") => {
                 Self::Secret(secret.to_owned())
             }
@@ -150,7 +142,6 @@ impl Kind {
             Self::Bookmark => "bookmark",
             Self::SnippetCategory => "snippet_category",
             Self::Snippet => "snippet",
-            Self::AiProvider => "ai_provider",
             Self::SecretPassword => "secret.password",
             Self::SecretProxy => "secret.proxy",
             Self::SecretCredential => "secret.credential",
@@ -158,9 +149,18 @@ impl Kind {
             Self::SecretPrivateKey => "secret.private_key",
             Self::SecretTotp => "secret.totp",
             Self::SecretLoginRule => "secret.login_rule",
-            Self::SecretAiKey => "secret.ai_key",
             Self::Secret(name) | Self::Other(name) => name,
         }
+    }
+
+    /// Whether this is a kind of a feature this fork removed (port
+    /// forwarding, the AI assistant's model services and their keys).
+    /// An older version may still sync such records; they are dropped
+    /// wherever they are met, never used, kept or passed on, and meeting
+    /// one is not an error. Every other unknown kind is kept and passed
+    /// on untouched, as before.
+    pub fn is_retired(&self) -> bool {
+        matches!(self.as_str(), "forward" | "ai_provider" | "secret.ai_key")
     }
 
     pub fn is_known(&self) -> bool {
@@ -179,7 +179,6 @@ impl Kind {
                 | Self::SecretPrivateKey
                 | Self::SecretTotp
                 | Self::SecretLoginRule
-                | Self::SecretAiKey
                 | Self::Secret(_)
         )
     }

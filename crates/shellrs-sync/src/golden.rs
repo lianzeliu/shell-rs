@@ -135,12 +135,19 @@ fn format_1_files_still_read_the_same() {
     assert_eq!(read.info.name, "MacBook Pro");
     let expected: Vec<Value> =
         serde_json::from_slice(&std::fs::read(dir().join("expected.json")).unwrap()).unwrap();
+    // The port forwards the files hold are a retired kind: dropped on
+    // reading, not kept or passed on; everything else reads as it did.
+    let expected: Vec<Value> = expected
+        .into_iter()
+        .filter(|record| {
+            !Kind::parse(record["kind"].as_str().unwrap()).is_some_and(|kind| kind.is_retired())
+        })
+        .collect();
     let got: Vec<Value> = read.records.values().map(RawRecord::to_json).collect();
     assert_eq!(got, expected);
-    // The port forwards the files hold are a kind this version does not
-    // know: read back untouched, as the expected records above show.
     assert!(
-        read.records
+        !read
+            .records
             .contains_key(&RecordKey::new(Kind::Other("forward".into()), "f1"))
     );
     // And what they hold still means the same to the app.

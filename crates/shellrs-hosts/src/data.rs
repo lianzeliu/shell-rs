@@ -14,14 +14,13 @@ use crate::secrets::{
 use super::database::{now_millis, now_seconds};
 use super::private_key::{is_kept_in, moved_key, write_key_file};
 use super::{
-    AiProvider, AuthKind, BookmarkSide, Credential, CredentialDraft, CredentialId, CredentialKind,
-    GroupDraft, GroupId, GroupPathError, GroupPlan, Host, HostConnection, HostDatabase, HostDraft,
-    HostGroup, HostId, HostLogin, HostLoginExt, HostNode, HostOs, JumpLogin, LoginRoute, NodeDrop,
-    Protocol, ProxyCommandLogin, ProxyLogin, PublicId, Route, SerialLine, Snippet, SnippetCategory,
+    AuthKind, BookmarkSide, Credential, CredentialDraft, CredentialId, CredentialKind, GroupDraft,
+    GroupId, GroupPathError, GroupPlan, Host, HostConnection, HostDatabase, HostDraft, HostGroup,
+    HostId, HostLogin, HostLoginExt, HostNode, HostOs, JumpLogin, LoginRoute, NodeDrop, Protocol,
+    ProxyCommandLogin, ProxyLogin, PublicId, Route, SerialLine, Snippet, SnippetCategory,
     SnippetScope, StoredData, TelnetLogin,
 };
 
-mod ai_providers;
 mod snippets;
 mod sync;
 
@@ -94,9 +93,6 @@ pub struct HostData {
     next_snippet_id: u64,
     snippet_categories: Vec<SnippetCategory>,
     next_snippet_category_id: u64,
-    /// The AI assistant's model services, in list order.
-    ai_providers: Vec<AiProvider>,
-    next_ai_provider_id: u64,
     /// `None` for a memory-only store, as used by tests.
     database: Option<HostDatabase>,
     /// Where passwords go: the keychain given to `with_secrets`, under a
@@ -183,9 +179,6 @@ pub enum Change {
     SaveSnippetCategory,
     DeleteSnippetCategory,
     MoveSnippetNode,
-    NewAiProvider,
-    SaveAiProvider,
-    DeleteAiProvider,
     Batch,
 }
 
@@ -356,8 +349,6 @@ impl HostData {
             next_snippet_id: 1,
             snippet_categories: Vec::new(),
             next_snippet_category_id: 1,
-            ai_providers: Vec::new(),
-            next_ai_provider_id: 1,
             database: None,
             secrets: Arc::new(TemporarySecretStore::new(Arc::new(NoSecretStore))),
             key_dir: None,
@@ -429,7 +420,6 @@ impl HostData {
             snippets,
             secret_edits,
             sync_pending,
-            ai_providers,
             legacy_servers,
         } = database.load()?;
         let sync_state = database.sync_state()?;
@@ -465,8 +455,6 @@ impl HostData {
                 .max()
                 .unwrap_or(0)
                 + 1,
-            next_ai_provider_id: ai_providers.iter().map(|p| p.id.0).max().unwrap_or(0) + 1,
-            ai_providers,
             credentials,
             snippets,
             snippet_categories,
@@ -487,14 +475,20 @@ impl HostData {
             capturing: RefCell::new(None),
             batch: RefCell::new(None),
             sync_revision: 0,
-            secret_edits,
+            // Bookkeeping an older version left for a removed feature's
+            // secrets (an AI model service's key) is dropped with it:
+            // the rows stay in the database, unread.
+            secret_edits: secret_edits
+                .into_iter()
+                .filter(|((kind, _), _)| {
+                    !shellrs_sync::Kind::parse(kind).is_some_and(|kind| kind.is_retired())
+                })
+                .collect(),
             sync_pending: sync_pending
                 .into_iter()
                 .filter_map(|(kind, id)| {
-                    Some(shellrs_sync::RecordKey::new(
-                        shellrs_sync::Kind::parse(&kind)?,
-                        id,
-                    ))
+                    let kind = shellrs_sync::Kind::parse(&kind)?;
+                    (!kind.is_retired()).then(|| shellrs_sync::RecordKey::new(kind, id))
                 })
                 .collect(),
             sync_state,
@@ -2663,10 +2657,11 @@ mod tests {
         );
     }
 
-    /// A database an older version wrote, port forwards and all, still
-    /// loads: the forwards table is left as it is, unread.
+    /// A database an older version wrote, port forwards and AI model
+    /// services and all, still loads: both retired tables are left as
+    /// they are, rows and all, unread. A fresh database has neither.
     #[test]
-    fn a_database_with_port_forwards_still_loads() {
+    fn a_database_with_retired_tables_still_loads() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         let database = HostDatabase::open(&path).unwrap();
@@ -2675,13 +2670,44 @@ mod tests {
             .unwrap();
         drop(database);
         let connection = rusqlite::Connection::open(&path).unwrap();
+        let tables: Vec<String> = connection
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(!tables.contains(&"forwards".to_string()), "{tables:?}");
+        assert!(!tables.contains(&"ai_providers".to_string()), "{tables:?}");
+        // As an older version's file has them, with a row in each.
         connection
-            .execute(
-                "INSERT INTO forwards (id, host_id, name, kind, bind_host, bind_port, \
-                 target_host, target_port, auto_start, sort_order, sync_id, edited_ms) \
-                 VALUES (5, 1, 'db', 'local', '127.0.0.1', 8080, 'db.internal', 3306, \
-                 1, 0, 'oldforward', 1)",
-                [],
+            .execute_batch(
+                "CREATE TABLE forwards (\
+                    id INTEGER PRIMARY KEY, host_id INTEGER NOT NULL, \
+                    name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, \
+                    bind_host TEXT NOT NULL, bind_port INTEGER NOT NULL, \
+                    target_host TEXT, target_port INTEGER, \
+                    auto_start INTEGER NOT NULL DEFAULT 0, \
+                    sort_order INTEGER NOT NULL DEFAULT 0, \
+                    sync_id TEXT NOT NULL DEFAULT '', \
+                    edited_ms INTEGER NOT NULL DEFAULT 0);\
+                 INSERT INTO forwards (id, host_id, name, kind, bind_host, bind_port, \
+                    target_host, target_port, auto_start, sort_order, sync_id, edited_ms) \
+                    VALUES (5, 1, 'db', 'local', '127.0.0.1', 8080, 'db.internal', 3306, \
+                    1, 0, 'oldforward', 1);\
+                 CREATE TABLE ai_providers (\
+                    id INTEGER PRIMARY KEY, public_id TEXT NOT NULL UNIQUE, \
+                    name TEXT NOT NULL, protocol TEXT NOT NULL, \
+                    base_url TEXT NOT NULL, models TEXT NOT NULL, \
+                    sort_order INTEGER NOT NULL DEFAULT 0, \
+                    edited_ms INTEGER NOT NULL DEFAULT 0, context_window INTEGER);\
+                 INSERT INTO ai_providers (id, public_id, name, protocol, base_url, \
+                    models, sort_order, edited_ms, context_window) \
+                    VALUES (1, 'p1', 'DeepSeek', 'openai', 'https://api.deepseek.com', \
+                    '[\"deepseek-chat\"]', 0, 5, 64000);\
+                 INSERT INTO sync_pending (kind, id) VALUES ('secret.ai_key', 'p1');\
+                 INSERT INTO secret_edits (kind, id, edited_ms) \
+                    VALUES ('secret.ai_key', 'p1', 5);",
             )
             .unwrap();
         connection
@@ -2692,6 +2718,19 @@ mod tests {
         let store = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
         assert_eq!(store.hosts().len(), 1);
         assert_eq!(store.host(HostId(1)).unwrap().name.as_ref(), "web");
+        assert!(store.sync_pending.is_empty());
+        assert!(store.secret_edits.is_empty());
+        drop(store);
+        // The retired rows are still there, untouched.
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        for table in ["forwards", "ai_providers"] {
+            let rows: i64 = connection
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(rows, 1, "{table}");
+        }
     }
 
     fn password_credential(store: &mut HostData, user: &str) -> CredentialId {

@@ -568,6 +568,50 @@ fn records_this_version_cannot_use_pass_through() {
     assert_eq!(a.data(), b.data());
 }
 
+/// Records of removed features an older version synced — a port
+/// forward, an AI model service and its key — are dropped: not given
+/// to the app, not parked with a warning, and not written back, so
+/// they do not travel on. The rest syncs as ever.
+#[test]
+fn records_of_removed_features_are_dropped() {
+    let (store, keys, mut a, mut b) = setup();
+    let c = "cccccccccccccccc";
+    let fields = crate::wire::write_into(&host("web", None), None);
+    let planted = json!({"format": 1, "min_reader": 1, "device": {"id": c},
+    "clock": [START, 0], "records": [
+        {"kind": "host", "id": "h1", "v": [START, 0, c], "data": fields},
+        {"kind": "forward", "id": "f1", "v": [START, 0, c], "data":
+            {"host": "h1", "name": "db", "kind": "local", "bind_host": "127.0.0.1",
+             "bind_port": 8080, "target_host": "db.internal", "target_port": 3306,
+             "sort_order": 0}},
+        {"kind": "ai_provider", "id": "p1", "v": [START, 0, c], "data":
+            {"name": "DeepSeek", "protocol": "openai",
+             "base_url": "https://api.deepseek.com", "models": ["deepseek-chat"],
+             "sort_order": 0, "context_window": null}},
+        {"kind": "secret.ai_key", "id": "p1", "v": [START, 0, c],
+         "data": {"value": "sk-test-key"}},
+        {"kind": "forward", "id": "f2", "v": [START, 0, c], "deleted": true}
+    ]});
+    plant(&store, &keys, 'c', planted);
+    let (report, _) = b.sync(&store);
+    assert_eq!(b.data().len(), 1, "only the host");
+    assert!(
+        report.warnings.is_empty(),
+        "no warning for a retired record: {:?}",
+        report.warnings
+    );
+    let file = read_file(&store, &keys, b.state.device());
+    assert_eq!(file.records.len(), 1, "nothing retired written back");
+    assert!(file.records.contains_key(&key(Kind::Host, "h1")));
+
+    // A meets them in C's file too, and in B's file there are none.
+    let (report, _) = a.sync(&store);
+    assert_eq!(a.data(), b.data());
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let file = read_file(&store, &keys, a.state.device());
+    assert_eq!(file.records.len(), 1);
+}
+
 #[test]
 fn a_device_joining_can_take_the_others_records_only() {
     let (store, _, mut a, mut b) = setup();

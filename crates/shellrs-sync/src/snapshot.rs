@@ -130,10 +130,14 @@ pub(crate) fn decode(bytes: &[u8], device: &DeviceId) -> Result<Snapshot, Decode
         .and_then(Value::as_array)
         .ok_or_else(|| corrupt("no records"))?
     {
-        join(
-            &mut records,
-            RawRecord::from_json(value).map_err(DecodeError::Corrupt)?,
-        );
+        let record = RawRecord::from_json(value).map_err(DecodeError::Corrupt)?;
+        // A record of a removed feature (a port forward, an AI model
+        // service or its key) an older version synced: dropped, not
+        // kept or passed on, and no error. Other unknown kinds are
+        // kept untouched, as before.
+        if !record.key.kind.is_retired() {
+            join(&mut records, record);
+        }
     }
     Ok(Snapshot {
         info: DeviceInfo {

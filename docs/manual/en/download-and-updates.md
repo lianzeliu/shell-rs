@@ -20,7 +20,7 @@ Download the package for your system and processor from [GitHub Releases](https:
 
 ShellRS checks for a new version 30 seconds after it starts, then every 6 hours. When there is one, it downloads and verifies it in the background, and then a green update button appears at the top right of the title bar.
 
-**Restarting closes connections and stops transfers and port forwards.** Resume progress is preserved. Check the affected items in the dialog before confirming.
+**Restarting closes connections and stops transfers.** Resume progress is preserved. Check the affected items in the dialog before confirming.
 
 1. Click the green update button. Select “What’s new” to read the changelog.
 2. Choose “Restart to update”. After confirmation ShellRS installs the new version and reopens.

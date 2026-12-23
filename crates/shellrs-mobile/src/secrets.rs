@@ -39,9 +39,6 @@ pub enum SecretRef {
     /// host's public id and the rule's id. The desktop's; the phone only
     /// keeps it for sync.
     LoginRule { host: String, rule: String },
-    /// The API key of a model service of the AI assistant, by the
-    /// service's public id.
-    AiKey { provider: String },
     /// The password of a connection that is not saved, by an id the app
     /// gave it. The core keeps it in memory only: the keychain never sees
     /// it.
@@ -77,9 +74,6 @@ impl From<&ssh::SecretRef> for SecretRef {
                 host: host.clone(),
                 rule: rule.clone(),
             },
-            ssh::SecretRef::AiKey { provider } => Self::AiKey {
-                provider: provider.clone(),
-            },
             ssh::SecretRef::Temporary { host } => Self::Temporary { host: *host },
             ssh::SecretRef::SyncKeyring => Self::SyncKeyring,
             ssh::SecretRef::SyncLogin => Self::SyncLogin,
@@ -96,7 +90,6 @@ impl From<SecretRef> for ssh::SecretRef {
             SecretRef::Proxy { user, host, port } => Self::proxy(user, host, port),
             SecretRef::Totp { host } => Self::totp(host),
             SecretRef::LoginRule { host, rule } => Self::login_rule(host, rule),
-            SecretRef::AiKey { provider } => Self::ai_key(provider),
             SecretRef::Temporary { host } => Self::temporary(host),
             SecretRef::SyncKeyring => Self::SyncKeyring,
             SecretRef::SyncLogin => Self::SyncLogin,
@@ -244,12 +237,6 @@ mod tests {
                 host: "Jwg5rHvXCxw89paM".into()
             }),
             "totp:Jwg5rHvXCxw89paM"
-        );
-        assert_eq!(
-            account_for(SecretRef::AiKey {
-                provider: "Jwg5rHvXCxw89paM".into()
-            }),
-            "ai_key:Jwg5rHvXCxw89paM"
         );
         assert_eq!(account_for(SecretRef::Temporary { host: 7 }), "temporary:7");
         assert_eq!(account_for(SecretRef::SyncKeyring), "sync:keyring");
