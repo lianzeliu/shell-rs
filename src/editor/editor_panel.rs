@@ -13,7 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{EditorId, EditorKey, cursor_label, format_label, indentation, language_for};
-use crate::app::{CatalogIcon, EDITOR_CONTEXT, EditorAction, EditorCommand, EditorShortcut};
+use crate::app::{CatalogIcon, EDITOR_CONTEXT, EditorCommand, EditorShortcut};
 use crate::explorer::{ExplorerId, ExplorerPanel, FileLocation};
 use crate::host::{Host, HostId};
 use crate::i18n::t;
@@ -72,9 +72,6 @@ pub struct EditorPanel {
     /// Close the window once the save under way succeeds (保存 when closing).
     close_after_save: bool,
     cursor: Position,
-    /// The workspace's focus handle, which commands from dialogs and
-    /// buttons are dispatched on.
-    dispatch: FocusHandle,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -86,7 +83,6 @@ impl EditorPanel {
         source: EditorSource,
         location: FileLocation,
         file: TextFile,
-        dispatch: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -127,7 +123,6 @@ impl EditorPanel {
             phase: Phase::Idle,
             close_after_save: false,
             cursor: Position::default(),
-            dispatch,
             _task: None,
             _subscriptions: subscriptions,
         }
@@ -203,13 +198,16 @@ impl EditorPanel {
             }
             EditorCommand::Reload => {
                 if self.dirty {
-                    let action = EditorAction::new(self.id, EditorCommand::ReloadConfirmed);
-                    let dispatch = self.dispatch.clone();
+                    let editor = cx.weak_entity();
                     confirm_danger(
                         t!("editor.reload.title", name = self.name()),
                         Some(t!("editor.reload.description")),
                         t!("editor.command.reload"),
-                        std::rc::Rc::new(move |window, cx| send(&dispatch, &action, window, cx)),
+                        std::rc::Rc::new(move |window, cx| {
+                            let _ = editor.update(cx, |editor, cx| {
+                                editor.execute(EditorCommand::ReloadConfirmed, window, cx)
+                            });
+                        }),
                         window,
                         cx,
                     );
@@ -218,8 +216,16 @@ impl EditorPanel {
                 }
             }
             EditorCommand::ReloadConfirmed => self.reload(window, cx),
-            // The workspace closes the window.
-            EditorCommand::Close | EditorCommand::CloseConfirmed => {}
+            EditorCommand::Close => {
+                if self.dirty {
+                    self.confirm_close(window, cx);
+                } else {
+                    cx.emit(EditorPanelEvent::CloseRequested(self.id));
+                }
+            }
+            EditorCommand::CloseConfirmed => {
+                cx.emit(EditorPanelEvent::CloseRequested(self.id));
+            }
             EditorCommand::CopyPath => {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.location.path()))
             }
@@ -332,13 +338,16 @@ impl EditorPanel {
                 } else {
                     t!("editor.changed.local")
                 };
-                let action = EditorAction::new(self.id, EditorCommand::Overwrite { close });
-                let dispatch = self.dispatch.clone();
+                let editor = cx.weak_entity();
                 confirm_danger(
                     t!("editor.changed.title", name = name),
                     Some(description),
                     t!("editor.changed.overwrite"),
-                    std::rc::Rc::new(move |window, cx| send(&dispatch, &action, window, cx)),
+                    std::rc::Rc::new(move |window, cx| {
+                        let _ = editor.update(cx, |editor, cx| {
+                            editor.execute(EditorCommand::Overwrite { close }, window, cx)
+                        });
+                    }),
                     window,
                     cx,
                 );
@@ -430,9 +439,7 @@ impl EditorPanel {
     /// them, throw them away, or keep the window.
     pub fn confirm_close(&self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name();
-        let dispatch = self.dispatch.clone();
-        let save = EditorAction::new(self.id, EditorCommand::SaveAndClose);
-        let discard = EditorAction::new(self.id, EditorCommand::CloseConfirmed);
+        let editor = cx.weak_entity();
         let focus = self.state.read(cx).focus_handle(cx);
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
@@ -451,10 +458,16 @@ impl EditorPanel {
                                 .danger()
                                 .label(t!("editor.close.discard"))
                                 .on_click({
-                                    let (dispatch, discard) = (dispatch.clone(), discard.clone());
+                                    let editor = editor.clone();
                                     move |_, window, cx| {
                                         window.close_dialog(cx);
-                                        send(&dispatch, &discard, window, cx);
+                                        let _ = editor.update(cx, |editor, cx| {
+                                            editor.execute(
+                                                EditorCommand::CloseConfirmed,
+                                                window,
+                                                cx,
+                                            )
+                                        });
                                     }
                                 }),
                         )
@@ -467,9 +480,11 @@ impl EditorPanel {
                         ),
                 )
                 .on_ok({
-                    let (dispatch, save) = (dispatch.clone(), save.clone());
+                    let editor = editor.clone();
                     move |_, window, cx| {
-                        send(&dispatch, &save, window, cx);
+                        let _ = editor.update(cx, |editor, cx| {
+                            editor.execute(EditorCommand::SaveAndClose, window, cx)
+                        });
                         true
                     }
                 })
@@ -510,10 +525,11 @@ impl EditorPanel {
             Phase::Idle if self.dirty => Some((t!("editor.state.modified"), cx.theme().warning)),
             Phase::Idle => None,
         };
+        let editor = cx.weak_entity();
         let command = |command: EditorCommand| {
-            let (dispatch, action) = (self.dispatch.clone(), EditorAction::new(id, command));
+            let editor = editor.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                send(&dispatch, &action, window, cx)
+                let _ = editor.update(cx, |editor, cx| editor.execute(command, window, cx));
             }
         };
         h_flex()
@@ -582,15 +598,6 @@ impl EditorPanel {
     }
 }
 
-/// Dispatch an editor command on the workspace, after the current update:
-/// from a dialog or a button, where nothing in the editor may hold focus.
-fn send(dispatch: &FocusHandle, action: &EditorAction, window: &mut Window, cx: &mut App) {
-    let (focus, action) = (dispatch.clone(), action.clone());
-    window.defer(cx, move |window, cx| {
-        focus.dispatch_action(&action, window, cx)
-    });
-}
-
 impl EventEmitter<EditorPanelEvent> for EditorPanel {}
 
 impl Focusable for EditorPanel {
@@ -607,10 +614,7 @@ impl Render for EditorPanel {
         } else {
             self.name().into()
         };
-        let (dispatch, close) = (
-            self.dispatch.clone(),
-            EditorAction::new(id, EditorCommand::Close),
-        );
+        let editor = cx.weak_entity();
         v_flex()
             .id(("editor", id.0))
             .test_support()
@@ -618,12 +622,9 @@ impl Render for EditorPanel {
             // The workspace handles editor commands, but it lives in the
             // main window: shortcuts pressed here (Esc, ⌘W, ⌘S) are
             // forwarded to it, deferred like button commands.
-            .on_action({
-                let dispatch = self.dispatch.clone();
-                move |action: &EditorShortcut, window, cx| {
-                    send(&dispatch, &EditorAction::new(id, action.0), window, cx)
-                }
-            })
+            .on_action(cx.listener(|this, action: &EditorShortcut, window, cx| {
+                this.execute(action.0, window, cx)
+            }))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
@@ -636,7 +637,11 @@ impl Render for EditorPanel {
             .child(
                 div().border_b_1().border_color(cx.theme().border).child(
                     TitleBar::new()
-                        .on_close_window(move |_, window, cx| send(&dispatch, &close, window, cx))
+                        .on_close_window(move |_, window, cx| {
+                            let _ = editor.update(cx, |editor, cx| {
+                                editor.execute(EditorCommand::Close, window, cx)
+                            });
+                        })
                         .child(
                             div()
                                 .id(("editor-title", id.0))

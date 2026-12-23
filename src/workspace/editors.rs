@@ -126,9 +126,7 @@ impl Workspace {
         let file = Rc::try_unwrap(file).unwrap_or_else(|file| (*file).clone());
         let id = EditorId(self.next_editor_id);
         self.next_editor_id += 1;
-        let dispatch = self.focus_handle.clone();
-        let editor =
-            cx.new(|cx| EditorPanel::new(id, source, location, file, dispatch, window, cx));
+        let editor = cx.new(|cx| EditorPanel::new(id, source, location, file, window, cx));
         let subscription = cx.subscribe_in(&editor, window, Self::on_editor_event);
         self._subscriptions.push(subscription);
         self.editors.insert(id, editor.clone());
@@ -262,7 +260,8 @@ impl Workspace {
                     let _ = handle.update(cx, |_, window, cx| {
                         let editor = editor.clone();
                         window.defer(cx, move |window, cx| {
-                            editor.update(cx, |editor, cx| editor.confirm_close(window, cx))
+                            editor.update(cx, |editor, cx| editor.confirm_close(window, cx));
+                            window.refresh();
                         });
                     });
                 }
