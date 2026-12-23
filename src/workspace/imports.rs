@@ -7,7 +7,6 @@ use std::rc::Rc;
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
-use crate::analytics::Counter;
 use crate::app::{
     ImportElecterm, ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig,
     ImportTabby, ImportXshell,
@@ -113,15 +112,6 @@ impl Workspace {
         if outcome.hosts == 0 {
             return;
         }
-        self.count(match outcome.source {
-            ImportSource::SshConfig => Counter::ImportSshConfig,
-            ImportSource::KnownHosts => Counter::ImportKnownHosts,
-            ImportSource::Tabby => Counter::ImportTabby,
-            ImportSource::Xshell => Counter::ImportXshell,
-            ImportSource::MobaXterm => Counter::ImportMobaXterm,
-            ImportSource::SecureCrt => Counter::ImportSecureCrt,
-            ImportSource::Electerm => Counter::ImportElecterm,
-        });
         if outcome.failed {
             return;
         }

@@ -10,7 +10,6 @@ use std::time::Duration;
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
-use crate::analytics::Counter;
 use crate::connection::RememberedSecrets;
 use crate::host::{HostId, LinkKind, SshLink};
 use crate::i18n::t;
@@ -19,6 +18,16 @@ use crate::instance::OpenLink;
 use super::workspace_view::Workspace;
 
 impl Workspace {
+    /// 设置 › 关于 › 官网.
+    pub(super) fn on_open_website(
+        &mut self,
+        _: &crate::app::OpenWebsite,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.open_url(crate::app::WEBSITE);
+    }
+
     /// Bring the window forward whenever ShellRS is opened while it is
     /// already running, and open the links it was opened with. The second
     /// copy only passes the word on and exits: two of them on one data
@@ -113,7 +122,6 @@ impl Workspace {
         crate::app::bring_forward(window, cx);
         for folder in folders {
             self.open_local_terminal_in(folder, window, cx);
-            self.count(Counter::LocalTerminal);
         }
     }
 

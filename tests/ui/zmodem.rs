@@ -7,8 +7,6 @@ use std::path::PathBuf;
 
 use shellrs::app::{ReceiveWithXmodem, ReceiveWithYmodem, SendWithXmodem, SendWithYmodem};
 
-use shellrs::analytics::{Analytics, Counter, Signal};
-
 const TERMINAL: RemoteTerminalId = RemoteTerminalId(INITIAL_WEB_TERMINAL);
 
 /// The seeded workspace, its web-01 terminal running `rz` when it is typed.
@@ -18,19 +16,11 @@ fn open(
     WindowHandle<Root>,
     Entity<Workspace>,
     Arc<FakeTerminalFactory>,
-    mpsc::Receiver<Signal>,
 ) {
     let factory = Arc::new(FakeTerminalFactory::rz());
     let (handle, workspace) =
         open_workspace_with_remote_factory(cx, HostStore::seed(), factory.clone());
-    let (sender, signals) = mpsc::channel();
-    cx.update_window(handle.into(), |_, window, cx| {
-        workspace.update(cx, |workspace, cx| {
-            workspace.set_analytics(Analytics::new(sender, true), window, cx)
-        });
-    })
-    .unwrap();
-    (handle, workspace, factory, signals)
+    (handle, workspace, factory)
 }
 
 fn screen(workspace: &Entity<Workspace>, cx: &App) -> String {
@@ -42,24 +32,6 @@ fn screen(workspace: &Entity<Workspace>, cx: &App) -> String {
         .terminal()
         .read(cx)
         .screen_text(cx)
-}
-
-/// File transfers counted, the seeded terminals' connections aside.
-fn counted(signals: &mpsc::Receiver<Signal>) -> Vec<Counter> {
-    signals
-        .try_iter()
-        .filter_map(|signal| match signal {
-            Signal::Count(
-                counter @ (Counter::ZmodemUpload
-                | Counter::ZmodemDownload
-                | Counter::XmodemUpload
-                | Counter::XmodemDownload
-                | Counter::YmodemUpload
-                | Counter::YmodemDownload),
-            ) => Some(counter),
-            _ => None,
-        })
-        .collect()
 }
 
 async fn running(
@@ -115,7 +87,7 @@ async fn rz_asks_for_the_files_to_upload_and_takes_only_ctrl_c(cx: &mut TestAppC
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("notes.txt");
     std::fs::write(&file, b"hello").unwrap();
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     start_rz(cx, handle, &workspace).await;
     cx.simulate_path_prompt_response(|options| {
         assert!(options.files && options.multiple && !options.directories);
@@ -127,7 +99,6 @@ async fn rz_asks_for_the_files_to_upload_and_takes_only_ctrl_c(cx: &mut TestAppC
             && screen(&workspace, cx).contains("正在用 ZMODEM 上传，按 Ctrl+C 取消")
     })
     .await;
-    assert_eq!(counted(&signals), [Counter::ZmodemUpload]);
 
     // Keys would land in the transfer: only Ctrl+C means anything.
     let typed = factory.written_text();
@@ -147,7 +118,7 @@ async fn rz_asks_for_the_files_to_upload_and_takes_only_ctrl_c(cx: &mut TestAppC
 
 #[gpui_kit::test]
 async fn choosing_nothing_cancels_rz(cx: &mut TestAppContext) {
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     start_rz(cx, handle, &workspace).await;
     cx.simulate_path_prompt_response(|_| None);
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
@@ -155,7 +126,6 @@ async fn choosing_nothing_cancels_rz(cx: &mut TestAppContext) {
     })
     .await;
     assert!(factory.data().starts_with(&[0x18; 10]));
-    assert!(counted(&signals).is_empty());
 }
 
 /// Drop `paths` on web-01's terminal.
@@ -181,7 +151,7 @@ async fn files_dropped_on_a_remote_terminal_go_up_without_asking(cx: &mut TestAp
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("dropped.txt");
     std::fs::write(&file, b"dropped").unwrap();
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     running(cx, handle, &workspace).await;
 
     // A folder alone is refused: ZMODEM sends files.
@@ -199,7 +169,6 @@ async fn files_dropped_on_a_remote_terminal_go_up_without_asking(cx: &mut TestAp
     .await;
     assert_eq!(factory.written_text(), "rz\r");
     assert!(!cx.did_prompt_for_paths());
-    assert_eq!(counted(&signals), [Counter::ZmodemUpload]);
 }
 
 /// Choose `action` from web-01's terminal menu.
@@ -220,7 +189,7 @@ async fn an_xmodem_upload_waits_for_the_receiver_and_ctrl_c_stops_it(cx: &mut Te
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("firmware.bin");
     std::fs::write(&file, [0x5a; 300]).unwrap();
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     running(cx, handle, &workspace).await;
 
     from_the_menu(cx, handle, SendWithXmodem);
@@ -233,7 +202,6 @@ async fn an_xmodem_upload_waits_for_the_receiver_and_ctrl_c_stops_it(cx: &mut Te
         screen(&workspace, cx).contains("正在用 XMODEM 上传，按 Ctrl+C 取消")
     })
     .await;
-    assert_eq!(counted(&signals), [Counter::XmodemUpload]);
     // Nothing goes before the receiver asks.
     assert!(factory.data().is_empty());
 
@@ -261,7 +229,7 @@ async fn an_xmodem_upload_waits_for_the_receiver_and_ctrl_c_stops_it(cx: &mut Te
 #[gpui_kit::test]
 async fn a_ymodem_download_goes_to_a_folder_and_asks_the_sender_to_start(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     running(cx, handle, &workspace).await;
 
     from_the_menu(cx, handle, ReceiveWithYmodem);
@@ -274,7 +242,6 @@ async fn a_ymodem_download_goes_to_a_folder_and_asks_the_sender_to_start(cx: &mu
         screen(&workspace, cx).contains(&started) && factory.data().starts_with(b"C")
     })
     .await;
-    assert_eq!(counted(&signals), [Counter::YmodemDownload]);
 
     // One transfer at a time.
     from_the_menu(cx, handle, SendWithYmodem);
@@ -286,7 +253,6 @@ async fn a_ymodem_download_goes_to_a_folder_and_asks_the_sender_to_start(cx: &mu
         window.notifications(cx).len() == 1
     })
     .await;
-    assert!(counted(&signals).is_empty());
 }
 
 #[gpui_kit::test]
@@ -295,14 +261,13 @@ async fn an_xmodem_download_asks_for_the_file_and_choosing_nothing_starts_nothin
 ) {
     let folder = tempfile::tempdir().unwrap();
     let target = folder.path().join("dump.bin");
-    let (handle, workspace, factory, signals) = open(cx);
+    let (handle, workspace, factory) = open(cx);
     running(cx, handle, &workspace).await;
 
     from_the_menu(cx, handle, SendWithYmodem);
     cx.simulate_path_prompt_response(|_| None);
     cx.run_until_parked();
     assert!(!cx.read(|cx| screen(&workspace, cx)).contains("YMODEM"));
-    assert!(counted(&signals).is_empty());
 
     // XMODEM sends no name: the user names the file, in Downloads first.
     from_the_menu(cx, handle, ReceiveWithXmodem);
@@ -315,7 +280,6 @@ async fn an_xmodem_download_asks_for_the_file_and_choosing_nothing_starts_nothin
         screen(&workspace, cx).contains(&started) && factory.data().starts_with(b"C")
     })
     .await;
-    assert_eq!(counted(&signals), [Counter::XmodemDownload]);
     // Made once the first block comes.
     assert!(!target.exists());
 }

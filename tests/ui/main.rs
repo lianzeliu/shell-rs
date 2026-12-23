@@ -7,7 +7,6 @@
 
 mod support;
 
-mod analytics;
 mod app_lock;
 mod closing;
 mod compose;
@@ -30,7 +29,6 @@ mod network;
 mod open_with;
 mod processes;
 mod projects;
-mod promotion;
 mod quit;
 mod serial;
 mod services;
@@ -44,6 +42,5 @@ mod terminal;
 mod terminal_groups;
 mod tmux;
 mod transfer;
-mod update;
 mod workspace;
 mod zmodem;

@@ -8,7 +8,6 @@ use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use super::Workspace;
-use crate::analytics::Counter;
 use crate::app::{ExportGroupSshConfig, ExportSshConfig};
 use crate::host::export::{ExportWords, hosts_to_export, ssh_config};
 use crate::host::{GroupId, ProxyKind, join_sentences};
@@ -85,9 +84,8 @@ impl Workspace {
                     async move { std::fs::write(path, text) }
                 })
                 .await;
-            this.update_in(cx, |this, window, cx| match written {
+            this.update_in(cx, |_this, window, cx| match written {
                 Ok(()) => {
-                    this.count(Counter::ExportSshConfig);
                     let mut said = vec![t!("host.export.saved_to", path = shown(&path))];
                     if exported.left_out > 0 {
                         said.push(tn!("host.export.left_out", exported.left_out));

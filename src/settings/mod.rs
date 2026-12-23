@@ -21,12 +21,11 @@ mod title_bar_buttons;
 pub use apply::apply;
 pub use compact::CompactMode;
 pub use model::{
-    AnalyticsSettings, AppSettings, Appearance, BackgroundImageSettings, Choice,
-    DEFAULT_BACKGROUND_OPACITY, DEFAULT_INTERFACE_FONT_SIZE, INTERFACE_FONT_SIZE_RANGE,
-    InterfaceLanguage, InterfaceSettings, LocalTerminalSettings, NotificationSettings,
-    SidebarTools, SidebarWidths, SyncLocation, SyncSettings, TerminalBackgroundSettings,
-    TerminalFontSettings, TerminalHighlightSettings, TerminalThemeSettings, TitleBarButton,
-    TitleBarButtons, UpdateSettings, WindowSettings,
+    AppSettings, Appearance, BackgroundImageSettings, Choice, DEFAULT_BACKGROUND_OPACITY,
+    DEFAULT_INTERFACE_FONT_SIZE, INTERFACE_FONT_SIZE_RANGE, InterfaceLanguage, InterfaceSettings,
+    LocalTerminalSettings, NotificationSettings, SidebarTools, SidebarWidths, SyncLocation,
+    SyncSettings, TerminalBackgroundSettings, TerminalFontSettings, TerminalHighlightSettings,
+    TerminalThemeSettings, TitleBarButton, TitleBarButtons, WindowSettings,
 };
 pub use settings_panel::SettingsPanel;
 pub use store::{SettingsProblem, SettingsStore, SettingsStoreEvent};

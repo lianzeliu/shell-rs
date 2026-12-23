@@ -27,7 +27,6 @@ use super::closing::Ask;
 use super::editors::describe_files;
 use super::front::follow_focus;
 use super::legacy::LegacyTab;
-use crate::analytics::{Analytics, AnalyticsServices, Counter};
 use crate::app::ExplorerDispatch as _;
 use crate::app::{
     CenterTab, ClearTerminal, CloseActiveTab, CloseEndedTerminal, CloseExplorer,
@@ -51,9 +50,7 @@ use crate::connection::{
 };
 use crate::credential::CredentialPanel;
 use crate::editor::{EditorId, EditorPanel};
-use crate::explorer::{
-    ExplorerId, ExplorerPanel, ExplorerPanelEvent, PreviewKind, confirm_close_transfer,
-};
+use crate::explorer::{ExplorerId, ExplorerPanel, ExplorerPanelEvent, confirm_close_transfer};
 use crate::host::{
     ConnectionState, Dependents, GroupId, Host, HostConnection, HostId, HostLogin, HostNode,
     HostPanel, HostStore, HostStoreEvent, SavedTerminal, SavedTerminalId, confirm_delete_group,
@@ -62,14 +59,13 @@ use crate::host::{
 };
 use crate::i18n::t;
 use crate::instance::InstanceServer;
-use crate::promotion::{PromotionServices, Promotions};
 use crate::settings::{
     Appearance, DEFAULT_INTERFACE_FONT_SIZE, InterfaceSettings, SettingsPanel, SettingsStore,
     SettingsStoreEvent, WindowSettings,
 };
 use crate::sftp::{
     SftpRoute, SharedLocalDirectoryProvider, SharedSftpTransportProvider, SshSftpTransportProvider,
-    SystemLocalDirectoryProvider, TransferDirection,
+    SystemLocalDirectoryProvider,
 };
 use crate::shared::{TabStrip, commit_footer, confirm_danger, open_rename_tab_dialog};
 use crate::ssh::{
@@ -85,7 +81,6 @@ use crate::terminal::{
     SharedTerminalTransportFactory, TerminalCopy, TerminalInput, TerminalInputEvent, TerminalPanel,
     TerminalPanelEvent, TerminalView, character_count,
 };
-use crate::update::{UpdateServices, Updater, UpdaterEvent};
 
 use super::{
     compose::COMPOSE_HEIGHT,
@@ -215,20 +210,11 @@ pub struct Workspace {
     /// tests never listen on the real socket.
     pub(super) instance_server: Option<InstanceServer>,
     pub(super) locked_links: Vec<crate::instance::OpenLink>,
-    /// Looks for, downloads and installs newer versions. Without services
-    /// in UI tests, so it never reaches the network unless a test hands it
-    /// fakes.
-    pub(super) updater: Entity<Updater>,
-    /// 开始页的推广, read while the start page shows.
-    pub(super) promotions: Entity<Promotions>,
     /// 同步. Without services in UI tests, so it never reaches a folder
     /// unless a test hands it a store.
     pub(super) sync: Entity<SyncService>,
     /// 应用 › 网络. Without a keychain and a network in UI tests.
     pub(super) network: super::network::NetworkServices,
-    /// 匿名使用统计. Production only, like the instance server: UI tests
-    /// hand in one that only records.
-    pub(super) analytics: Option<super::analytics::Reporting>,
     local_terminal_provider: SharedLocalTerminalTransportProvider,
     host_terminals: HostTerminalTransports,
     sftp_provider: SharedSftpTransportProvider,
@@ -361,20 +347,9 @@ impl Workspace {
             super::network::NetworkServices::system(this.settings.read(cx).settings().network);
         let proxy = network.proxy.clone();
         this.set_network_services(network);
-        let bundle = cx.app_path().ok();
-        this.updater.update(cx, |updater, cx| {
-            updater.set_services(UpdateServices::system(bundle, proxy.clone()), cx);
-            updater.start(cx);
-        });
         this.sync.update(cx, |sync, cx| {
-            sync.set_services(crate::sync::system_services(proxy.clone()), cx)
+            sync.set_services(crate::sync::system_services(proxy), cx)
         });
-        this.set_promotion_services(PromotionServices::system(proxy.clone()), cx);
-        if let Some(services) = AnalyticsServices::system(proxy) {
-            let enabled = this.settings.read(cx).settings().analytics.enabled;
-            this.set_analytics(Analytics::start(services, enabled), window, cx);
-            this.report_started(cx);
-        }
         this
     }
 
@@ -442,10 +417,7 @@ impl Workspace {
             telnet: telnet_terminal_provider,
             serial: serial_terminal_provider,
         };
-        let promotions = cx.new(|_| Promotions::new());
-        let recent = cx.new(|cx| {
-            RecentHosts::new(store.clone(), promotions.clone(), focus_handle.clone(), cx)
-        });
+        let recent = cx.new(|cx| RecentHosts::new(store.clone(), focus_handle.clone(), cx));
         let compose =
             cx.new(|cx| ComposePane::new(store.clone(), focus_handle.clone(), window, cx));
         let (dock_area, skin) = WorkspaceDockSkin::dock_area(
@@ -457,13 +429,6 @@ impl Workspace {
             cx,
         );
         let host_panel = cx.new(|cx| HostPanel::new(store.clone(), window, cx));
-        let update_settings = settings.read(cx).settings().update.clone();
-        let updater = cx.new(|cx| {
-            let mut updater = Updater::new();
-            updater.set_automatic(update_settings.automatic, cx);
-            updater.set_channel(update_settings.channel, cx);
-            updater
-        });
         let network =
             super::network::NetworkServices::offline(settings.read(cx).settings().network);
         let sync_location = settings.read(cx).settings().sync.location.clone();
@@ -546,9 +511,7 @@ impl Workspace {
                     this.store.read(cx).forget_kept_outputs();
                 }
                 this.sync_network(cx);
-                this.sync_updater(cx);
                 this.follow_sync_settings(cx);
-                this.sync_analytics(window, cx);
                 if !settings
                     .read(cx)
                     .settings()
@@ -566,13 +529,6 @@ impl Workspace {
                     settings.read(cx).settings().interface.compact_mode,
                 ));
             }),
-            cx.subscribe_in(
-                &updater,
-                window,
-                |this, _, event: &UpdaterEvent, window, cx| {
-                    this.on_updater_event(event, window, cx)
-                },
-            ),
             cx.subscribe_in(&sync, window, |this, _, event: &SyncEvent, window, cx| {
                 this.on_sync_event(event, window, cx)
             }),
@@ -763,10 +719,7 @@ impl Workspace {
             settings,
             instance_server: None,
             locked_links: Vec::new(),
-            updater,
-            promotions,
             sync,
-            analytics: None,
             network,
             local_terminal_provider,
             host_terminals,
@@ -1014,10 +967,6 @@ impl Workspace {
         &self.settings
     }
 
-    pub fn updater(&self) -> &Entity<Updater> {
-        &self.updater
-    }
-
     pub fn sync(&self) -> &Entity<SyncService> {
         &self.sync
     }
@@ -1068,8 +1017,6 @@ impl Workspace {
         if empty && !was_empty {
             self.recent
                 .update(cx, |recent, cx| recent.clear_selection(cx));
-            self.promotions
-                .update(cx, |promotions, cx| promotions.page_shown(cx));
             let page = self.recent.read(cx).focus_handle(cx);
             window.focus(&page, cx);
         }
@@ -1637,7 +1584,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.open_local_terminal(None, window, cx);
-        self.count(Counter::LocalTerminal);
     }
 
     /// Open a local terminal tab: in the home folder, or a saved terminal's
@@ -1732,7 +1678,6 @@ impl Workspace {
         }
         self.settings_window = None;
         let store = self.settings.clone();
-        let updater = self.updater.clone();
         let sync = self.sync.clone();
         // Window geometry is a platform boundary; `px` is the API's unit.
         // Centered on the main window, sized for the two columns.
@@ -1748,7 +1693,7 @@ impl Workspace {
         };
         let mut view = None;
         let opened = cx.open_window(options, |window, cx| {
-            let panel = cx.new(|cx| SettingsPanel::new(store, updater, sync, window, cx));
+            let panel = cx.new(|cx| SettingsPanel::new(store, sync, window, cx));
             window.set_window_title(&t!("settings.tab.title"));
             window.activate_window();
             panel.update(cx, |panel, cx| panel.show(window, cx));
@@ -2006,10 +1951,6 @@ impl Workspace {
             return;
         }
         match action.command() {
-            ExplorerCommand::Enqueue(job) => self.count(match job.direction() {
-                TransferDirection::Upload => Counter::Upload,
-                TransferDirection::Download => Counter::Download,
-            }),
             // Saved like any setting, for every tab and the next launch.
             ExplorerCommand::RememberDownloadFolder { path } => {
                 self.settings.update(cx, |settings, cx| {
@@ -2031,24 +1972,6 @@ impl Workspace {
                         cx,
                     )
                 })
-            }
-            // The sidebar's 文件 has no 查找文件 to count.
-            ExplorerCommand::FindFiles
-                if panel.read(cx).connection_state() == ConnectionState::Connected
-                    && !panel.read(cx).is_sidebar() =>
-            {
-                self.count(Counter::SftpFind)
-            }
-            ExplorerCommand::OpenWithDefault { .. } => self.count(Counter::OpenWithDefault),
-            ExplorerCommand::EditExternally { .. } => self.count(Counter::ExternalEditor),
-            ExplorerCommand::Preview { remote, path } => {
-                if let Some((_, kind)) = panel.read(cx).preview_target(*remote, path.as_deref(), cx)
-                {
-                    self.count(match kind {
-                        PreviewKind::Image(_) => Counter::PreviewImage,
-                        PreviewKind::Markdown => Counter::PreviewMarkdown,
-                    });
-                }
             }
             _ => {}
         }
@@ -2344,7 +2267,6 @@ impl Workspace {
     ) {
         if let Some(terminal) = self.active_terminal(cx) {
             terminal.update(cx, |terminal, cx| terminal.open_find(window, cx));
-            self.count(Counter::Find);
         }
     }
 
@@ -2988,7 +2910,6 @@ fn new_terminal_panel(
             TerminalPanelEvent::Connected(terminal_id, host_id) => {
                 this.connected_since
                     .insert(*terminal_id, std::time::Instant::now());
-                this.count_connection(*host_id, false, cx);
                 this.store
                     .update(cx, |store, cx| store.record_connection(*host_id, cx));
                 // A Telnet or serial terminal has no 文件 beside it.
@@ -3184,13 +3105,11 @@ fn subscribe_explorer(
                         this.cancel_prompts_for_owner(owner,window,cx);
                     }
                 }
-                // Only connecting, connected and disconnected change it. A
-                // terminal's 文件 logs in nowhere: `tool_files` counts it.
+                // Only connecting, connected and disconnected change it.
                 if this.explorers.get(id).is_some_and(|panel| {
                     let panel = panel.read(cx);
                     panel.connection_state() == ConnectionState::Connected && !panel.is_sidebar()
                 }) {
-                    this.count_connection(*host_id, true, cx);
                     this.store
                         .update(cx, |store, cx| store.record_connection(*host_id, cx));
                 }
@@ -3412,14 +3331,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_set_file_size_format))
             .on_action(cx.listener(Self::on_toggle_hidden_files))
             .on_action(cx.listener(Self::on_toggle_host_details))
-            .on_action(cx.listener(Self::on_check_for_updates))
-            .on_action(cx.listener(Self::on_download_update))
-            .on_action(cx.listener(Self::on_show_update))
-            .on_action(cx.listener(Self::on_restart_to_update))
-            .on_action(cx.listener(Self::on_open_download_page))
-            .on_action(cx.listener(Self::on_open_changelog))
             .on_action(cx.listener(Self::on_open_website))
-            .on_action(cx.listener(Self::on_open_promotion))
             .on_action(cx.listener(Self::on_set_up_sync))
             .on_action(cx.listener(Self::on_set_up_sync_in))
             .on_action(cx.listener(Self::on_set_up_webdav_sync))
@@ -3542,11 +3454,7 @@ impl Render for Workspace {
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(render_title_bar(
-                self.updater.read(cx).snapshot().badge(),
-                &self.focus_handle,
-                cx,
-            ))
+            .child(render_title_bar(&self.focus_handle, cx))
             .child(
                 h_flex()
                     .flex_1()

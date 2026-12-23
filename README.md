@@ -100,11 +100,9 @@ The interface is in English, Simplified Chinese and Japanese.
 - `shellrs hosts` / `credentials` / `exec` / `upload` / `download` / `sync`: manage hosts and credentials, run commands, move and sync files. The running ShellRS logs in on the command's behalf, so the command itself never reads a password or private key.
 - Install `shellrs` into your PATH and an Agent Skill for Claude Code, Codex, OpenCode or WorkBuddy from the settings page.
 
-**Security and updates**
+**Security**
 
 - Secrets stay in the system keychain. Host keys are recorded in ShellRS's own `known_hosts`, never in `~/.ssh`.
-- In-app updates: the update manifest is minisign-signed and each package is checked against its SHA-256. Updates download in the background and install on restart or quit. There are stable and beta channels, and an update check sends only the version, OS and CPU architecture.
-- Anonymous usage statistics: sent to Aptabase with only the version, OS, CPU architecture and how often each feature is used, never hosts, credentials, commands or any identifier. Turn them off in Settings › About.
 
 ## Screenshots
 
@@ -130,21 +128,19 @@ The interface is in English, Simplified Chinese and Japanese.
 
 ## Download
 
-Download from [shellrs.com/download](https://shellrs.com/download), which offers the package for your system, or from GitHub [Releases](https://github.com/since2006/shell-rs/releases). Betas are marked Pre-release there; to get new features early, switch the update channel to Beta in Settings › About.
+Download from [shellrs.com/download](https://shellrs.com/download), which offers the package for your system, or from GitHub [Releases](https://github.com/since2006/shell-rs/releases). Betas are marked Pre-release there.
 
 | System | Package | Notes |
 | --- | --- | --- |
 | macOS 11+ (Apple Silicon) | `ShellRS-<version>-macos-aarch64.dmg` | Signed and notarized. Open the DMG and drag ShellRS into Applications |
 | macOS 11+ (Intel) | `ShellRS-<version>-macos-x86_64.dmg` | Signed and notarized. Open the DMG and drag ShellRS into Applications |
 | Windows x64 | `ShellRS-<version>-windows-x86_64-setup.exe` | Installs per user, no administrator rights needed. The installer is not signed yet; if SmartScreen stops it, choose "More info › Run anyway" |
-| Windows x64 (portable) | `ShellRS-<version>-windows-x86_64-portable.zip` | Unzip into a folder you can write to and run `shellrs.exe`; its data stays in the `data` folder beside it. See [Windows portable](https://shellrs.com/docs/download-and-updates#windows-portable) |
+| Windows x64 (portable) | `ShellRS-<version>-windows-x86_64-portable.zip` | Unzip into a folder you can write to and run `shellrs.exe`; its data stays in the `data` folder beside it. |
 | Linux x64 | `ShellRS-<version>-linux-x86_64.AppImage` | `chmod +x` and run. Needs glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later) |
 | Linux ARM64 | `ShellRS-<version>-linux-aarch64.AppImage` | The same, for 64-bit ARM (aarch64) computers |
-| Linux (portable) | `ShellRS-<version>-linux-x86_64-portable.tar.gz`, `ShellRS-<version>-linux-aarch64-portable.tar.gz` | No AppImage (and no FUSE) needed: unpack and run `ShellRS/shellrs`; its data stays in the `data` folder beside it. See [Linux portable](https://shellrs.com/docs/download-and-updates#linux-portable) |
+| Linux (portable) | `ShellRS-<version>-linux-x86_64-portable.tar.gz`, `ShellRS-<version>-linux-aarch64-portable.tar.gz` | No AppImage (and no FUSE) needed: unpack and run `ShellRS/shellrs`; its data stays in the `data` folder beside it. |
 
 Every package comes with a minisign signature (`.minisig`), and each release has a `SHA256SUMS` file.
-
-Once installed, ShellRS keeps itself up to date: it checks, downloads and verifies new versions in the background, then shows an icon in the top-right corner of the title bar; click it and choose "Restart to update", or just quit and the update is installed on the way out. Automatic updates are unavailable when ShellRS runs from inside the DMG or outside the Applications folder, on Linux when it's neither the AppImage nor the portable copy, or when a portable copy's folder can't be written to.
 
 ## Getting started
 

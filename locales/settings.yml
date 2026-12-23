@@ -12,10 +12,6 @@ settings.appearance.light:
   zh-CN: 浅色
   en: Light
   ja: ライト
-settings.channel.stable:
-  zh-CN: 稳定版
-  en: Stable
-  ja: 安定版
 
 settings.store.unreadable:
   zh-CN: 无法读取设置，本次使用默认设置：%{error}
@@ -790,9 +786,9 @@ settings.network.proxy:
   en: Proxy
   ja: プロキシ
 settings.network.proxy_description:
-  zh-CN: 用于检查更新、云同步等 ShellRS 自己的网络请求，不影响主机连接。
-  en: For ShellRS’s own requests, such as update checks and sync. Connections to hosts aren’t affected.
-  ja: アップデートの確認、クラウド同期など、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
+  zh-CN: 用于云同步等 ShellRS 自己的网络请求，不影响主机连接。
+  en: For ShellRS’s own requests, such as sync. Connections to hosts aren’t affected.
+  ja: クラウド同期など、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
 settings.network.proxy.system:
   zh-CN: 跟随系统
   en: System
@@ -818,38 +814,14 @@ settings.window.close_to_tray_description:
   en: Keep running in the background when the window is closed. Restore the window or quit from the tray.
   ja: ウィンドウを閉じてもバックグラウンドで動き続けます。トレイからウィンドウを戻したり、終了したりできます。
 
-settings.about.updates:
-  zh-CN: 应用更新
-  en: Updates
-  ja: アップデート
 settings.about.version:
   zh-CN: 当前版本
   en: Current version
   ja: 現在のバージョン
 settings.about.version_keywords:
-  zh-CN: 当前版本,检查更新,更新,升级,版本,下载
-  en: current version,check for updates,update,upgrade,version,download
-  ja: 現在のバージョン,アップデートを確認,アップデート,更新,アップグレード,バージョン,ダウンロード
-settings.about.check:
-  zh-CN: 检查更新
-  en: Check for updates
-  ja: アップデートを確認
-settings.about.restart:
-  zh-CN: 重启并安装…
-  en: Restart to update…
-  ja: 再起動してインストール…
-settings.about.download_page:
-  zh-CN: 前往下载页
-  en: Open download page
-  ja: ダウンロードページを開く
-settings.about.retry_download:
-  zh-CN: 重试下载
-  en: Retry download
-  ja: ダウンロードを再試行
-settings.about.download:
-  zh-CN: 下载更新
-  en: Download update
-  ja: アップデートをダウンロード
+  zh-CN: 当前版本,版本
+  en: current version,version
+  ja: 現在のバージョン,バージョン
 settings.about.local_build:
   zh-CN: 本机构建
   en: Local build
@@ -864,34 +836,19 @@ settings.about.software_rendering:
   zh-CN: 软件渲染
   en: software rendering
   ja: ソフトウェアレンダリング
-settings.about.channel:
-  zh-CN: 更新渠道
-  en: Update channel
-  ja: アップデートチャンネル
-settings.about.channel_description:
-  zh-CN: 稳定版适合日常使用，Beta 可提前接收测试版本。
-  en: Stable is for everyday use. Beta gets test versions early.
-  ja: 安定版は普段の利用に適しています。ベータ版では、テスト中のバージョンを早めに受け取れます。
-settings.about.automatic:
-  zh-CN: 自动升级
-  en: Automatic updates
-  ja: 自動アップデート
-settings.about.automatic_description:
-  zh-CN: 检测到新版本后自动下载，下载完成后点击「重启并安装」完成更新。
-  en: A new version downloads by itself. Once it’s ready, click Restart to update.
-  ja: 新しいバージョンが見つかると自動でダウンロードします。ダウンロードが終わったら「再起動してインストール」をクリックしてアップデートを完了します。
-settings.about.privacy:
-  zh-CN: 隐私
-  en: Privacy
-  ja: プライバシー
-settings.about.analytics:
-  zh-CN: 发送匿名使用统计
-  en: Send anonymous usage statistics
-  ja: 匿名の利用統計を送信
-settings.about.analytics_description:
-  zh-CN: 发送应用版本、操作系统/架构，用于评估安装量、版本分布，用于改进 ShellRS。不会发送任何主机、凭据、命令或会话内容。
-  en: Sends the app version, operating system and architecture, to count installs and versions and to improve ShellRS. No host, credential, command or session content is ever sent.
-  ja: アプリのバージョン、OS とアーキテクチャを送信し、インストール数やバージョンの分布の把握と ShellRS の改善に役立てます。ホスト、認証情報、コマンド、セッションの内容は一切送信しません。
+# The system in the version's tooltip, for a portable copy.
+settings.about.platform.windows_portable:
+  zh-CN: Windows · x64 · 便携版
+  en: Windows · x64 · portable
+  ja: Windows · x64 · ポータブル版
+settings.about.platform.linux_x64_portable:
+  zh-CN: Linux · x64 · 便携版
+  en: Linux · x64 · portable
+  ja: Linux · x64 · ポータブル版
+settings.about.platform.linux_arm64_portable:
+  zh-CN: Linux · ARM64 · 便携版
+  en: Linux · ARM64 · portable
+  ja: Linux · ARM64 · ポータブル版
 settings.about.website:
   zh-CN: 官网
   en: Website

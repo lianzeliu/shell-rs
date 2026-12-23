@@ -65,7 +65,6 @@ icon_assets!(
         RectangleEllipsis,
         FileKey,
         UserRoundKey,
-        CircleArrowUp,
         CodeXml,
         RotateCcwClock,
         Activity,
@@ -105,12 +104,6 @@ icon_assets!(
         SquareDashedText,
         CopyPlus,
         CloudSync,
-        // Icons a promotion's text link may start with (`promotion::ICONS`).
-        Smartphone,
-        TabletSmartphone,
-        Gift,
-        Sparkles,
-        Rocket
     ]
 );
 

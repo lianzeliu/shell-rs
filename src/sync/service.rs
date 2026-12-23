@@ -39,7 +39,7 @@ const QUIT_POLL: Duration = Duration::from_millis(50);
 /// The real services: the storage asked for as this version of ShellRS
 /// through `proxy`, and this computer by its name.
 pub fn system_services(proxy: AppProxy) -> SyncServices {
-    let version = crate::update::build_info::VERSION;
+    let version = crate::app::VERSION;
     SyncServices::with_client(
         &format!("ShellRS/{version}"),
         DeviceInfo {

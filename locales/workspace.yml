@@ -565,22 +565,6 @@ workspace.snippets.subcategories.other:
   en: "%{count} subcategories"
   ja: "%{count} 個のサブカテゴリ"
 
-workspace.update.done_title:
-  zh-CN: 更新完成
-  en: Update complete
-  ja: アップデート完了
-workspace.update.done:
-  zh-CN: ShellRS 已更新到 %{version}。
-  en: ShellRS is now %{version}.
-  ja: ShellRS を %{version} にアップデートしました。
-workspace.update.failed_title:
-  zh-CN: 更新没有完成
-  en: Update not completed
-  ja: アップデートは完了しませんでした
-workspace.update.failed:
-  zh-CN: 没有装上 %{to}，ShellRS 仍是 %{from}。可以到官网下载安装。
-  en: "%{to} wasn’t installed, so ShellRS is still %{from}. You can download it from the website."
-  ja: "%{to} をインストールできなかったため、ShellRS は %{from} のままです。公式サイトからダウンロードしてインストールできます。"
 workspace.zmodem.choose_files:
   zh-CN: 上传
   en: Upload
