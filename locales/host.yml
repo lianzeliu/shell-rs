@@ -634,12 +634,6 @@ host.store.not_saved.save_snippet_category:
   zh-CN: 保存片段分类未能保存到本地数据库：%{error}
 host.store.not_saved.delete_snippet_category:
   zh-CN: 删除片段分类未能保存到本地数据库：%{error}
-host.store.not_saved.new_ai_provider:
-  zh-CN: 新建模型服务未能保存到本地数据库：%{error}
-host.store.not_saved.save_ai_provider:
-  zh-CN: 修改模型服务未能保存到本地数据库：%{error}
-host.store.not_saved.delete_ai_provider:
-  zh-CN: 删除模型服务未能保存到本地数据库：%{error}
 host.store.not_saved.move_snippet_node:
   zh-CN: 调整片段顺序未能保存到本地数据库：%{error}
 host.store.not_saved.batch:
@@ -684,10 +678,6 @@ host.store.secret.login_rule_write:
   zh-CN: 登录后执行的命令里的密码未能写入系统钥匙串：%{error}
 host.store.secret.login_rule_delete:
   zh-CN: 登录后执行的命令里的密码未能从系统钥匙串删除：%{error}
-host.store.secret.ai_key_write:
-  zh-CN: 模型服务的 API Key 未能写入系统钥匙串：%{error}
-host.store.secret.ai_key_delete:
-  zh-CN: 模型服务的 API Key 未能从系统钥匙串删除：%{error}
 host.store.secret.temporary:
   zh-CN: 这次连接的密码未能记下：%{error}
 

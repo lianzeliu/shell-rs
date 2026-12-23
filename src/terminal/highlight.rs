@@ -212,12 +212,22 @@ pub fn default_rules() -> Vec<HighlightRule> {
 /// holding them gets today's presets instead. One the user changed, added
 /// or deleted keeps them all.
 pub fn are_former_examples(rules: &[HighlightRule]) -> bool {
-    let former = [
-        ("ERROR", "terminal.highlight.example.error", 0xe5484d),
-        ("WARN", "terminal.highlight.example.warning", 0xf5b51c),
+    // The notes as each language ShellRS shipped then wrote them; the
+    // interface is Chinese only now, but a file from then may hold any.
+    let former: [(&str, &[&str], u32); 3] = [
+        (
+            "ERROR",
+            &["\u{9519}\u{8bef}", "Error", "\u{30a8}\u{30e9}\u{30fc}"],
+            0xe5484d,
+        ),
+        ("WARN", &["\u{8b66}\u{544a}", "Warning"], 0xf5b51c),
         (
             r"\b\d{1,3}(\.\d{1,3}){3}\b",
-            "terminal.highlight.example.ipv4",
+            &[
+                "IPv4 \u{5730}\u{5740}",
+                "IPv4 address",
+                "IPv4 \u{30a2}\u{30c9}\u{30ec}\u{30b9}",
+            ],
             0x2d8ce6,
         ),
     ];
@@ -225,14 +235,12 @@ pub fn are_former_examples(rules: &[HighlightRule]) -> bool {
         && rules
             .iter()
             .zip(former)
-            .all(|(rule, (pattern, note, color))| {
+            .all(|(rule, (pattern, notes, color))| {
                 rule.enabled
                     && !rule.notify
                     && rule.pattern == pattern
                     && rule.color == HighlightColor::from_rgb(color)
-                    && crate::i18n::LOCALES
-                        .iter()
-                        .any(|locale| rule.note == crate::_rust_i18n_t!(note, locale = *locale))
+                    && notes.contains(&rule.note.as_str())
             })
 }
 

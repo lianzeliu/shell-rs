@@ -1218,11 +1218,13 @@ mod tests {
         let mut tools = SidebarTools::default();
         tools.move_tool(ToolKind::Snippets, None);
         assert_eq!(tools.order()[0], ToolKind::History);
+        let order = tools.order();
         assert_eq!(
-            tools.order().last(),
-            Some(&ToolKind::Snippets),
-            "the end of the row it is shown on"
+            order[order.len() - 2],
+            ToolKind::Snippets,
+            "the end of the row it is shown on, before the hidden GPU tool"
         );
+        assert_eq!(order.last(), Some(&ToolKind::Gpu));
 
         // 文件 cannot be moved or switched here.
         let mut tools = SidebarTools::default();

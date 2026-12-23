@@ -125,12 +125,6 @@ terminal.font.preview:
 
 # Keyword highlighting
 # The examples up to 0.1.18, as a settings file may still hold them
-terminal.highlight.example.error:
-  zh-CN: 错误
-terminal.highlight.example.warning:
-  zh-CN: 警告
-terminal.highlight.example.ipv4:
-  zh-CN: IPv4 地址
 # The presets (issue #113)
 terminal.highlight.preset.error:
   zh-CN: 错误、故障、断线
