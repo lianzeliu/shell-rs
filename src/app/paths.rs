@@ -57,7 +57,6 @@ pub fn keys_dir() -> PathBuf {
     data_dir().join("keys")
 }
 
-
 /// The interface settings, a small JSON file beside the database.
 pub fn settings_path() -> std::io::Result<PathBuf> {
     let dir = data_dir();

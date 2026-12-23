@@ -18,9 +18,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CloseSettings, OpenWebsite,
-    RemoveSyncDevice, ReviewSync, SETTINGS_CONTEXT, SetUpS3Sync, SetUpSync, SetUpSyncWithCode,
-    SetUpWebDavSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
+    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CloseSettings, OpenWebsite, RemoveSyncDevice,
+    ReviewSync, SETTINGS_CONTEXT, SetUpS3Sync, SetUpSync, SetUpSyncWithCode, SetUpWebDavSync,
+    ShowSyncSetupCode, SyncNow, TurnOffSync,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;

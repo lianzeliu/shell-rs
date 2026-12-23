@@ -14,8 +14,8 @@ pub use shellrs::app::{
     CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost, CopyCredentialPublicKey,
     CopyHostAddress, CopyHostId, DeleteCredential, DeleteGroup, DeleteHost, DisconnectTerminal,
     EditCredential, EditHost, ExpandAllGroups, FindInTerminal, FindNextInTerminal,
-    FindPreviousInTerminal, NewHostInGroup, OpenExplorer, OpenSettings,
-    OpenSftpFromTerminal, ReconnectTerminal, RenameGroup, RenameTerminal, ToggleToolSidebar,
+    FindPreviousInTerminal, NewHostInGroup, OpenExplorer, OpenSettings, OpenSftpFromTerminal,
+    ReconnectTerminal, RenameGroup, RenameTerminal, ToggleToolSidebar,
 };
 pub use shellrs::connection::{
     AuthenticationRequest, ConnectionPrompt, ConnectionPromptKind, ConnectionPromptReply,

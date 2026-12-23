@@ -80,21 +80,6 @@ impl History {
     pub fn truncated(&self) -> bool {
         self.truncated
     }
-
-    /// The entries holding every word of `query`, regardless of case: their
-    /// indexes, the newest first.
-    pub fn matching(&self, query: &str) -> Vec<usize> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-        self.entries
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| {
-                let command = entry.command.to_lowercase();
-                words.iter().all(|word| command.contains(word.as_str()))
-            })
-            .map(|(index, _)| index)
-            .collect()
-    }
 }
 
 /// How long ago `at` was, at `now`: 「刚刚」, 「5 分钟前」, 「3 小时前」,
@@ -144,19 +129,6 @@ mod tests {
             .map(|entry| (entry.command.as_str(), entry.runs))
             .collect();
         assert_eq!(listed, [("ls", 3), ("df -h", 1), ("top", 1)]);
-    }
-
-    #[test]
-    fn the_search_wants_every_word_in_any_case() {
-        let history = history(&[
-            "docker run -d --name web nginx",
-            "docker ps",
-            "systemctl restart Nginx",
-        ]);
-        assert_eq!(history.matching(""), [0, 1, 2]);
-        assert_eq!(history.matching("nginx"), [0, 2]);
-        assert_eq!(history.matching("docker  NGINX"), [2]);
-        assert_eq!(history.matching("kubectl"), Vec::<usize>::new());
     }
 
     #[test]
