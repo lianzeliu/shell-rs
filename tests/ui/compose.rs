@@ -61,7 +61,6 @@ async fn open(cx: &mut TestAppContext, shown: bool) -> Fixture {
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )
@@ -176,7 +175,7 @@ async fn the_pane_sends_to_the_terminal_in_front(cx: &mut TestAppContext) {
     assert_eq!(fixture.web.written_text(), "");
     // A local terminal in front takes it too.
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
         fixture
@@ -228,7 +227,7 @@ async fn the_pane_goes_with_the_last_terminal_and_comes_back_with_the_next(
     });
     assert!(pane_setting(&fixture, cx));
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     in_frame(cx, handle, |window, _| {
         assert!(window.find("compose-pane").visible());

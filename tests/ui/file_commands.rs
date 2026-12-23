@@ -37,7 +37,6 @@ fn open(cx: &mut TestAppContext, sftp: FakeSftpProvider) -> Fixture {
                 sftp.clone(),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

@@ -83,10 +83,6 @@ workspace.compose.refused:
   ja: "%{names} に送信できませんでした：%{error}"
 
 # The title bar.
-workspace.title_bar.forwards:
-  zh-CN: 端口转发
-  en: Port forwarding
-  ja: ポートフォワーディング
 workspace.title_bar.credentials:
   zh-CN: 凭据
   en: Credentials
@@ -107,23 +103,6 @@ workspace.title_bar.local_terminal:
   zh-CN: 本地终端
   en: Local terminal
   ja: ローカルターミナル
-workspace.title_bar.status:
-  zh-CN: 系统状态
-  en: System status
-  ja: システムの状態
-workspace.title_bar.new_local_terminal:
-  zh-CN: 新建本地终端
-  en: New local terminal
-  ja: 新しいローカルターミナル
-# The menu beside it: the shells of this computer.
-workspace.title_bar.choose_shell:
-  zh-CN: 更多本地终端
-  en: More local terminals
-  ja: その他のローカルターミナル
-workspace.title_bar.looking_for_shells:
-  zh-CN: 正在查找 shell…
-  en: Looking for shells…
-  ja: シェルを探しています…
 workspace.title_bar.to_light:
   zh-CN: 切换为浅色
   en: Switch to light
@@ -568,27 +547,6 @@ workspace.credential.in_use_then_no_password.other:
   zh-CN: 有 %{count} 台主机正在使用此凭据。删除后它们改为「无密码」，用 SSH Agent 和 ~/.ssh 中的私钥登录，用户名不变。
   en: "%{count} hosts use this credential. Once it’s deleted, they switch to No password, sign in with the SSH agent and the private keys in ~/.ssh, and keep their usernames."
   ja: "%{count} 台のホストがこの認証情報を使用しています。削除すると、これらのホストは「パスワードなし」に切り替わり、SSH エージェントと ~/.ssh の秘密鍵でログインします。ユーザー名は変わりません。"
-
-workspace.forward.needs_host:
-  zh-CN: 端口转发经由一台主机的 SSH 连接，请先新建一台 SSH 主机。
-  en: A port forward runs over a host’s SSH connection. Create an SSH host first.
-  ja: ポートフォワーディングはホストの SSH 接続を経由します。先に SSH ホストを作成してください。
-workspace.forward.delete_running:
-  zh-CN: 这条转发正在运行，会先停止。
-  en: This forward is running and will be stopped first.
-  ja: このフォワードは実行中のため、先に停止します。
-workspace.forward.stopped:
-  zh-CN: 端口转发“%{title}”已停止
-  en: Port forward “%{title}” stopped
-  ja: ポートフォワーディング「%{title}」が停止しました
-workspace.status.prompt_origin:
-  zh-CN: 状态页正在连接 %{host}。
-  en: Status is connecting to %{host}.
-  ja: ステータスが %{host} に接続しています。
-workspace.forward.prompt_origin:
-  zh-CN: 端口转发“%{title}”正在通过 %{host} 连接。
-  en: Port forward “%{title}” is connecting through %{host}.
-  ja: ポートフォワーディング「%{title}」が %{host} 経由で接続しています。
 
 workspace.snippets.delete_category:
   zh-CN: 将同时删除其中的 %{items}。

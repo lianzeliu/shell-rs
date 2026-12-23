@@ -779,8 +779,9 @@ impl Reader<'_> {
 /// The records the app should hold, as it should hold them, and the
 /// records it cannot have (`Parked` warnings).
 ///
-/// A record that needs another (a forward its host, a host signing in with
-/// a credential that credential, a credential's secret that credential) is
+/// A record that needs another (a bookmark its host, a host signing in
+/// with a credential that credential, a credential's secret that
+/// credential) is
 /// held back while that one is missing. A reference the app can do without
 /// (a host's group, a hop) shows as `None` meanwhile, and comes back once
 /// the record does.
@@ -880,7 +881,6 @@ fn deliverable(
                 hosts.contains(key.id.as_str())
             }
             RecordData::Bookmark(bookmark) => hosts.contains(bookmark.host.as_str()),
-            RecordData::Forward(forward) => hosts.contains(forward.host.as_str()),
             RecordData::Snippet(snippet) => {
                 if snippet
                     .category

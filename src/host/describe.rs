@@ -11,8 +11,8 @@ use crate::i18n::t;
 
 use super::{
     Change, Charset, Credential, CredentialDraftError, CredentialKind, Failure, FlowControl,
-    ForwardDraftError, ForwardKind, ForwardRule, HostDraftError, KeyFileError, OpenError, Parity,
-    PastedKeyError, ProtocolKind, SecretError, SnippetDraftError, secrets::SecretRef,
+    HostDraftError, KeyFileError, OpenError, Parity, PastedKeyError, ProtocolKind, SecretError,
+    SnippetDraftError, secrets::SecretRef,
 };
 
 /// What a kind is called in the forms and lists.
@@ -26,16 +26,6 @@ impl KindLabel for CredentialKind {
             CredentialKind::Password => t!("host.credential_kind.password"),
             CredentialKind::Key => t!("host.credential_kind.key"),
             CredentialKind::Agent => t!("host.credential_kind.agent"),
-        }
-    }
-}
-
-impl KindLabel for ForwardKind {
-    fn label(&self) -> SharedString {
-        match self {
-            ForwardKind::Local => t!("host.forward_kind.local"),
-            ForwardKind::Remote => t!("host.forward_kind.remote"),
-            ForwardKind::Dynamic => t!("host.forward_kind.dynamic"),
         }
     }
 }
@@ -110,17 +100,6 @@ impl ErrorMessage for CredentialDraftError {
         match self {
             CredentialDraftError::Name => t!("host.credential_draft.name"),
             CredentialDraftError::KeyPath => t!("host.credential_draft.key_path"),
-        }
-    }
-}
-
-impl ErrorMessage for ForwardDraftError {
-    fn message(&self) -> SharedString {
-        match self {
-            ForwardDraftError::BindHost => t!("host.forward_draft.bind_host"),
-            ForwardDraftError::BindPort => t!("host.forward_draft.bind_port"),
-            ForwardDraftError::TargetHost => t!("host.forward_draft.target_host"),
-            ForwardDraftError::TargetPort => t!("host.forward_draft.target_port"),
         }
     }
 }
@@ -208,9 +187,6 @@ fn not_saved(change: Change, error: &str) -> SharedString {
         Change::AddBookmark => t!("host.store.not_saved.add_bookmark", error = error),
         Change::DeleteBookmark => t!("host.store.not_saved.delete_bookmark", error = error),
         Change::BookmarkOrder => t!("host.store.not_saved.bookmark_order", error = error),
-        Change::NewForward => t!("host.store.not_saved.new_forward", error = error),
-        Change::SaveForward => t!("host.store.not_saved.save_forward", error = error),
-        Change::DeleteForward => t!("host.store.not_saved.delete_forward", error = error),
         Change::NewCredential => t!("host.store.not_saved.new_credential", error = error),
         Change::SaveCredential => t!("host.store.not_saved.save_credential", error = error),
         Change::DeleteCredential => t!("host.store.not_saved.delete_credential", error = error),
@@ -225,7 +201,6 @@ fn not_saved(change: Change, error: &str) -> SharedString {
         Change::SidebarTool => t!("host.store.not_saved.sidebar_tool", error = error),
         Change::DirectoryFollow => t!("host.store.not_saved.directory_follow", error = error),
         Change::SyncBrowsing => t!("host.store.not_saved.sync_browsing", error = error),
-        Change::StatusShown => t!("host.store.not_saved.status_shown", error = error),
         Change::HistoryFile => t!("host.store.not_saved.history_file", error = error),
         Change::LegacyServer => t!("host.store.not_saved.legacy_server", error = error),
         Change::NewSnippet => t!("host.store.not_saved.new_snippet", error = error),
@@ -374,30 +349,10 @@ pub fn matches_credential_query(credential: &Credential, query: &str) -> bool {
     .any(|text| text.to_lowercase().contains(&query))
 }
 
-/// Whether a rule matches what was typed into the forward list's search box:
-/// its name, its addresses, or the name of the host it goes through.
-pub fn matches_forward_query(rule: &ForwardRule, host_name: &str, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return true;
-    }
-    [
-        rule.name.to_string(),
-        rule.summary(),
-        rule.kind.label().to_string(),
-        host_name.to_string(),
-    ]
-    .iter()
-    .any(|text| text.to_lowercase().contains(&query))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::{
-        CredentialDraft, CredentialId, DEFAULT_BIND_HOST, ForwardDraft, ForwardEndpoint, ForwardId,
-        HostId,
-    };
+    use crate::host::{CredentialDraft, CredentialId};
 
     #[test]
     fn a_refused_database_says_which_shellrs_wrote_it() {
@@ -433,10 +388,8 @@ mod tests {
         crate::i18n::isolate_thread();
         assert_eq!(SnippetDraftError::Name.message(), "请输入名称");
         assert_eq!(SnippetDraftError::Command.message(), "请输入命令");
-        assert_eq!(ForwardKind::Local.label(), "本地转发");
         crate::i18n::set_locale("en");
         assert_eq!(SnippetDraftError::Name.message(), "Enter a name");
-        assert_eq!(ForwardKind::Local.label(), "Local");
         assert_eq!(
             OpenError::TooOld { version: 12 }.message(),
             "The database is from an early development version of ShellRS (schema version 12) and can’t be upgraded."
@@ -486,22 +439,5 @@ mod tests {
         assert!(matches_credential_query(&credential, "密钥"));
         assert!(matches_credential_query(&credential, "id_prod"));
         assert!(!matches_credential_query(&credential, "root"));
-    }
-
-    #[test]
-    fn the_forward_search_looks_at_the_name_the_addresses_and_the_host() {
-        let draft = ForwardDraft::new(
-            ForwardKind::Local,
-            HostId(1),
-            ForwardEndpoint::new(DEFAULT_BIND_HOST, 8080),
-            Some(ForwardEndpoint::new("db.internal", 3306)),
-        );
-        let rule = ForwardRule::new(ForwardId(1), draft.with_name("数据库"));
-        assert!(matches_forward_query(&rule, "web-01", ""));
-        assert!(matches_forward_query(&rule, "web-01", "数据"));
-        assert!(matches_forward_query(&rule, "web-01", "3306"));
-        assert!(matches_forward_query(&rule, "web-01", "WEB"));
-        assert!(matches_forward_query(&rule, "web-01", "本地"));
-        assert!(!matches_forward_query(&rule, "web-01", "redis"));
     }
 }

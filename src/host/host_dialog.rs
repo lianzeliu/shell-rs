@@ -54,26 +54,6 @@ const DIALOG_MAX_HEIGHT: f32 = 0.9;
 /// user name and its password or credential side by side.
 const DIALOG_WIDTH: f32 = 34.;
 
-/// Why an edit keeps the host an SSH host: the other protocols' segments
-/// are disabled and say so.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ProtocolLock {
-    /// These many hosts go through it as a jump host, which only an SSH
-    /// host can be.
-    JumpUsers(usize),
-    /// These many port forwards go via it.
-    Forwards(usize),
-}
-
-impl ProtocolLock {
-    fn reason(self) -> SharedString {
-        match self {
-            ProtocolLock::JumpUsers(count) => tn!("host.dialog.protocol_jump_users", count),
-            ProtocolLock::Forwards(count) => tn!("host.dialog.protocol_forwards", count),
-        }
-    }
-}
-
 /// Where a Telnet host's 自动登录 takes its user name and password, as the
 /// form's 「认证方式」 offers it when 自动登录 is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,8 +324,9 @@ pub struct HostForm {
     temporary: bool,
     name: Entity<InputState>,
     protocol: ProtocolKind,
-    /// Why an edit cannot change the protocol, if anything holds it.
-    protocol_lock: Option<ProtocolLock>,
+    /// How many hosts jump through this one, which keeps it an SSH host:
+    /// `None` while nothing holds its protocol.
+    protocol_lock: Option<usize>,
     address: Entity<InputState>,
     port: Entity<InputState>,
     source: AuthSource,
@@ -518,9 +499,8 @@ impl HostForm {
                 return None;
             }
             match read.ssh_dependents(id) {
-                (0, 0) => None,
-                (0, forwards) => Some(ProtocolLock::Forwards(forwards)),
-                (jumps, _) => Some(ProtocolLock::JumpUsers(jumps)),
+                0 => None,
+                jumps => Some(jumps),
             }
         });
         // A host with no group sits at the root of the tree, which is where
@@ -2321,10 +2301,14 @@ impl HostForm {
                         }
                     }))
                     .segments(ProtocolKind::ALL.map(|each| {
-                        Segment::new(each.label())
-                            .when_some(lock.filter(|_| each != protocol), |segment, lock| {
-                                segment.disabled(true).tooltip(lock.reason())
-                            })
+                        Segment::new(each.label()).when_some(
+                            lock.filter(|_| each != protocol),
+                            |segment, lock| {
+                                segment
+                                    .disabled(true)
+                                    .tooltip(tn!("host.dialog.protocol_jump_users", lock))
+                            },
+                        )
                     })),
             )
     }
@@ -3621,8 +3605,6 @@ pub fn open_temporary_connection_dialog(
 /// What depends on hosts about to be deleted, beyond their own tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Dependents {
-    /// Port forwards through them, which go with them.
-    pub forwards: usize,
     /// Other hosts that use one of them as a jump host, and are left
     /// without a way through.
     pub jump_users: usize,
@@ -3655,14 +3637,8 @@ pub fn confirm_delete_hosts(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Dependents {
-        forwards,
-        jump_users,
-    } = dependents;
+    let Dependents { jump_users } = dependents;
     let mut description = Vec::new();
-    if forwards > 0 {
-        description.push(tn!("host.delete_group.forwards", forwards));
-    }
     if jump_users > 0 {
         description.push(tn!("host.delete_hosts.jump_users", jump_users));
     }
@@ -3708,13 +3684,7 @@ pub fn confirm_connect_hosts(
 /// nothing depends on.
 fn describe_host_delete(dependents: Dependents) -> Option<SharedString> {
     let mut description = Vec::new();
-    let Dependents {
-        forwards,
-        jump_users,
-    } = dependents;
-    if forwards > 0 {
-        description.push(tn!("host.delete.forwards", forwards));
-    }
+    let Dependents { jump_users } = dependents;
     if jump_users > 0 {
         description.push(tn!("host.delete.jump_users", jump_users));
     }
@@ -3746,19 +3716,12 @@ fn proxy_kind_label(kind: ProxyKind) -> SharedString {
 mod tests {
     use super::{Dependents, describe_host_delete};
 
-    fn forwards(forwards: usize) -> Dependents {
-        Dependents {
-            forwards,
-            ..Dependents::default()
-        }
-    }
-
     #[test]
     fn deleting_a_host_says_what_goes_with_it() {
-        assert_eq!(describe_host_delete(forwards(0)), None);
+        assert_eq!(describe_host_delete(Dependents::default()), None);
         assert_eq!(
-            describe_host_delete(forwards(3)).as_deref(),
-            Some("将同时删除经由该主机的 3 条端口转发。")
+            describe_host_delete(Dependents { jump_users: 3 }).as_deref(),
+            Some("有 3 台主机把它用作跳板主机，删除后要重新选择跳板主机才能连接。")
         );
     }
 
@@ -3766,30 +3729,19 @@ mod tests {
     fn the_sentences_of_an_english_description_are_spaced() {
         crate::i18n::isolate_thread();
         crate::i18n::set_locale("en");
-        let dependents = Dependents {
-            forwards: 2,
-            jump_users: 1,
-        };
+        let dependents = Dependents { jump_users: 1 };
         assert_eq!(
             describe_host_delete(dependents).as_deref(),
-            Some(
-                "2 port forwards through this host will also be deleted. \
-                 1 host uses it as a jump host and will need another one to connect."
-            )
+            Some("1 host uses it as a jump host and will need another one to connect.")
         );
     }
 
     #[test]
     fn deleting_a_jump_host_says_who_loses_their_way_through() {
-        let dependents = Dependents {
-            forwards: 1,
-            jump_users: 2,
-        };
+        let dependents = Dependents { jump_users: 2 };
         assert_eq!(
             describe_host_delete(dependents).as_deref(),
-            Some(
-                "将同时删除经由该主机的 1 条端口转发。有 2 台主机把它用作跳板主机，删除后要重新选择跳板主机才能连接。"
-            )
+            Some("有 2 台主机把它用作跳板主机，删除后要重新选择跳板主机才能连接。")
         );
     }
 }

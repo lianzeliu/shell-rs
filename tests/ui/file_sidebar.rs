@@ -52,7 +52,6 @@ fn open_with(
                 sftp.clone(),
                 Arc::new(local.clone()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

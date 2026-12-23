@@ -330,12 +330,7 @@ async fn only_the_list_of_recent_hosts_scrolls(cx: &mut TestAppContext) {
             id
         })
         .collect();
-    let (handle, workspace) = open_sized_workspace_with_forwards(
-        cx,
-        store,
-        Arc::new(FakeForwardProvider::default()),
-        size(px(1280.), px(600.)),
-    );
+    let (handle, workspace) = open_sized_workspace(cx, store, size(px(1280.), px(600.)));
     let site = FakeSite::serving(document());
     serve(cx, &workspace, &site);
     wait_for_promotions(cx, handle).await;

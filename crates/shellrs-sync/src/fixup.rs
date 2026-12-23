@@ -110,7 +110,6 @@ pub(crate) fn repairs(set: &RecordSet) -> Vec<(RecordKey, Body)> {
                 }
             }
             RecordData::Bookmark(bookmark) => delete = deleted(Kind::Host, &bookmark.host),
-            RecordData::Forward(forward) => delete = deleted(Kind::Host, &forward.host),
             RecordData::Snippet(snippet) => {
                 delete = match &snippet.scope {
                     SnippetScope::All => false,
@@ -227,7 +226,7 @@ mod tests {
     use crate::record::tests::{deleted, device, live, version};
     use crate::secret::{EndpointSecret, Secret, endpoint_secret_id};
     use crate::wire::tests::ssh_host;
-    use crate::wire::{ForwardData, ForwardKind, GroupData, SnippetCategoryData, SnippetData};
+    use crate::wire::{GroupData, SnippetCategoryData, SnippetData};
     use crate::{FixedEnv, Stamp};
 
     fn record(kind: Kind, id: &str, at: u64, data: RecordData) -> RawRecord {
@@ -362,15 +361,6 @@ mod tests {
 
     #[test]
     fn what_goes_with_a_deleted_host_goes() {
-        let forward = RecordData::Forward(ForwardData {
-            host: "h".into(),
-            name: String::new(),
-            kind: ForwardKind::Dynamic,
-            bind_host: "127.0.0.1".into(),
-            bind_port: 1080,
-            target: None,
-            sort_order: 0,
-        });
         let snippet = RecordData::Snippet(SnippetData {
             category: None,
             name: "df".into(),
@@ -387,13 +377,12 @@ mod tests {
         let hidden = RecordData::LoginRulePassword(crate::Secret::new("x"));
         let records = set([
             deleted(Kind::Host, "h", version(5, 'b')),
-            record(Kind::Forward, "f", 1, forward),
             record(Kind::Snippet, "s", 1, snippet),
             record(Kind::Bookmark, "b", 1, bookmark),
             record(Kind::SecretLoginRule, "h_r1", 1, hidden.clone()),
         ]);
         let (records, count) = repaired(records);
-        assert_eq!(count, 4);
+        assert_eq!(count, 3);
         assert!(records.values().all(RawRecord::is_deleted));
         // Another host's rule stays.
         let other = set([

@@ -26,7 +26,7 @@ fn store_with_credential(secrets: Arc<InMemorySecretStore>) -> (HostStore, Crede
 }
 
 #[gpui_kit::test]
-async fn the_title_bar_switches_the_sidebar_to_credentials(cx: &mut TestAppContext) {
+async fn the_switch_tile_switches_the_sidebar_to_credentials(cx: &mut TestAppContext) {
     let (handle, _) = open_workspace_with_credentials(
         cx,
         HostStore::seed(),
@@ -36,8 +36,7 @@ async fn the_title_bar_switches_the_sidebar_to_credentials(cx: &mut TestAppConte
     show_credentials(cx, handle).await;
     in_frame(cx, handle, |window, _| {
         assert_eq!(window.find("show-credentials").checked(), Some(true));
-        assert_eq!(window.find("show-hosts").checked(), Some(false));
-        assert_eq!(window.find("show-forwards").checked(), Some(false));
+        assert_eq!(window.find("tool-hosts").checked(), Some(false));
         assert_eq!(window.find("credential-empty").label(), Some("还没有凭据"));
         // The dock's toolbar follows the list.
         assert!(window.find("new-credential").visible());
@@ -45,7 +44,7 @@ async fn the_title_bar_switches_the_sidebar_to_credentials(cx: &mut TestAppConte
         assert!(window.try_find("host-search").is_none());
     });
 
-    in_frame(cx, handle, |window, cx| window.click("show-hosts", cx));
+    in_frame(cx, handle, |window, cx| window.click("tool-hosts", cx));
     in_frame(cx, handle, |window, _| {
         assert!(window.find("host-search").visible());
         assert!(window.try_find("credential-search").is_none());
@@ -569,12 +568,7 @@ async fn a_long_credential_row_fits_the_smallest_window(cx: &mut TestAppContext)
         )
         .with_key_path("/Users/someone/.ssh/a_rather_long_private_key_file_name_ed25519"),
     );
-    let (handle, _) = open_sized_workspace_with_forwards(
-        cx,
-        store,
-        Arc::new(FakeForwardProvider::default()),
-        size(px(960.), px(600.)),
-    );
+    let (handle, _) = open_sized_workspace(cx, store, size(px(960.), px(600.)));
     cx.run_until_parked();
     show_credentials(cx, handle).await;
     in_frame(cx, handle, |window, _| {

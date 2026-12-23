@@ -1,5 +1,5 @@
-//! ShellRS's hosts core: the saved hosts and groups, credentials, port
-//! forwarding rules, command snippets and the local terminals of 项目;
+//! ShellRS's hosts core: the saved hosts and groups, credentials,
+//! command snippets and the local terminals of 项目;
 //! the SQLite database they are written through to; the secrets' place in
 //! the keychain; and sync between devices.
 //!
@@ -14,7 +14,6 @@ mod ai_provider;
 mod credential;
 mod data;
 mod database;
-mod forward;
 mod login;
 mod mark;
 mod model;
@@ -35,7 +34,6 @@ pub use data::{
     SecretsWritten, SyncExport, read_secrets,
 };
 pub use database::{HostDatabase, OpenError, StoredData};
-pub use forward::*;
 pub use gpui_shared_string::SharedString;
 pub use login::{
     DEFAULT_KEY_FILES, HostConnection, HostLogin, HostLoginExt, JumpLogin, LoginMethod, LoginRoute,

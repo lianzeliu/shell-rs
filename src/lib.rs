@@ -2,7 +2,7 @@
 //!
 //! Modules are organized by capability so they can become crates later:
 //! `host` (主机管理), `terminal` (终端), `ssh` (SSH 连接), `sftp` (SFTP
-//! 传输), `explorer` (SFTP 文件浏览), `forward` (端口转发), `credential`
+//! 传输), `explorer` (SFTP 文件浏览), `credential`
 //! (凭据), `docker` (Docker), `kubernetes` (Kubernetes), `monitor` (系统监控), `services` (系统服务), `processes` (进程管理),
 //! `netstat` (网络连接), `history` (历史命令), `snippets` (命令片段), `editor` (内置编辑器),
 //! `secrets` (系统钥匙串), `settings` (设置), `instance` (单实例与链接打开), `update` (在线升级), `analytics`
@@ -16,7 +16,6 @@ pub mod credential;
 pub mod docker;
 pub mod editor;
 pub mod explorer;
-pub mod forward;
 pub mod gpu;
 pub mod history;
 pub mod host;
@@ -37,7 +36,6 @@ pub mod sftp;
 pub mod shared;
 pub mod snippets;
 pub mod ssh;
-pub mod status;
 pub mod sync;
 pub mod telnet;
 pub mod terminal;

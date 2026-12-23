@@ -103,7 +103,6 @@ impl Workspace {
             return;
         }
         let dependents = Dependents {
-            forwards: hosts.iter().map(|id| store.forwards_of(*id).count()).sum(),
             jump_users: store.jump_users(&hosts),
         };
         let this = cx.weak_entity();

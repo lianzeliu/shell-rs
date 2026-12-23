@@ -41,8 +41,8 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 }
 
 /// The custom title bar (issue #170). On the left the app name alone:
-/// the lists, 状态 and the new local terminal that used to sit there
-/// live in the right sidebar's 工具 page now. On the right the
+/// the lists that used to sit there live in the right sidebar and its
+/// icon switch now. On the right the
 /// connections that need no saved host, the update when one waits,
 /// the theme and 设置. Every button dispatches an action on `target`
 /// (the workspace's focus handle) so the workspace handles it even

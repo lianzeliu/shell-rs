@@ -22,7 +22,6 @@ pub enum RecordData {
     Credential(CredentialData),
     Host(HostData),
     Bookmark(BookmarkData),
-    Forward(ForwardData),
     SnippetCategory(SnippetCategoryData),
     Snippet(SnippetData),
     /// An endpoint's sign-in password; its id is `endpoint_secret_id`.
@@ -341,31 +340,6 @@ pub struct BookmarkData {
     pub sort_order: i64,
 }
 
-/// A port forwarding rule, through `host`. A dynamic one has no target.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ForwardData {
-    pub host: String,
-    pub name: String,
-    pub kind: ForwardKind,
-    pub bind_host: String,
-    pub bind_port: u16,
-    pub target: Option<Endpoint>,
-    pub sort_order: i64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ForwardKind {
-    Local,
-    Remote,
-    Dynamic,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Endpoint {
-    pub host: String,
-    pub port: u16,
-}
-
 /// A folder of snippets; `parent` is another category's id, `None` at the
 /// top. `parent` and `sort_order` came after the format was first released:
 /// a copy an older version wrote has neither, which reads as the top level
@@ -433,7 +407,6 @@ macro_rules! spelled {
 spelled!(CredentialKind { Password = "password", Key = "key", Agent = "agent" });
 spelled!(Auth { Password = "password", NoPassword = "no-password", Credential = "credential" });
 spelled!(ProxyKind { Http = "http", Socks5 = "socks5" });
-spelled!(ForwardKind { Local = "local", Remote = "remote", Dynamic = "dynamic" });
 spelled!(Backspace { Delete = "delete", ControlH = "control-h" });
 spelled!(Charset {
     Utf8 = "utf-8",
@@ -455,7 +428,6 @@ impl RecordData {
             Self::Credential(_) => Kind::Credential,
             Self::Host(_) => Kind::Host,
             Self::Bookmark(_) => Kind::Bookmark,
-            Self::Forward(_) => Kind::Forward,
             Self::SnippetCategory(_) => Kind::SnippetCategory,
             Self::Snippet(_) => Kind::Snippet,
             Self::Password(_) => Kind::SecretPassword,
@@ -504,7 +476,6 @@ pub(crate) fn parse(key: &RecordKey, data: &Map) -> Result<RecordData, String> {
             path: r.string("path")?,
             sort_order: r.order()?,
         }),
-        Kind::Forward => RecordData::Forward(parse_forward(&r)?),
         Kind::SnippetCategory => RecordData::SnippetCategory(SnippetCategoryData {
             name: r.name("name")?,
             parent: r.later(|r| r.id("parent"), "parent", None)?,
@@ -791,31 +762,6 @@ fn parse_login_rules(r: &Reader) -> Result<Vec<LoginRuleData>, String> {
     Ok(rules)
 }
 
-fn parse_forward(r: &Reader) -> Result<ForwardData, String> {
-    let kind = r.spelled("kind", ForwardKind::parse)?;
-    let target_host = r.optional_string("target_host")?;
-    let target_port = match r.0.get("target_port") {
-        Some(Value::Null) => None,
-        _ => Some(r.port("target_port")?),
-    };
-    let target = match (kind, target_host, target_port) {
-        (ForwardKind::Dynamic, None, None) => None,
-        (ForwardKind::Local | ForwardKind::Remote, Some(host), Some(port)) => {
-            Some(Endpoint { host, port })
-        }
-        _ => return Err("a dynamic forward has no target, the others one".into()),
-    };
-    Ok(ForwardData {
-        host: r.id("host")?.ok_or("a forward has no host")?,
-        name: r.string("name")?,
-        kind,
-        bind_host: r.string("bind_host")?,
-        bind_port: r.port("bind_port")?,
-        target,
-        sort_order: r.order()?,
-    })
-}
-
 /// The fields of `data`, written over `base` (the record's fields as they
 /// were): fields this version does not know stay where they were, known
 /// ones are replaced, and known ones that no longer apply (a Telnet host's
@@ -876,16 +822,6 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "x11_forwarding",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
-        Kind::Forward => &[
-            "host",
-            "name",
-            "kind",
-            "bind_host",
-            "bind_port",
-            "target_host",
-            "target_port",
-            "sort_order",
-        ],
         Kind::SnippetCategory => &["name", "parent", "sort_order"],
         Kind::Snippet => &[
             "category",
@@ -1026,22 +962,6 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             ("host", json!(bookmark.host)),
             ("path", json!(bookmark.path)),
             ("sort_order", json!(bookmark.sort_order)),
-        ],
-        RecordData::Forward(forward) => vec![
-            ("host", json!(forward.host)),
-            ("name", json!(forward.name)),
-            ("kind", json!(forward.kind.as_str())),
-            ("bind_host", json!(forward.bind_host)),
-            ("bind_port", json!(forward.bind_port)),
-            (
-                "target_host",
-                json!(forward.target.as_ref().map(|target| &target.host)),
-            ),
-            (
-                "target_port",
-                json!(forward.target.as_ref().map(|target| target.port)),
-            ),
-            ("sort_order", json!(forward.sort_order)),
         ],
         RecordData::SnippetCategory(category) => vec![
             ("name", json!(category.name)),
@@ -1331,33 +1251,6 @@ pub(crate) mod tests {
                 }),
             ),
             (
-                key(Kind::Forward, "f1"),
-                RecordData::Forward(ForwardData {
-                    host: "h1".into(),
-                    name: "db".into(),
-                    kind: ForwardKind::Local,
-                    bind_host: "127.0.0.1".into(),
-                    bind_port: 5432,
-                    target: Some(Endpoint {
-                        host: "db.internal".into(),
-                        port: 5432,
-                    }),
-                    sort_order: 0,
-                }),
-            ),
-            (
-                key(Kind::Forward, "f2"),
-                RecordData::Forward(ForwardData {
-                    host: "h1".into(),
-                    name: String::new(),
-                    kind: ForwardKind::Dynamic,
-                    bind_host: "127.0.0.1".into(),
-                    bind_port: 1080,
-                    target: None,
-                    sort_order: 1,
-                }),
-            ),
-            (
                 key(Kind::SnippetCategory, "s0"),
                 // As the files of format 1 that `golden` keeps have them:
                 // from before the fields added since.
@@ -1610,12 +1503,9 @@ pub(crate) mod tests {
         assert!(host(|f| drop(f.remove("sort_order"))).is_err());
         assert!(host(|f| drop(f.remove("notes"))).is_err());
 
-        let forward = json!({"host": "h1", "name": "", "kind": "dynamic", "bind_host": "l",
-            "bind_port": 1, "target_host": "x", "target_port": 1});
-        let Value::Object(forward) = forward else {
-            unreachable!()
-        };
-        assert!(parse(&RecordKey::new(Kind::Forward, "f"), &forward).is_err());
+        // A port forward an older version synced is a kind this version
+        // does not know: kept and passed on untouched, never parsed.
+        assert_eq!(Kind::parse("forward"), Some(Kind::Other("forward".into())));
         assert!(parse(&RecordKey::new(Kind::Other("tag".into()), "t"), &Map::new()).is_err());
     }
 

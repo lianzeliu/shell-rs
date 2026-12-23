@@ -14,17 +14,14 @@ use crate::{
     editor::EditorId,
     explorer::{ExplorerId, FileSizeFormat, PaneSide},
     host::{
-        CredentialId, ForwardId, GroupId, HostId, HostNode, NodeDrop, SavedTerminalId,
-        SnippetCategoryId, SnippetDrop, SnippetId, SnippetNode, TerminalDrop, TerminalGroupId,
-        TerminalNode,
+        CredentialId, GroupId, HostId, HostNode, NodeDrop, SavedTerminalId, SnippetCategoryId,
+        SnippetDrop, SnippetId, SnippetNode, TerminalDrop, TerminalGroupId, TerminalNode,
     },
     kubernetes::KubernetesCommand,
     monitor::MonitorDetail,
     network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
-    settings::{StatusGroupFilter, StatusView},
-    status::{ContainerOrder, ProcessOrder, StatusRing},
     terminal::{LocalTerminalId, RemoteTerminalId},
 };
 
@@ -189,18 +186,6 @@ gpui_kit::actions!(
         /// Show the host list in the left dock, or hide the dock when the
         /// host list is what it shows (issue #170).
         ToggleHostList,
-        /// Show the port-forwarding list in the left dock, or hide the dock
-        /// when that list is what it shows.
-        ToggleForwardList,
-        /// Open the new-forward dialog.
-        NewForward,
-        /// Start the forward selected in the forward list, or stop it if it
-        /// is running.
-        ToggleSelectedForward,
-        /// Move the forward list's selection to the row above.
-        SelectPreviousForward,
-        /// Move the forward list's selection to the row below.
-        SelectNextForward,
         /// Show the credential list in the left dock, or hide the dock when
         /// that list is what it shows.
         ToggleCredentialList,
@@ -246,20 +231,6 @@ gpui_kit::actions!(
         PreviousTab,
         /// Open the settings tab, or bring it forward if it is already open.
         OpenSettings,
-        /// Open 状态, or bring it forward if it is already open: a card for
-        /// each host chosen to be watched (issue #220).
-        OpenStatus,
-        /// Close 状态; its connections end.
-        CloseStatus,
-        /// 状态: open 选择主机, where the hosts it shows are picked.
-        ChooseStatusHosts,
-        /// 状态: back from a host's details to the cards.
-        CloseStatusDetails,
-        /// 状态: from a host's details to the previous host's, as the cards
-        /// are ordered under the tab chosen.
-        ShowPreviousStatusHost,
-        /// 状态: from a host's details to the next host's.
-        ShowNextStatusHost,
         /// Set the application password.
         EnableAppLock,
         /// Change the application password after verifying the current one.
@@ -381,41 +352,6 @@ id_actions! {
     CopyHostIds(Vec<HostId>);
     /// Ask once, then delete several hosts.
     DeleteHosts(Vec<HostId>);
-    /// 在状态页显示: put hosts on 状态, and open it.
-    ShowHostsOnStatus(Vec<HostId>);
-    /// 不在状态页显示: take hosts off 状态.
-    RemoveHostsFromStatus(Vec<HostId>);
-
-    /// 状态: show a host's details in place of the cards.
-    ShowStatusDetails(HostId);
-    /// 状态: show a host's details at its GPUs or NPUs.
-    ShowStatusGpu(HostId);
-    /// 状态: show a host's details at its Docker containers.
-    ShowStatusContainers(HostId);
-    /// 状态: open the question logging in to a host asks, a host key to
-    /// trust or a password, which its card only tells of.
-    AnswerStatusPrompt(HostId);
-    /// 状态: connect to a host again, after it failed or a question was
-    /// put away.
-    ReconnectStatusHost(HostId);
-    /// 状态's 打开终端: a terminal of the host, logging in with what its
-    /// card's connection was typed.
-    OpenTerminalFromStatus(HostId);
-    /// 状态's 打开 SFTP, logging in as 打开终端 does.
-    OpenSftpFromStatus(HostId);
-    /// 状态: turn a ring of every card to its other side, CPU to load,
-    /// memory to swap, disk space to how busy the disks are, or back.
-    FlipStatusRing(StatusRing);
-    /// 状态: sort a host's processes by their CPU or their memory.
-    SortStatusProcesses(ProcessOrder);
-    /// 状态: sort a host's containers by their CPU or their memory.
-    SortStatusContainers(ContainerOrder);
-    /// 状态: show every host's cards, or one top-level group's.
-    FilterStatusHosts(StatusGroupFilter);
-    /// 状态: lay the hosts out as cards in one grid, as cards under their
-    /// groups, or as a table.
-    SetStatusView(StatusView);
-
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);
     /// Open the new-host dialog with this group pre-selected.
@@ -559,9 +495,6 @@ id_actions! {
     /// Fold a category of 命令片段 away, or unfold it.
     ToggleSnippetCategory(SnippetCategoryId);
 
-    /// Open a new local terminal that runs this shell, written as the
-    /// settings hold one, whatever the settings name.
-    NewLocalTerminalWith(String);
     /// Keep a new local terminal in 项目, in a group or at the top, and
     /// open it.
     NewSavedTerminal(Option<TerminalGroupId>);
@@ -582,15 +515,6 @@ id_actions! {
     /// Ask for confirmation, then delete a saved terminal; its open tab
     /// stays.
     DeleteSavedTerminal(SavedTerminalId);
-
-    /// Start a port forward over a connection of its own.
-    StartForward(ForwardId);
-    /// Stop a running port forward and log out its connection.
-    StopForward(ForwardId);
-    /// Open the edit-forward dialog.
-    EditForward(ForwardId);
-    /// Ask for confirmation, then delete a port-forwarding rule.
-    DeleteForward(ForwardId);
 
     /// Open the edit-credential dialog.
     EditCredential(CredentialId);
@@ -706,8 +630,6 @@ pub enum CenterTab {
     LocalTerminal(LocalTerminalId),
     /// There is at most one settings tab.
     Settings,
-    /// 状态; there is at most one.
-    Status,
 }
 
 /// Select one connected terminal for interactive input broadcast.

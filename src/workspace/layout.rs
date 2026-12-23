@@ -9,15 +9,14 @@ use std::time::Duration;
 use crate::host::ConnectionState;
 use crate::terminal::{LocalTerminalId, RemoteTerminalId};
 
-/// A page of the right sidebar. 主机 is its fixed page; 工具 comes from
-/// the icon switch at the window's edge, and 端口转发 / 凭据 from the
-/// tools page's fixed entries. Every other page carries a way back.
+/// A page of the right sidebar. 主机 is its fixed page; 工具 and 凭据
+/// come from the icon switch at the window's edge. Every other page
+/// carries a way back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum RightPage {
     #[default]
     Hosts,
     Tools,
-    Forwards,
     Credentials,
 }
 
@@ -88,7 +87,7 @@ pub(super) enum FrontTab {
     /// host when one is open: the files follow that terminal, never
     /// another host's.
     HostFiles(Option<RemoteTerminalId>),
-    /// The settings, 状态, the start page, or nothing.
+    /// The settings, the start page, or nothing.
     Other,
 }
 
@@ -229,7 +228,7 @@ mod tests {
         assert_eq!(RightPage::default(), RightPage::Hosts);
         assert_eq!(RightPage::Hosts.toggled(), RightPage::Tools);
         assert_eq!(RightPage::Tools.toggled(), RightPage::Hosts);
-        assert_eq!(RightPage::Forwards.toggled(), RightPage::Tools);
+        assert_eq!(RightPage::Credentials.toggled(), RightPage::Tools);
         assert_eq!(RightPage::after_tool_pick(), RightPage::Tools);
     }
 

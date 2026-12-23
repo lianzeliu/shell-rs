@@ -9,7 +9,7 @@ use shellrs::app::{
     CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RenameLocalTerminal,
     RestartLocalTerminal, SelectAllTerminal, Shortcut, ShowConnectionLog, StopRecordingTerminal,
 };
-use shellrs::terminal::{ClickAction, InstalledShell};
+use shellrs::terminal::ClickAction;
 
 fn open_workspace_with_factory(
     cx: &mut TestAppContext,
@@ -48,7 +48,6 @@ fn open_workspace_with_local_terminals(
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )
@@ -66,7 +65,7 @@ async fn creates_independent_local_terminals_from_button_and_shortcut(cx: &mut T
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -87,7 +86,7 @@ async fn creates_independent_local_terminals_from_button_and_shortcut(cx: &mut T
         #[cfg(target_os = "macos")]
         window.press("cmd-t", cx);
         #[cfg(not(target_os = "macos"))]
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -135,7 +134,7 @@ async fn tab_keys_are_sent_to_the_focused_terminal(cx: &mut TestAppContext) {
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
@@ -185,7 +184,7 @@ async fn ctrl_with_a_letter_is_the_shells_in_a_terminal(cx: &mut TestAppContext)
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
@@ -534,7 +533,7 @@ async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext
 
     // Until one is named, the system's default shell.
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     assert_eq!(local.shells(), [LocalShell::default()]);
 
@@ -574,7 +573,7 @@ async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext
     // 重新启动, from the tab's menu.
     dispatch_from_workspace(cx, handle, RestartLocalTerminal(LocalTerminalId(1)));
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     let bash = LocalShell::new("/bin/bash -l");
     assert_eq!(
@@ -591,85 +590,9 @@ async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext
         assert_eq!(window.find("local-shell").value(), Some(""));
     });
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     assert_eq!(local.shells().last(), Some(&LocalShell::default()));
-}
-
-/// The menu beside 新建本地终端 (issues #82, #203, #232).
-#[gpui_kit::test]
-async fn a_local_terminal_opens_with_a_shell_installed_here(cx: &mut TestAppContext) {
-    let local = fake_local_terminals();
-    let ubuntu = InstalledShell::new("Ubuntu (WSL)", "wsl.exe ~ -d Ubuntu");
-    local.install(vec![InstalledShell::new("zsh", "/bin/zsh")]);
-    let (handle, workspace) =
-        open_workspace_with_local_terminals(cx, local.clone(), size(px(1280.), px(800.)));
-    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
-    settings.update(cx, |store, cx| {
-        store.update(
-            |settings| settings.local_terminal.shell = Some("/bin/bash".into()),
-            cx,
-        )
-    });
-    let open_menu = |cx: &mut TestAppContext| {
-        in_frame(cx, handle, |window, cx| {
-            window.click("choose-local-shell", cx)
-        });
-        cx.run_until_parked();
-    };
-    let labels = |cx: &mut TestAppContext| {
-        in_frame(cx, handle, |window, _| {
-            let popup = window.within("popup-menu");
-            (0..)
-                .map_while(|index: usize| popup.try_find(index))
-                .map(|item| item.label().unwrap_or_default().to_string())
-                .collect::<Vec<_>>()
-        })
-    };
-
-    // A narrow arrow on the button, as high as it.
-    in_frame(cx, handle, |window, _| {
-        let new = window.find("new-local-terminal").bounds();
-        let choose = window.find("choose-local-shell").bounds();
-        assert_eq!(new.size, window.find("open-status").bounds().size);
-        assert_eq!(choose.size, size(px(20.), new.size.height));
-        assert_eq!(new.right(), choose.left());
-    });
-    open_menu(cx);
-    assert_eq!(labels(cx), ["zsh"]);
-    cx.simulate_keystrokes(handle.into(), "escape");
-    assert_eq!(local.launches(), []);
-
-    // One installed since is there the next time the menu opens.
-    local.install(vec![InstalledShell::new("zsh", "/bin/zsh"), ubuntu.clone()]);
-    open_menu(cx);
-    assert_eq!(labels(cx), ["zsh", "Ubuntu (WSL)"]);
-    in_frame(cx, handle, |window, cx| {
-        window.within("popup-menu").click(1_usize, cx)
-    });
-    cx.run_until_parked();
-    in_frame(cx, handle, |window, cx| {
-        assert_eq!(
-            workspace.read(cx).active_tab(),
-            Some(CenterTab::LocalTerminal(LocalTerminalId(1)))
-        );
-        // The keyboard goes to the new terminal.
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
-    });
-
-    // It restarts with the shell it opened with; the button itself still
-    // opens the one the settings name.
-    dispatch_from_workspace(cx, handle, RestartLocalTerminal(LocalTerminalId(1)));
-    in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
-    });
-    let ubuntu = LocalShell::new(&ubuntu.command);
-    assert_eq!(
-        local.shells(),
-        [ubuntu.clone(), ubuntu, LocalShell::new("/bin/bash")]
-    );
-    let saved = cx.update(|cx| settings.read(cx).settings().local_terminal.shell);
-    assert_eq!(saved.as_deref(), Some("/bin/bash"));
 }
 
 #[gpui_kit::test]
@@ -679,7 +602,7 @@ async fn exited_local_terminal_keeps_its_tab_and_restarts_fresh(cx: &mut TestApp
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
 
@@ -857,7 +780,7 @@ async fn local_terminal_start_failure_is_kept_with_a_chinese_error(cx: &mut Test
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
 
@@ -1047,7 +970,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
@@ -1440,7 +1363,7 @@ async fn cjk_input_is_sent_once_and_resize_commands_are_deduplicated(cx: &mut Te
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
@@ -1488,7 +1411,7 @@ async fn open_running_local_terminal(
     let (handle, workspace) = open_workspace_with_factory(cx, factory);
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
@@ -1853,7 +1776,7 @@ async fn the_status_bar_shows_the_size_of_the_terminal_in_front(cx: &mut TestApp
     in_frame(cx, handle, |window, cx| {
         assert!(window.find("status-connection").visible());
         assert!(window.try_find("status-terminal-size").is_none());
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     });
 
     // A local terminal shows its own.
@@ -1893,7 +1816,7 @@ async fn the_status_bar_shows_the_x11_forwarding_of_the_terminal_in_front(cx: &m
     })
     .await;
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
@@ -2839,7 +2762,7 @@ async fn terminals_notify_where_the_user_will_see_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(in_window(cx, handle), 0);
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
         workspace
@@ -2892,7 +2815,7 @@ async fn a_terminal_in_a_split_beside_rings_without_a_reminder(cx: &mut TestAppC
     let (handle, workspace) = open_running_local_terminal(cx, factory).await;
     in_frame(cx, handle, |window, _| window.activate_window());
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
         workspace
@@ -2997,7 +2920,7 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     // Behind a second terminal, a finished line that matches shows in the
     // window; neither the WARN line nor the line still being written does.
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
         workspace
@@ -3069,7 +2992,7 @@ async fn rz_in_a_local_terminal_asks_for_files_too(cx: &mut TestAppContext) {
     let (handle, _) = open_workspace_with_factory(cx, factory.clone());
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     })
     .unwrap();
     cx.run_until_parked();

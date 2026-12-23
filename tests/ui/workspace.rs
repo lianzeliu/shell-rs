@@ -228,13 +228,8 @@ async fn quick_connect_finds_saved_hosts_and_connects_one(cx: &mut TestAppContex
     let row = |id: HostId| ("quick-connect-host", id.0);
 
     in_frame(cx, handle, |window, cx| {
-        // The lists, then a new local terminal beside them on the left
-        // (issue #170); on the right the connections, the theme and 设置.
+        // On the right the connections, the theme and 设置.
         let controls = [
-            "show-hosts",
-            "show-forwards",
-            "show-credentials",
-            "new-local-terminal",
             "title-quick-connect",
             "temporary-connection",
             "theme-toggle",
@@ -255,7 +250,7 @@ async fn quick_connect_finds_saved_hosts_and_connects_one(cx: &mut TestAppContex
                 .iter()
                 .all(|button| button.bottom() <= sidebar.top())
         );
-        assert!(controls[4].left() > sidebar.right());
+        assert!(controls[0].left() > sidebar.right());
         assert_eq!(
             window.find("title-quick-connect").label(),
             Some("快速连接…")
@@ -264,7 +259,6 @@ async fn quick_connect_finds_saved_hosts_and_connects_one(cx: &mut TestAppContex
             window.find("temporary-connection").label(),
             Some("临时连接…")
         );
-        assert_eq!(window.find("new-local-terminal").label(), Some("本地终端"));
         window.click("title-quick-connect", cx)
     });
     in_frame(cx, handle, |window, cx| {
@@ -600,7 +594,7 @@ fn compact_mode_shortens_the_bars_and_narrows_the_tool_switch(cx: &mut TestAppCo
             let title = window.find("workspace-sidebar").bounds().top();
             let status = window.viewport_size().height - window.find("dock-area").bounds().bottom();
             let switch = window.find("tool-switch").bounds().size.width;
-            let button = window.find("show-hosts").bounds().size.width;
+            let button = window.find("tool-hosts").bounds().size.width;
             let tool = window.find("tool-snippets").bounds().size.width;
             (title, status, switch, button, tool)
         })
@@ -619,8 +613,9 @@ fn compact_mode_shortens_the_bars_and_narrows_the_tool_switch(cx: &mut TestAppCo
 }
 
 /// 设置 › 外观 › 标题栏功能 (issue #228), the page's second group: a click on
-/// a button's icon takes it out of the title bar, and the lists left keep
-/// their own; 恢复默认 brings them all back. 设置 is never among them.
+/// a button's icon takes it out of the title bar; 恢复默认 brings them all
+/// back. 设置 is never among them, and the switch's tiles are not title-bar
+/// buttons.
 #[gpui_kit::test]
 fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);
@@ -631,7 +626,6 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-0", cx)
     });
-    // The group's entry under 外观 in the left column, which scrolls to it.
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-0-1", cx)
     });
@@ -644,65 +638,46 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
         assert!(
             window
                 .within("title-bar-buttons-shown")
-                .try_find("title-bar-button-forwards")
+                .try_find("title-bar-button-quick-connect")
                 .is_some()
         );
         assert!(window.try_find("title-bar-button-settings").is_none());
         assert!(!enabled(&window.find("title-bar-buttons-reset")));
-        assert_eq!(
-            window.find("title-bar-button-local-shells").label(),
-            Some("更多本地终端")
-        );
-        window.click("title-bar-button-forwards", cx);
+        window.click("title-bar-button-quick-connect", cx);
     });
     in_frame(cx, handle, |window, cx| {
-        window.click("title-bar-button-local-shells", cx)
+        window.click("title-bar-button-temporary-connection", cx)
     });
     assert_eq!(
         hidden(cx),
-        serde_json::json!({"hidden": ["forwards", "local-shells"]})
+        serde_json::json!({"hidden": ["quick-connect", "temporary-connection"]})
     );
     in_frame(cx, handle, |window, cx| {
         assert!(
             window
                 .within("title-bar-buttons-hidden")
-                .try_find("title-bar-button-forwards")
+                .try_find("title-bar-button-quick-connect")
                 .is_some()
         );
-        // Out of the title bar; its neighbours stay.
-        assert!(window.try_find("show-forwards").is_none());
-        assert!(window.try_find("choose-local-shell").is_none());
-        assert!(window.find("new-local-terminal").visible());
+        // Out of the title bar; the switch's tiles and 设置 stay.
+        assert!(window.try_find("title-quick-connect").is_none());
+        assert!(window.try_find("temporary-connection").is_none());
+        assert!(window.find("show-credentials").visible());
         assert!(window.find("open-settings").visible());
-        // The lists left are told apart by what they are, not where.
         window.click("show-credentials", cx);
     });
     in_frame(cx, handle, |window, _| {
         assert_eq!(window.find("show-credentials").checked(), Some(true));
-        assert_eq!(window.find("show-hosts").checked(), Some(false));
+        assert_eq!(window.find("tool-hosts").checked(), Some(false));
         assert!(window.find("credential-search").visible());
     });
 
     // All of them out, the title bar keeps 设置.
-    for button in [
-        "hosts",
-        "credentials",
-        "status",
-        "local-terminal",
-        "quick-connect",
-        "temporary-connection",
-        "theme",
-    ] {
-        in_frame(cx, handle, |window, cx| {
-            window.click(format!("title-bar-button-{button}"), cx)
-        });
-    }
+    in_frame(cx, handle, |window, cx| {
+        window.click("title-bar-button-theme", cx)
+    });
     in_frame(cx, handle, |window, _| {
         for id in [
-            "sidebar-mode",
-            "show-hosts",
-            "open-status",
-            "new-local-terminal",
             "title-quick-connect",
             "temporary-connection",
             "theme-toggle",
@@ -710,12 +685,6 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
             assert!(window.try_find(id).is_none(), "{id}");
         }
         assert!(window.find("open-settings").visible());
-        assert!(
-            window
-                .within("title-bar-buttons-shown")
-                .try_find("title-bar-button-hosts")
-                .is_none()
-        );
     });
 
     // 恢复默认.
@@ -724,7 +693,11 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     });
     assert_eq!(hidden(cx), serde_json::json!({"hidden": []}));
     in_frame(cx, handle, |window, _| {
-        for id in ["show-forwards", "choose-local-shell", "theme-toggle"] {
+        for id in [
+            "title-quick-connect",
+            "temporary-connection",
+            "theme-toggle",
+        ] {
             assert!(window.find(id).visible(), "{id}");
         }
     });
@@ -754,84 +727,51 @@ fn the_title_bar_keeps_its_size_at_any_interface_font_size(cx: &mut TestAppConte
         cx.run_until_parked();
         in_frame(cx, handle, |window, _| {
             let below_bar = window.find("workspace-sidebar").bounds().top();
-            for id in [
-                "show-hosts",
-                "new-local-terminal",
-                "title-quick-connect",
-                "open-settings",
-            ] {
+            for id in ["title-quick-connect", "open-settings"] {
                 let button = window.find(id).bounds();
                 assert_eq!(button.size, size(px(32.), px(32.)), "{id} at {font_size}");
                 assert!(button.bottom() <= below_bar, "{id} at {font_size}");
             }
+            // The switch's tiles keep their square at the chrome rem too.
             let tool = window.find("tool-snippets").bounds();
-            assert_eq!(tool.size, size(px(32.), px(32.)), "tool at {font_size}");
-            // Two pixels either side of the buttons, and its border.
+            assert_eq!(tool.size.height, px(60.), "tool at {font_size}");
+            let credentials = window.find("show-credentials").bounds();
+            assert_eq!(credentials.size, tool.size, "credentials at {font_size}");
             let switch = window.find("tool-switch").bounds();
-            assert_eq!(switch.size.width, px(37.), "tool switch at {font_size}");
+            assert_eq!(switch.size.width, px(72.), "tool switch at {font_size}");
             searches.push(window.find("host-search").bounds().size.height);
         });
     }
     assert!(searches[1] > searches[0], "{searches:?}");
 }
 
-/// Each list's button in the title bar shows its list, or hides the sidebar
-/// when its list is up (issue #170). ⌘B hides it as well and brings back
-/// the list it last showed, and the keys still work with the sidebar gone.
+/// The switch's 主机 and 凭据 tiles show their lists; picking 凭据 again
+/// returns to the hosts, as picking the open tool again does.
 #[gpui_kit::test]
-fn a_list_button_hides_the_sidebar_showing_its_list(cx: &mut TestAppContext) {
-    let (handle, workspace) = open_workspace(cx);
+fn the_switch_tiles_show_the_host_and_credential_lists(cx: &mut TestAppContext) {
+    let (handle, _workspace) = open_workspace(cx);
     let state = |cx: &mut TestAppContext| {
-        in_frame(cx, handle, |window, cx| {
-            let open = workspace
-                .read(cx)
-                .dock_area()
-                .read(cx)
-                .is_dock_open(DockPlacement::Left);
-            let marked = ["show-hosts", "show-forwards", "show-credentials"]
+        in_frame(cx, handle, |window, _| {
+            let marked = ["tool-hosts", "show-credentials"]
                 .map(|id| window.find(id).checked() == Some(true));
-            assert_eq!(marked.contains(&true), open, "{marked:?}");
             let showing = |id| window.try_find(id).is_some_and(|it| it.visible());
-            (
-                open,
-                marked,
-                showing("host-search"),
-                showing("credential-search"),
-            )
+            (marked, showing("host-search"), showing("credential-search"))
         })
     };
-    assert_eq!(state(cx), (true, [true, false, false], true, false));
-
-    // Another list's button switches; the one up hides the sidebar.
+    assert_eq!(state(cx), ([true, false], true, false));
     in_frame(cx, handle, |window, cx| {
         window.click("show-credentials", cx)
     });
-    assert_eq!(state(cx), (true, [false, false, true], false, true));
+    assert_eq!(state(cx), ([false, true], false, true));
     in_frame(cx, handle, |window, cx| {
         window.click("show-credentials", cx)
     });
-    assert_eq!(state(cx), (false, [false; 3], false, false));
-
-    // ⌘B, from the keyboard, brings the credentials back, and hides them.
-    for open in [true, false] {
-        in_frame(cx, handle, |window, cx| {
-            window.dispatch_action(Box::new(ToggleHostPanel), cx);
-        });
-        assert_eq!(state(cx), (open, [false, false, open], false, open));
-    }
-
-    // Hidden, a list's button shows that list, not the last one.
-    in_frame(cx, handle, |window, cx| window.click("show-hosts", cx));
-    assert_eq!(state(cx), (true, [true, false, false], true, false));
-    in_frame(cx, handle, |window, cx| window.click("show-hosts", cx));
-    assert_eq!(state(cx), (false, [false; 3], false, false));
-
-    // 设置 is in the title bar, there with the sidebar hidden.
-    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
-    in_frame(cx, handle, |window, _| {
-        assert!(window.find("settings").visible());
-        assert_eq!(window.find("settings-tab").label(), Some("设置"));
+    assert_eq!(state(cx), ([true, false], true, false));
+    in_frame(cx, handle, |window, cx| {
+        window.click("show-credentials", cx)
     });
+    in_frame(cx, handle, |window, cx| window.click("tool-hosts", cx));
+    assert_eq!(state(cx), ([true, false], true, false));
 }
 
 /// A middle click on a tab's title closes the tab, as its × does; the
@@ -1220,25 +1160,17 @@ fn show_snippets(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 /// it, Escape (like its buttons) does.
 #[gpui_kit::test]
 async fn a_click_beside_a_dialog_does_not_close_it(cx: &mut TestAppContext) {
-    let (handle, _) = open_workspace_with_forwards(
-        cx,
-        HostStore::seed(),
-        Arc::new(FakeForwardProvider::default()),
-    );
+    let (handle, _) = open_workspace(cx);
     cx.run_until_parked();
 
     for (open, field) in [
         ("new-host-panel", "host-name"),
         ("temporary-connection", "host-address"),
         ("new-group", "group-name"),
-        ("new-forward", "forward-name"),
         ("new-credential", "credential-name"),
         ("snippets-new", "snippet-name"),
         ("snippets-new-category", "snippet-category-name"),
     ] {
-        if open == "new-forward" {
-            show_forwards(cx, handle).await;
-        }
         if open == "new-credential" {
             show_credentials(cx, handle).await;
         }
@@ -1274,18 +1206,13 @@ async fn a_click_beside_a_dialog_does_not_close_it(cx: &mut TestAppContext) {
 /// closes.
 #[gpui_kit::test]
 async fn a_dialog_says_what_is_wrong_in_a_notification_that_goes_with_it(cx: &mut TestAppContext) {
-    let (handle, _) = open_workspace_with_forwards(
-        cx,
-        HostStore::seed(),
-        Arc::new(FakeForwardProvider::default()),
-    );
+    let (handle, _) = open_workspace(cx);
     cx.run_until_parked();
 
     for (open, field, error) in [
         ("new-host-panel", "host-address", "请输入地址"),
         ("temporary-connection", "host-address", "请输入地址"),
         ("new-group", "group-name", "请输入分组名称"),
-        ("new-forward", "forward-name", "请选择端口转发经由的主机"),
         ("new-credential", "credential-name", "请输入名称"),
         ("snippets-new", "snippet-name", "请输入名称"),
         (
@@ -1294,9 +1221,6 @@ async fn a_dialog_says_what_is_wrong_in_a_notification_that_goes_with_it(cx: &mu
             "请输入分类名称",
         ),
     ] {
-        if open == "new-forward" {
-            show_forwards(cx, handle).await;
-        }
         if open == "new-credential" {
             show_credentials(cx, handle).await;
         }
@@ -1351,7 +1275,6 @@ fn a_problem_found_while_the_window_is_built_is_shown_once_it_is_open(cx: &mut T
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )
@@ -2048,24 +1971,52 @@ fn right_sidebar_tools_open_from_the_switch(cx: &mut TestAppContext) {
         assert!(window.try_find("right-tab-tools").is_none());
         window.click("tool-snippets", cx);
     });
-    // The tool panel replaces the host list, with the fixed entries
-    // the title bar used to hold and a way back.
+    // The tool panel replaces the host list, with no fixed entries
+    // above it and a way back. 凭据 is a tile in the switch, the same
+    // size as a tool's, its full name inside it.
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("current-host").is_none());
+        assert!(window.try_find("tool-fixed-entries").is_none());
         for id in [
             "show-forwards",
-            "show-credentials",
             "open-status",
             "new-local-terminal",
             "choose-local-shell",
         ] {
-            assert!(window.try_find(id).is_some(), "{id}");
+            assert!(window.try_find(id).is_none(), "{id}");
         }
-        window.click("show-forwards", cx);
+        let credentials = window.find("show-credentials");
+        assert_eq!(credentials.label(), Some("凭证"));
+        assert_eq!(credentials.checked(), Some(false));
+        assert_eq!(
+            credentials.bounds().size,
+            window.find("tool-snippets").bounds().size
+        );
+        window.click("show-credentials", cx);
     });
     in_frame(cx, handle, |window, cx| {
-        assert!(window.try_find("current-host").is_none());
+        assert!(window.find("credential-search").visible());
+        assert_eq!(window.find("show-credentials").checked(), Some(true));
+        assert_eq!(window.find("tool-hosts").checked(), Some(false));
+        // Picking the tile again returns to the hosts.
+        window.click("show-credentials", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_some());
+        assert_eq!(window.find("show-credentials").checked(), Some(false));
+        window.click("show-credentials", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.find("credential-search").visible());
         window.click("back-to-hosts", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("current-host").is_some());
+        window.click("show-credentials", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.find("credential-search").visible());
+        window.click("tool-hosts", cx);
     });
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("current-host").is_some());

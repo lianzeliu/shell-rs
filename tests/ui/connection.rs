@@ -740,7 +740,7 @@ async fn a_link_opens_a_terminal_to_a_host_that_goes_with_its_last_tab(cx: &mut 
         );
         // Not saved, and across the window: the hosts made way.
         assert!(window.try_find(("host-row", LINK_HOST.0)).is_none());
-        assert_eq!(window.find("show-hosts").checked(), Some(false));
+        assert_eq!(window.find("tool-hosts").checked(), Some(false));
         assert!(window.try_find("host-search").is_none());
         // The bastion host gets the terminal alone: of the tools, only the
         // snippets, which type into it.
@@ -858,7 +858,7 @@ async fn an_sftp_link_opens_an_sftp_tab_across_the_window(cx: &mut TestAppContex
         );
         // An SFTP tab alone, across the window.
         assert!(window.try_find(("terminal", LINK_TERMINAL)).is_none());
-        assert_eq!(window.find("show-hosts").checked(), Some(false));
+        assert_eq!(window.find("tool-hosts").checked(), Some(false));
         assert!(window.try_find(("host-row", LINK_HOST.0)).is_none());
     })
     .unwrap();
@@ -958,7 +958,7 @@ async fn a_temporary_connection_has_every_feature_and_saves_nothing(cx: &mut Tes
         );
         assert!(window.try_find(("host-row", LINK_HOST.0)).is_none());
         // The hosts stay where they were.
-        assert_eq!(window.find("show-hosts").checked(), Some(true));
+        assert_eq!(window.find("tool-hosts").checked(), Some(true));
         for tool in [
             "tool-snippets",
             "tool-history",
@@ -1272,7 +1272,7 @@ async fn a_session_file_that_cannot_be_read_says_why_and_opens_nothing(cx: &mut 
         window.render_frame(cx);
         assert_eq!(window.notifications(cx).len(), 1);
         assert!(window.try_find(("terminal", LINK_TERMINAL)).is_none());
-        assert_eq!(window.find("show-hosts").checked(), Some(true));
+        assert_eq!(window.find("tool-hosts").checked(), Some(true));
     })
     .unwrap();
 }
@@ -1291,7 +1291,7 @@ async fn a_link_that_cannot_be_read_says_why_and_opens_nothing(cx: &mut TestAppC
         assert_eq!(window.notifications(cx).len(), 1);
         assert!(window.try_find(("terminal", LINK_TERMINAL)).is_none());
         // Nothing opened, so the hosts stay.
-        assert_eq!(window.find("show-hosts").checked(), Some(true));
+        assert_eq!(window.find("tool-hosts").checked(), Some(true));
     })
     .unwrap();
     workspace.read_with(cx, |workspace, cx| {
@@ -1874,7 +1874,6 @@ fn open_workspace_recording(
                 sftp.clone(),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

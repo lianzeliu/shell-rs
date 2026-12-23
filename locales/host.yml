@@ -148,36 +148,6 @@ host.database.too_old:
   en: The database is from an early development version of ShellRS (schema version %{version}) and can’t be upgraded.
   ja: データベースは ShellRS の初期の開発版で作成されているため（スキーマバージョン %{version}）、アップグレードできません。
 
-host.forward_kind.local:
-  zh-CN: 本地转发
-  en: Local
-  ja: ローカルフォワード
-host.forward_kind.remote:
-  zh-CN: 远程转发
-  en: Remote
-  ja: リモートフォワード
-host.forward_kind.dynamic:
-  zh-CN: 动态转发
-  en: Dynamic
-  ja: ダイナミックフォワード
-
-host.forward_draft.bind_host:
-  zh-CN: 请输入监听地址，地址中不能有空格
-  en: Enter a listening address without spaces
-  ja: 待ち受けアドレスを入力してください（空白は使えません）
-host.forward_draft.bind_port:
-  zh-CN: 监听端口应为 1–65535 的数字
-  en: The listening port must be a number from 1 to 65535
-  ja: 待ち受けポートには 1～65535 の数値を指定してください
-host.forward_draft.target_host:
-  zh-CN: 请输入目标地址，地址中不能有空格
-  en: Enter a destination address without spaces
-  ja: 転送先アドレスを入力してください（空白は使えません）
-host.forward_draft.target_port:
-  zh-CN: 目标端口应为 1–65535 的数字
-  en: The destination port must be a number from 1 to 65535
-  ja: 転送先ポートには 1～65535 の数値を指定してください
-
 host.auth.password:
   zh-CN: 密码
   en: Password
@@ -262,12 +232,6 @@ host.dialog.protocol_jump_users.other:
   zh-CN: 有 %{count} 台主机把它当作跳板，只能是 SSH
   en: "%{count} hosts use it as a jump host, so it stays SSH"
   ja: "%{count} 台のホストの踏み台になっているため、SSH から変更できません"
-host.dialog.protocol_forwards.one:
-  en: "%{count} port forward goes via it, so it stays SSH"
-host.dialog.protocol_forwards.other:
-  zh-CN: 有 %{count} 条端口转发经由它，只能是 SSH
-  en: "%{count} port forwards go via it, so it stays SSH"
-  ja: "%{count} 件のポートフォワーディングが経由しているため、SSH から変更できません"
 host.dialog.serial_device:
   zh-CN: 串口设备
   en: Serial port
@@ -809,12 +773,6 @@ host.connect_hosts.note:
   zh-CN: 每台主机打开一个终端标签。
   en: Each host opens in its own terminal tab.
   ja: ホストごとにターミナルタブを 1 つ開きます。
-host.delete.forwards.one:
-  en: "%{count} port forward through this host will also be deleted."
-host.delete.forwards.other:
-  zh-CN: 将同时删除经由该主机的 %{count} 条端口转发。
-  en: "%{count} port forwards through this host will also be deleted."
-  ja: このホストを経由する %{count} 件のポートフォワーディングも削除されます。
 host.delete.jump_users.one:
   en: "%{count} host uses it as a jump host and will need another one to connect."
 host.delete.jump_users.other:
@@ -880,12 +838,6 @@ host.delete_group.contents:
   zh-CN: 将同时删除其中的 %{items}。
   en: This also deletes the group’s %{items}.
   ja: グループ内の %{items}も削除されます。
-host.delete_group.forwards.one:
-  en: "%{count} port forward through these hosts will also be deleted."
-host.delete_group.forwards.other:
-  zh-CN: 这些主机的 %{count} 条端口转发会一并删除。
-  en: "%{count} port forwards through these hosts will also be deleted."
-  ja: これらのホストを経由する %{count} 件のポートフォワーディングも削除されます。
 host.delete_group.jump_users.one:
   en: "%{count} host outside the group jumps through these hosts and will need another jump host to connect."
 host.delete_group.jump_users.other:
@@ -914,14 +866,6 @@ host.menu.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
   ja: SFTP を開く
-host.menu.show_on_status:
-  zh-CN: 在状态页显示
-  en: Show on Status
-  ja: ステータスに表示
-host.menu.remove_from_status:
-  zh-CN: 从状态页移除
-  en: Remove from Status
-  ja: ステータスから外す
 host.menu.edit_host:
   zh-CN: 编辑主机…
   en: Edit host…
@@ -1238,18 +1182,6 @@ host.store.not_saved.bookmark_order:
   zh-CN: 调整书签顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the order of the bookmarks to the local database: %{error}"
   ja: ブックマークの順序をローカルデータベースに保存できませんでした：%{error}
-host.store.not_saved.new_forward:
-  zh-CN: 新建端口转发未能保存到本地数据库：%{error}
-  en: "Couldn’t save the new port forward to the local database: %{error}"
-  ja: 新しいポートフォワーディングをローカルデータベースに保存できませんでした：%{error}
-host.store.not_saved.save_forward:
-  zh-CN: 保存端口转发未能保存到本地数据库：%{error}
-  en: "Couldn’t save the port forward’s changes to the local database: %{error}"
-  ja: ポートフォワーディングの変更をローカルデータベースに保存できませんでした：%{error}
-host.store.not_saved.delete_forward:
-  zh-CN: 删除端口转发未能保存到本地数据库：%{error}
-  en: "Couldn’t delete the port forward from the local database: %{error}"
-  ja: ポートフォワーディングの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_credential:
   zh-CN: 新建凭据未能保存到本地数据库：%{error}
   en: "Couldn’t save the new credential to the local database: %{error}"
@@ -1298,10 +1230,6 @@ host.store.not_saved.sync_browsing:
   zh-CN: 主机的「同步浏览」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Sync browsing switch to the local database: %{error}"
   ja: ホストの「同期ブラウズ」のオン/オフをローカルデータベースに保存できませんでした：%{error}
-host.store.not_saved.status_shown:
-  zh-CN: 哪些主机在状态页显示未能保存到本地数据库：%{error}
-  en: "Couldn’t save which hosts Status shows to the local database: %{error}"
-  ja: ステータスに表示するホストをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.history_file:
   zh-CN: 主机的历史命令文件未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s history file to the local database: %{error}"

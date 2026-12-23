@@ -207,7 +207,6 @@ pub struct RestartImpact {
     pub sftp_tabs: usize,
     pub local_terminals: usize,
     pub transfers: usize,
-    pub forwards: usize,
     /// Editor tabs with changes not saved yet; a restart loses them.
     pub unsaved_files: usize,
 }
@@ -223,8 +222,7 @@ pub fn restart_note(impact: RestartImpact) -> Option<String> {
             .then(|| tn!("update.restart.local_terminals", impact.local_terminals)),
     ]);
     let stops = phrases(&[
-        (impact.transfers > 0).then(|| tn!("update.restart.transfers", impact.transfers)),
-        (impact.forwards > 0).then(|| tn!("update.restart.forwards", impact.forwards)),
+        (impact.transfers > 0).then(|| tn!("update.restart.transfers", impact.transfers))
     ]);
     let note = match (closes, stops) {
         (None, None) => None,
@@ -297,22 +295,13 @@ mod tests {
                 sftp_tabs: 1,
                 local_terminals: 1,
                 transfers: 1,
-                forwards: 3,
                 unsaved_files: 0,
             })
             .as_deref(),
             Some(
                 "重启会关闭 2 个远程终端、1 个 SFTP 标签和 1 个本地终端，\
-                 停止 1 个传输（保留续传进度）和 3 条端口转发。"
+                 停止 1 个传输（保留续传进度）。"
             )
-        );
-        assert_eq!(
-            restart_note(RestartImpact {
-                forwards: 1,
-                ..RestartImpact::default()
-            })
-            .as_deref(),
-            Some("重启会停止 1 条端口转发。")
         );
         assert_eq!(
             restart_note(RestartImpact {
@@ -335,13 +324,12 @@ mod tests {
                 sftp_tabs: 1,
                 local_terminals: 1,
                 transfers: 1,
-                forwards: 3,
                 unsaved_files: 0,
             })
             .as_deref(),
             Some(
                 "Restarting closes 2 remote terminals, 1 SFTP tab and 1 local terminal \
-                 and stops 1 transfer (its progress is kept) and 3 port forwards."
+                 and stops 1 transfer (its progress is kept)."
             )
         );
         assert_eq!(

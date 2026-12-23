@@ -8,16 +8,52 @@ use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use crate::app::{
-    CopyCredentialPublicKey, DeleteCredential, EditCredential, GenerateCredentialKey, NewCredential,
+    CopyCredentialPublicKey, DeleteCredential, EditCredential, GenerateCredentialKey,
+    NewCredential, ToggleCredentialList, ToggleHostList,
 };
 use crate::credential::{CredentialDialog, open_credential_dialog};
 use crate::host::{AuthKind, CredentialKind, read_public_key};
 use crate::i18n::{t, tn};
 use crate::shared::confirm_delete;
 
-use super::workspace_view::Workspace;
+use super::{layout::RightPage, workspace_view::Workspace};
 
 impl Workspace {
+    /// The switch's 主机 button, and a page's ×: back to the host list,
+    /// ready to type in its search field.
+    pub(super) fn on_toggle_host_list(
+        &mut self,
+        _: &ToggleHostList,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_right_page(RightPage::Hosts, window, cx);
+        self.focus_right_page(window, cx);
+    }
+
+    /// The switch's 凭据 button: the credential list, or back to the
+    /// hosts when it is already showing, as picking the open tool again
+    /// returns.
+    pub(super) fn on_toggle_credential_list(
+        &mut self,
+        _: &ToggleCredentialList,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = if self.right_page(cx) == RightPage::Credentials {
+            RightPage::Hosts
+        } else {
+            RightPage::Credentials
+        };
+        self.show_right_page(page, window, cx);
+        self.focus_right_page(window, cx);
+    }
+
+    fn focus_right_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let handle = self.tools.read(cx).page_focus_handle(cx);
+        window.focus(&handle, cx);
+    }
+
     pub(super) fn on_new_credential(
         &mut self,
         _: &NewCredential,

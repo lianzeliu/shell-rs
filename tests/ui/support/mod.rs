@@ -13,26 +13,22 @@ pub use semver::Version;
 pub use shellrs::app::{
     AllowLegacyAlgorithms, AllowLegacyAlgorithmsInExplorer, CenterTab, CheckForUpdates,
     ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost,
-    CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteForward,
-    DeleteGroup, DeleteHost, DisconnectTerminal, EditCredential, EditForward, EditHost,
-    ExpandAllGroups, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup,
-    NewLocalTerminal, OpenExplorer, OpenSettings, OpenSftpFromTerminal, ReconnectTerminal,
-    RenameGroup, RenameTerminal, StartForward, StopForward, ToggleHostPanel, ToggleToolSidebar,
+    CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteGroup,
+    DeleteHost, DisconnectTerminal, EditCredential, EditHost, ExpandAllGroups, FindInTerminal,
+    FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup, NewLocalTerminal, OpenExplorer,
+    OpenSettings, OpenSftpFromTerminal, ReconnectTerminal, RenameGroup, RenameTerminal,
+    ToggleToolSidebar,
 };
 pub use shellrs::connection::{
     AuthenticationRequest, ConnectionPrompt, ConnectionPromptKind, ConnectionPromptReply,
     ConnectionTester, Latency, LoginTest, RememberedSecrets, TelnetTest, TrustCallback,
 };
 pub use shellrs::explorer::ExplorerId;
-pub use shellrs::forward::{
-    ForwardCommand, ForwardEvent, ForwardStatus, ForwardTransport, ForwardTransportProvider,
-};
 pub use shellrs::host::{
-    AuthKind, ConnectionState, CredentialDraft, CredentialId, CredentialKind, ForwardDraft,
-    ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GeneratedKey, GroupDraft, GroupId,
-    HostDatabase, HostDraft, HostId, HostLogin, HostLoginExt, HostOs, HostStore, JumpLogin,
-    KeyAlgorithm, LoginMethod, LoginRoute, PastedKey, ProxyKind, ProxySettings, Route, SerialLine,
-    TotpLogin, TotpSettings, read_public_key,
+    AuthKind, ConnectionState, CredentialDraft, CredentialId, CredentialKind, GeneratedKey,
+    GroupDraft, GroupId, HostDatabase, HostDraft, HostId, HostLogin, HostLoginExt, HostOs,
+    HostStore, JumpLogin, KeyAlgorithm, LoginMethod, LoginRoute, PastedKey, ProxyKind,
+    ProxySettings, Route, SerialLine, TotpLogin, TotpSettings, read_public_key,
 };
 pub use shellrs::secrets::{InMemorySecretStore, SecretRef, SecretStore as _};
 pub use shellrs::settings::{
@@ -63,13 +59,11 @@ pub use std::time::Duration;
 
 mod connection;
 mod credential;
-mod forward;
 mod sftp;
 mod terminal;
 
 pub use connection::*;
 pub use credential::*;
-pub use forward::*;
 pub use sftp::*;
 pub use terminal::*;
 
@@ -99,6 +93,41 @@ pub fn open_workspace_with_store(
     store: HostStore,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
     open_workspace_with_tester(cx, store, Arc::new(FakeConnectionTester::default()))
+}
+
+/// A workspace over `store` in a window of `window_size`.
+pub fn open_sized_workspace(
+    cx: &mut TestAppContext,
+    store: HostStore,
+    window_size: gpui_kit::Size<gpui_kit::Pixels>,
+) -> (WindowHandle<Root>, Entity<Workspace>) {
+    init_app(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut workspace = None;
+    let handle = cx.open_window(window_size, |window, cx| {
+        let store = cx.new(|_| store);
+        let remote = Arc::new(FixedRemoteTerminalTransportProvider::new(Arc::new(
+            FakeTerminalFactory::default(),
+        )));
+        let view = cx.new(|cx| {
+            Workspace::new_with_services(
+                store,
+                cx.new(|_| settings_store()),
+                remote,
+                fake_telnet_terminals(),
+                fake_serial_terminals(),
+                fake_local_terminals(),
+                Arc::new(FakeSftpProvider::default()),
+                Arc::new(FakeLocalDirectory::default()),
+                Arc::new(FakeConnectionTester::default()),
+                window,
+                cx,
+            )
+        });
+        workspace = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    (handle, workspace.expect("workspace created"))
 }
 
 pub fn one_host_store(auth: AuthKind) -> (HostStore, HostId) {

@@ -306,12 +306,6 @@ update.restart.transfers.other:
   zh-CN: "%{count} 个传输（保留续传进度）"
   en: "%{count} transfers (their progress is kept)"
   ja: "%{count} 件の転送（続きから再開できます）"
-update.restart.forwards.one:
-  en: 1 port forward
-update.restart.forwards.other:
-  zh-CN: "%{count} 条端口转发"
-  en: "%{count} port forwards"
-  ja: "%{count} 件のポートフォワーディング"
 update.restart.closes:
   zh-CN: 重启会关闭 %{closes}。
   en: Restarting closes %{closes}.

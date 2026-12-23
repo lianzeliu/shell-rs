@@ -19,8 +19,7 @@ mod tree_selection;
 mod xshell_session;
 
 pub use describe::{
-    ErrorMessage, KindLabel, credential_summary, matches_credential_query, matches_forward_query,
-    secret_error,
+    ErrorMessage, KindLabel, credential_summary, matches_credential_query, secret_error,
 };
 pub use group_dialog::{GroupForm, confirm_delete_group, open_group_dialog};
 pub use host_dialog::{

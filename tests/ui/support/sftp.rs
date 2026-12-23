@@ -704,7 +704,6 @@ pub fn open_workspace_with_services(
                 provider,
                 Arc::new(local),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

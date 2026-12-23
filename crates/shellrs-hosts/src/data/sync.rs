@@ -5,8 +5,8 @@
 //! `keychain_id`, the other records' `sync_id`, a bookmark's id made from
 //! its host and path) and comes back the same way. What only this device
 //! keeps stays out, and a record applied keeps what it had of it: a host's
-//! system and sidebar, a group's expansion, a forward's automatic start, a
-//! key's file path, the local bookmarks. Serial hosts do not sync at all:
+//! system and sidebar, a group's expansion, a key's file path, the local
+//! bookmarks. Serial hosts do not sync at all:
 //! their port is this computer's.
 //!
 //! Secrets are read on a worker thread from where the export says they are
@@ -34,12 +34,11 @@ use crate::private_key::{read_small, write_key_file};
 use crate::secrets::{SecretRef, SecretStore};
 use crate::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
-    Charset, Credential, CredentialDraft, CredentialId, CredentialKind, ForwardDraft,
-    ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft,
-    HostGroup, HostId, IdleKeepalive, IdleSend, LoginRule, Protocol, ProxyCommandSettings,
-    ProxyKind, ProxySettings, PublicId, Route, SendDelay, Snippet, SnippetCategory,
-    SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, TelnetSettings,
-    TotpSettings,
+    Charset, Credential, CredentialDraft, CredentialId, CredentialKind, GroupDraft, GroupId, Host,
+    HostDraft, HostGroup, HostId, IdleKeepalive, IdleSend, LoginRule, Protocol,
+    ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, SendDelay, Snippet,
+    SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetId,
+    SnippetScope, TelnetSettings, TotpSettings,
 };
 
 /// What one round of sync takes from the store, on the UI thread.
@@ -349,8 +348,6 @@ enum Write {
     DeleteHost(HostId),
     Bookmark(HostId, String),
     DeleteBookmark(HostId, String),
-    Forward(ForwardId, bool),
-    DeleteForward(ForwardId),
     Category(SnippetCategoryId, bool),
     DeleteCategory(SnippetCategoryId),
     Snippet(SnippetId, bool),
@@ -364,7 +361,6 @@ struct Saved {
     groups: Vec<HostGroup>,
     hosts: Vec<Host>,
     credentials: Vec<Credential>,
-    forwards: Vec<ForwardRule>,
     snippets: Vec<Snippet>,
     snippet_categories: Vec<SnippetCategory>,
     ai_providers: Vec<AiProvider>,
@@ -372,7 +368,7 @@ struct Saved {
     bookmark_meta: HashMap<(HostId, BookmarkSide, String), BookmarkMeta>,
     recent: Vec<HostId>,
     sync_pending: BTreeSet<RecordKey>,
-    next: [u64; 7],
+    next: [u64; 6],
 }
 
 /// Which internal record each global id is, the new ones included.
@@ -381,7 +377,6 @@ struct Ids {
     groups: HashMap<String, GroupId>,
     hosts: HashMap<String, HostId>,
     credentials: HashMap<String, CredentialId>,
-    forwards: HashMap<String, ForwardId>,
     categories: HashMap<String, SnippetCategoryId>,
     snippets: HashMap<String, SnippetId>,
     ai_providers: HashMap<String, AiProviderId>,
@@ -557,31 +552,6 @@ impl HostData {
                     edited_ms: meta.edited_ms,
                 });
             }
-        }
-        for rule in &self.forwards {
-            let Some(host) = host_id(rule.host) else {
-                continue;
-            };
-            records.push(LocalRecord {
-                id: rule.sync_id.to_string(),
-                data: RecordData::Forward(sync::ForwardData {
-                    host,
-                    name: rule.name.to_string(),
-                    kind: match rule.kind {
-                        ForwardKind::Local => sync::ForwardKind::Local,
-                        ForwardKind::Remote => sync::ForwardKind::Remote,
-                        ForwardKind::Dynamic => sync::ForwardKind::Dynamic,
-                    },
-                    bind_host: rule.bind.host.to_string(),
-                    bind_port: rule.bind.port,
-                    target: rule.target.as_ref().map(|target| sync::Endpoint {
-                        host: target.host.to_string(),
-                        port: target.port,
-                    }),
-                    sort_order: rule.sort_order,
-                }),
-                edited_ms: rule.edited_ms,
-            });
         }
         for category in &self.snippet_categories {
             records.push(LocalRecord {
@@ -969,7 +939,6 @@ impl HostData {
             groups: self.groups.clone(),
             hosts: self.hosts.clone(),
             credentials: self.credentials.clone(),
-            forwards: self.forwards.clone(),
             snippets: self.snippets.clone(),
             snippet_categories: self.snippet_categories.clone(),
             ai_providers: self.ai_providers.clone(),
@@ -981,7 +950,6 @@ impl HostData {
                 self.next_group_id,
                 self.next_host_id,
                 self.next_credential_id,
-                self.next_forward_id,
                 self.next_snippet_category_id,
                 self.next_snippet_id,
                 self.next_ai_provider_id,
@@ -993,7 +961,6 @@ impl HostData {
         self.groups = saved.groups;
         self.hosts = saved.hosts;
         self.credentials = saved.credentials;
-        self.forwards = saved.forwards;
         self.snippets = saved.snippets;
         self.snippet_categories = saved.snippet_categories;
         self.ai_providers = saved.ai_providers;
@@ -1005,7 +972,6 @@ impl HostData {
             self.next_group_id,
             self.next_host_id,
             self.next_credential_id,
-            self.next_forward_id,
             self.next_snippet_category_id,
             self.next_snippet_id,
             self.next_ai_provider_id,
@@ -1026,9 +992,6 @@ impl HostData {
         for credential in &self.credentials {
             ids.credentials
                 .insert(credential.keychain_id.to_string(), credential.id);
-        }
-        for rule in &self.forwards {
-            ids.forwards.insert(rule.sync_id.to_string(), rule.id);
         }
         for category in &self.snippet_categories {
             ids.categories
@@ -1059,10 +1022,6 @@ impl HostData {
                     ids.credentials
                         .insert(id, CredentialId(self.next_credential_id));
                     self.next_credential_id += 1;
-                }
-                RecordData::Forward(_) if !ids.forwards.contains_key(&id) => {
-                    ids.forwards.insert(id, ForwardId(self.next_forward_id));
-                    self.next_forward_id += 1;
                 }
                 RecordData::SnippetCategory(_) if !ids.categories.contains_key(&id) => {
                     ids.categories
@@ -1307,7 +1266,6 @@ impl HostData {
                         fresh.sidebar_tool = old.sidebar_tool.take();
                         fresh.directory_follow = old.directory_follow;
                         fresh.sync_browsing = old.sync_browsing;
-                        fresh.status_shown = old.status_shown;
                         fresh.edited_ms = old.edited_ms;
                         *old = fresh;
                         false
@@ -1335,42 +1293,6 @@ impl HostData {
                 meta.sort_order = data.sort_order;
                 self.sort_bookmarks(host_id, side);
                 writes.push(Write::Bookmark(host_id, data.path.clone()));
-            }
-            RecordData::Forward(data) => {
-                let (Some(&rule_id), Some(host_id)) = (ids.forwards.get(id), host(&data.host))
-                else {
-                    return;
-                };
-                let kind = match data.kind {
-                    sync::ForwardKind::Local => ForwardKind::Local,
-                    sync::ForwardKind::Remote => ForwardKind::Remote,
-                    sync::ForwardKind::Dynamic => ForwardKind::Dynamic,
-                };
-                let old = self
-                    .forwards
-                    .iter()
-                    .find(|rule| rule.id == rule_id)
-                    .cloned();
-                let draft = ForwardDraft::new(
-                    kind,
-                    host_id,
-                    ForwardEndpoint::new(data.bind_host.as_str(), data.bind_port),
-                    data.target
-                        .as_ref()
-                        .map(|target| ForwardEndpoint::new(target.host.as_str(), target.port)),
-                )
-                .with_name(data.name.as_str())
-                .with_auto_start(old.as_ref().is_some_and(|old| old.auto_start));
-                let mut fresh = ForwardRule::new(rule_id, draft);
-                fresh.sync_id = PublicId::from_stored(id.to_owned());
-                fresh.sort_order = data.sort_order;
-                fresh.edited_ms = old.as_ref().map_or(0, |old| old.edited_ms);
-                match self.forwards.iter_mut().find(|rule| rule.id == rule_id) {
-                    Some(slot) => *slot = fresh,
-                    None => self.forwards.push(fresh),
-                }
-                self.forwards.sort_by_key(|rule| (rule.sort_order, rule.id));
-                writes.push(Write::Forward(rule_id, old.is_none()));
             }
             RecordData::SnippetCategory(data) => {
                 let Some(&category_id) = ids.categories.get(id) else {
@@ -1594,12 +1516,6 @@ impl HostData {
                     writes.push(Write::DeleteBookmark(host, path));
                 }
             }
-            Kind::Forward => {
-                if let Some(&rule_id) = ids.forwards.get(id) {
-                    self.forwards.retain(|rule| rule.id != rule_id);
-                    writes.push(Write::DeleteForward(rule_id));
-                }
-            }
             Kind::SnippetCategory => {
                 if let Some(&category_id) = ids.categories.get(id) {
                     // As the database's `ON DELETE CASCADE` does. Those
@@ -1709,7 +1625,6 @@ impl HostData {
         self.recent.retain(|recent| *recent != id);
         self.bookmarks.retain(|(host, _), _| *host != id);
         self.bookmark_meta.retain(|(host, _, _), _| *host != id);
-        self.forwards.retain(|rule| rule.host != id);
         self.snippets
             .retain(|snippet| snippet.scope != SnippetScope::Host(id));
     }
@@ -1763,12 +1678,6 @@ impl HostData {
             Write::DeleteBookmark(host, path) => {
                 db.remove_bookmark(*host, BookmarkSide::Remote, path)
             }
-            Write::Forward(id, new) => match self.forward(*id) {
-                Some(rule) if *new => db.insert_forward(rule),
-                Some(rule) => db.update_forward(rule),
-                None => Ok(()),
-            },
-            Write::DeleteForward(id) => db.remove_forward(*id),
             Write::Category(id, new) => match self.snippet_category(*id) {
                 Some(category) if *new => db.insert_snippet_category(category),
                 Some(category) => db.update_snippet_category(category),
@@ -2012,16 +1921,6 @@ mod tests {
             ));
             store.add_bookmark(web, BookmarkSide::Remote, "/var/log");
             store.add_bookmark(web, BookmarkSide::Local, "/Users/me");
-            store.insert_forward(
-                ForwardDraft::new(
-                    ForwardKind::Local,
-                    web,
-                    ForwardEndpoint::new("127.0.0.1", 5432),
-                    Some(ForwardEndpoint::new("db.internal", 5432)),
-                )
-                .with_name("db")
-                .with_auto_start(true),
-            );
             let docker = store.insert_snippet_category(SnippetCategoryDraft::new("Docker", None));
             let compose =
                 store.insert_snippet_category(SnippetCategoryDraft::new("compose", Some(docker)));
@@ -2084,7 +1983,6 @@ mod tests {
             // The serial host stayed on its computer; this device's own of
             // the rest came as new.
             assert!(store.hosts().iter().all(|host| !host.is_serial()));
-            assert!(store.forwards().iter().all(|rule| !rule.auto_start));
             let web = store.hosts().iter().find(|h| h.name == "web").unwrap();
             assert!(store.bookmarks(web.id, BookmarkSide::Local).is_empty());
             assert_eq!(store.bookmarks(web.id, BookmarkSide::Remote), ["/var/log"]);
@@ -2107,8 +2005,6 @@ mod tests {
             let mut renamed = store.host(web).unwrap().draft();
             renamed.name = "web-01".into();
             store.update(web, renamed);
-            let rule = store.forwards()[0].id;
-            store.remove_forward(rule);
             let compose = store
                 .snippet_categories()
                 .iter()
@@ -2121,7 +2017,6 @@ mod tests {
         a.sync(&vault, &keys);
         assert_eq!(b.held(), a.held());
         assert!(a.store.hosts().iter().any(|h| h.name == "web-01"));
-        assert!(a.store.forwards().is_empty());
         let top: Vec<_> = a
             .store
             .snippet_categories_in(None)

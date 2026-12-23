@@ -176,8 +176,8 @@ pub fn open_group_dialog(
 }
 
 /// Ask before deleting a group. Deleting one takes its subgroups and every
-/// host inside them, and those hosts' port forwards, so the counts go
-/// in the description, with the hosts elsewhere that jump through them.
+/// host inside them, so the counts go in the description, with the hosts
+/// elsewhere that jump through them.
 #[allow(clippy::too_many_arguments)]
 pub fn confirm_delete_group(
     name: &str,
@@ -188,14 +188,8 @@ pub fn confirm_delete_group(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Dependents {
-        forwards,
-        jump_users,
-    } = dependents;
+    let Dependents { jump_users } = dependents;
     let mut description = contents_sentences(hosts, subgroups);
-    if forwards > 0 {
-        description.push(tn!("host.delete_group.forwards", forwards));
-    }
     if jump_users > 0 {
         description.push(tn!("host.delete_group.jump_users", jump_users));
     }

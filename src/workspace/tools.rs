@@ -4,8 +4,8 @@
 //! The left sidebar always shows the files of the terminal in front (see
 //! `layout::choose_file_target`), or why there are none. The right
 //! sidebar always shows one of its pages: 主机 (the host list, with the
-//! current host under it), 工具, or the 端口转发 / 凭据 lists the title
-//! bar reaches. The tools go with terminals: beside an SSH terminal the
+//! current host under it), 工具, or the 凭据 list, all from the icon
+//! switch at the window's edge. The tools go with terminals: beside an SSH terminal the
 //! host's tools, beside a local terminal 项目 and 命令片段 (文件 is the
 //! left sidebar's now, so the switch no longer offers it). With the
 //! center split they go with the terminal in front last, as long as that
@@ -224,7 +224,7 @@ impl Workspace {
             .then(|| tools.tool())
     }
 
-    /// The page the right sidebar is showing, for the title bar's marks.
+    /// The page the right sidebar is showing.
     pub(super) fn right_page(&self, cx: &App) -> RightPage {
         self.tools.read(cx).page()
     }
@@ -274,7 +274,7 @@ impl Workspace {
         let id = match self.active_tab? {
             CenterTab::Terminal(id) => self.terminals.get(&id)?.read(cx).host_id(),
             CenterTab::Explorer(id) => self.explorers.get(&id)?.read(cx).host_id(),
-            CenterTab::LocalTerminal(_) | CenterTab::Settings | CenterTab::Status => return None,
+            CenterTab::LocalTerminal(_) | CenterTab::Settings => return None,
         };
         self.store.read(cx).saved_host(id).map(|host| host.id)
     }

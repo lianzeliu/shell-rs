@@ -949,8 +949,7 @@ async fn a_password_the_keychain_did_not_take_is_said_and_the_host_kept() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deleting_says_what_goes_with_a_host_or_a_group() {
     let data = tempfile::tempdir().unwrap();
-    // What only the desktop makes: a port forward, and a serial host the
-    // app never lists.
+    // What only the desktop makes: a serial host the app never lists.
     {
         let database = hosts::HostDatabase::open(&data.path().join("shellrs.db")).unwrap();
         let mut saved = hosts::HostData::load(database).unwrap();
@@ -970,15 +969,6 @@ async fn deleting_says_what_goes_with_a_host_or_a_group() {
             hosts::SerialSettings::default(),
             Some(inner),
         ));
-        let endpoint = |port| hosts::ForwardEndpoint::new("127.0.0.1", port);
-        saved
-            .insert_forward(hosts::ForwardDraft::new(
-                hosts::ForwardKind::Local,
-                web,
-                endpoint(8080),
-                Some(endpoint(80)),
-            ))
-            .unwrap();
     }
     let keychain = Arc::new(TestKeychain::default());
     let core = core_with(data.path(), &keychain);
@@ -997,7 +987,6 @@ async fn deleting_says_what_goes_with_a_host_or_a_group() {
         .unwrap();
 
     let both = Dependents {
-        forwards: 1,
         jump_users: 1,
         ..Dependents::default()
     };

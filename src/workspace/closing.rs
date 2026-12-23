@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use crate::app::{CenterTab, CloseSettings, CloseStatus};
+use crate::app::{CenterTab, CloseSettings};
 use crate::host::ConnectionState;
 use crate::i18n::t;
 use crate::shared::{RenamableTab as _, confirm_danger};
@@ -42,7 +42,6 @@ impl Workspace {
             CenterTab::Explorer(id) => self.close_explorer(id, ask, window, cx),
             CenterTab::LocalTerminal(id) => self.close_local_terminal(id, ask, window, cx),
             CenterTab::Settings => self.on_close_settings(&CloseSettings, window, cx),
-            CenterTab::Status => self.on_close_status(&CloseStatus, window, cx),
         }
     }
 
@@ -103,7 +102,7 @@ impl Workspace {
             CenterTab::LocalTerminal(id) => {
                 Some(self.local_terminals.get(&id)?.read(cx).display_title(cx))
             }
-            CenterTab::Settings | CenterTab::Status => None,
+            CenterTab::Settings => None,
         }
     }
 
@@ -123,7 +122,7 @@ impl Workspace {
                     TerminalLifecycle::Starting | TerminalLifecycle::Running
                 )
             }),
-            CenterTab::Settings | CenterTab::Status => false,
+            CenterTab::Settings => false,
         }
     }
 }

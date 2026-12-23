@@ -1,5 +1,4 @@
-//! The tooltips of the rows in the sidebars' lists: hosts, port forwards,
-//! credentials and command snippets.
+//! The tooltips of the rows in the sidebars' lists: hosts, credentials and command snippets.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 

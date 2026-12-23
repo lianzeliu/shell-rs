@@ -7,7 +7,7 @@ use gpui_kit::*;
 
 use crate::analytics::{Analytics, Counter, Snapshot};
 use crate::app::{ShortcutOverrides, ToolKind};
-use crate::host::{AuthKind, ForwardKind, HostId, Route};
+use crate::host::{AuthKind, HostId, Route};
 use crate::settings::Choice as _;
 
 use super::Workspace;
@@ -109,14 +109,6 @@ impl Workspace {
         }
     }
 
-    pub(super) fn count_forward(&self, kind: ForwardKind) {
-        self.count(match kind {
-            ForwardKind::Local => Counter::ForwardLocal,
-            ForwardKind::Remote => Counter::ForwardRemote,
-            ForwardKind::Dynamic => Counter::ForwardDynamic,
-        });
-    }
-
     pub(super) fn count_tool(&self, tool: ToolKind) {
         self.count(match tool {
             ToolKind::Snippets => Counter::ToolSnippets,
@@ -132,21 +124,6 @@ impl Workspace {
             ToolKind::Tmux => Counter::ToolTmux,
             ToolKind::Projects => Counter::ToolProjects,
         });
-    }
-
-    /// The rules marked to start with ShellRS, which started with it.
-    pub(super) fn count_automatic_forwards(&self, cx: &App) {
-        let kinds: Vec<ForwardKind> = self
-            .store
-            .read(cx)
-            .forwards()
-            .iter()
-            .filter(|rule| rule.auto_start)
-            .map(|rule| rule.kind)
-            .collect();
-        for kind in kinds {
-            self.count_forward(kind);
-        }
     }
 
     /// 发送匿名使用统计 from the settings, and the switches whose changes
@@ -193,7 +170,6 @@ impl Workspace {
             install: self.updater().read(cx).install_type(),
             hosts: store.hosts().len(),
             credentials: store.credentials().len(),
-            forwards: store.forwards().len(),
             snippets: store.snippets().len(),
         }
     }

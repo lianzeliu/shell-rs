@@ -24,10 +24,9 @@ pub use model::{
     AnalyticsSettings, AppSettings, Appearance, BackgroundImageSettings, Choice,
     DEFAULT_BACKGROUND_OPACITY, DEFAULT_INTERFACE_FONT_SIZE, INTERFACE_FONT_SIZE_RANGE,
     InterfaceLanguage, InterfaceSettings, LocalTerminalSettings, NotificationSettings,
-    SidebarTools, SidebarWidths, StatusGroupFilter, StatusPageSettings, StatusRings, StatusView,
-    SyncLocation, SyncSettings, TerminalBackgroundSettings, TerminalFontSettings,
-    TerminalHighlightSettings, TerminalThemeSettings, TitleBarButton, TitleBarButtons,
-    UpdateSettings, WindowSettings,
+    SidebarTools, SidebarWidths, SyncLocation, SyncSettings, TerminalBackgroundSettings,
+    TerminalFontSettings, TerminalHighlightSettings, TerminalThemeSettings, TitleBarButton,
+    TitleBarButtons, UpdateSettings, WindowSettings,
 };
 pub use settings_panel::SettingsPanel;
 pub use store::{SettingsProblem, SettingsStore, SettingsStoreEvent};

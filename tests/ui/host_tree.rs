@@ -1104,7 +1104,7 @@ fn the_host_tree_selection_follows_the_active_tab(cx: &mut TestAppContext) {
 
     // A local terminal belongs to no saved host, so the host selection clears.
     in_frame(cx, handle, |window, cx| {
-        window.click("new-local-terminal", cx);
+        window.dispatch_action(Box::new(NewLocalTerminal), cx);
     });
     in_frame(cx, handle, |window, _| {
         for id in [WEB_01, WEB_02, DB_01, STAGING_API, DEV_BOX] {
@@ -1147,14 +1147,14 @@ fn show_in_host_list_unfolds_the_groups_above_the_host(cx: &mut TestAppContext) 
     });
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find(("host-row", DEV_BOX)).is_none());
-        window.click("show-forwards", cx);
+        window.click("show-credentials", cx);
     });
     in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("host-tree").is_none());
         window.dispatch_action(Box::new(RevealHost(nested)), cx);
     });
     in_frame(cx, handle, |window, _| {
-        assert_eq!(window.find("show-hosts").checked(), Some(true));
+        assert_eq!(window.find("tool-hosts").checked(), Some(true));
         let tree = window.within("host-tree");
         assert_eq!(tree.find(("host-row", nested.0)).selected(), Some(true));
         assert!(tree.find(("host-row", nested.0)).visible());

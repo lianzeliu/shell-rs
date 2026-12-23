@@ -15,11 +15,10 @@ use super::database::{now_millis, now_seconds};
 use super::private_key::{is_kept_in, moved_key, write_key_file};
 use super::{
     AiProvider, AuthKind, BookmarkSide, Credential, CredentialDraft, CredentialId, CredentialKind,
-    ForwardDraft, ForwardId, ForwardRule, GroupDraft, GroupId, GroupPathError, GroupPlan, Host,
-    HostConnection, HostDatabase, HostDraft, HostGroup, HostId, HostLogin, HostLoginExt, HostNode,
-    HostOs, JumpLogin, LoginRoute, NodeDrop, Protocol, ProxyCommandLogin, ProxyLogin, PublicId,
-    Route, SavedTerminal, SavedTerminalTab, SerialLine, Snippet, SnippetCategory, SnippetScope,
-    StoredData, TelnetLogin, TerminalGroup,
+    GroupDraft, GroupId, GroupPathError, GroupPlan, Host, HostConnection, HostDatabase, HostDraft,
+    HostGroup, HostId, HostLogin, HostLoginExt, HostNode, HostOs, JumpLogin, LoginRoute, NodeDrop,
+    Protocol, ProxyCommandLogin, ProxyLogin, PublicId, Route, SavedTerminal, SavedTerminalTab,
+    SerialLine, Snippet, SnippetCategory, SnippetScope, StoredData, TelnetLogin, TerminalGroup,
 };
 
 mod ai_providers;
@@ -32,8 +31,8 @@ pub use sync::{
     SyncExport, read_secrets,
 };
 
-/// The single source of truth for hosts, groups, the rules that belong
-/// to hosts (bookmarks, port forwards), the credentials hosts log in with,
+/// The single source of truth for hosts, groups, the bookmarks that
+/// belong to hosts, the credentials hosts log in with,
 /// the command snippets and the saved local terminals. The desktop holds it
 /// in its GPUI `HostStore`, which every panel and dialog observes.
 ///
@@ -88,9 +87,6 @@ pub struct HostData {
     bookmarks: HashMap<(HostId, BookmarkSide), Vec<String>>,
     /// Each bookmark's place in its pane and when it was last edited.
     bookmark_meta: HashMap<(HostId, BookmarkSide, String), BookmarkMeta>,
-    /// Port-forwarding rules, in the order the forward list shows them.
-    forwards: Vec<ForwardRule>,
-    next_forward_id: u64,
     /// Credentials, in the order the credential list shows them.
     credentials: Vec<Credential>,
     next_credential_id: u64,
@@ -176,9 +172,6 @@ pub enum Change {
     AddBookmark,
     DeleteBookmark,
     BookmarkOrder,
-    NewForward,
-    SaveForward,
-    DeleteForward,
     NewCredential,
     SaveCredential,
     DeleteCredential,
@@ -191,7 +184,6 @@ pub enum Change {
     SidebarTool,
     DirectoryFollow,
     SyncBrowsing,
-    StatusShown,
     /// 历史命令 was told which of the host's history files to read.
     HistoryFile,
     /// A temporary connection's server allowed old algorithms.
@@ -264,9 +256,6 @@ impl SecretError {
 pub enum HostEvent {
     /// Something could not be kept; the change stands in memory.
     Failed(Failure),
-    /// A port forward's rule changed in a way its running forward has to
-    /// restart for.
-    ForwardSettingsChanged(ForwardId),
     /// What observers see has changed.
     Changed,
 }
@@ -381,8 +370,6 @@ impl HostData {
             recent: Vec::new(),
             bookmarks: HashMap::new(),
             bookmark_meta: HashMap::new(),
-            forwards: Vec::new(),
-            next_forward_id: 1,
             credentials: Vec::new(),
             next_credential_id: 1,
             snippets: Vec::new(),
@@ -472,7 +459,6 @@ impl HostData {
             mut hosts,
             mut recent,
             bookmarks: stored_bookmarks,
-            forwards,
             credentials,
             snippet_categories,
             snippets,
@@ -509,7 +495,6 @@ impl HostData {
         Ok(Self {
             next_group_id: groups.iter().map(|group| group.id.0).max().unwrap_or(0) + 1,
             next_host_id: hosts.iter().map(|s| s.id.0).max().unwrap_or(0) + 1,
-            next_forward_id: forwards.iter().map(|rule| rule.id.0).max().unwrap_or(0) + 1,
             next_credential_id: credentials.iter().map(|c| c.id.0).max().unwrap_or(0) + 1,
             next_snippet_id: snippets.iter().map(|s| s.id.0).max().unwrap_or(0) + 1,
             next_snippet_category_id: snippet_categories
@@ -522,7 +507,6 @@ impl HostData {
             ai_providers,
             next_terminal_group_id: terminal_groups.iter().map(|g| g.id.0).max().unwrap_or(0) + 1,
             next_saved_terminal_id: saved_terminals.iter().map(|t| t.id.0).max().unwrap_or(0) + 1,
-            forwards,
             credentials,
             snippets,
             snippet_categories,
@@ -646,11 +630,6 @@ impl HostData {
         &self.hosts
     }
 
-    /// The saved SSH hosts: what a forward or a jump can go through.
-    pub fn ssh_hosts(&self) -> impl Iterator<Item = &Host> {
-        self.hosts.iter().filter(|host| host.is_ssh())
-    }
-
     /// A saved host, or a temporary one.
     pub fn host(&self, id: HostId) -> Option<&Host> {
         self.saved_host(id)
@@ -662,7 +641,7 @@ impl HostData {
         self.hosts.iter().find(|host| host.id == id)
     }
 
-    /// A saved SSH host: what a jump host or a forward may go through.
+    /// A saved SSH host: what a jump host may go through.
     pub fn saved_ssh_host(&self, id: HostId) -> Option<&Host> {
         self.saved_host(id).filter(|host| host.is_ssh())
     }
@@ -820,31 +799,6 @@ impl HostData {
             current = self.group(parent).and_then(|group| group.parent);
         }
         chain
-    }
-
-    /// Every group in the order the host tree lists them: depth first, each
-    /// level's groups by their place, a group before those in it.
-    pub fn groups_in_tree_order(&self) -> Vec<GroupId> {
-        fn under(groups: &[HostGroup], parent: Option<GroupId>, out: &mut Vec<GroupId>) {
-            // A cycle the store never makes cannot nest deeper than this.
-            if out.len() > groups.len() {
-                return;
-            }
-            let mut children: Vec<&HostGroup> = groups
-                .iter()
-                .filter(|group| group.parent == parent)
-                .collect();
-            children.sort_by_key(|group| (group.sort_order, group.id));
-            for group in children {
-                if !out.contains(&group.id) {
-                    out.push(group.id);
-                    under(groups, Some(group.id), out);
-                }
-            }
-        }
-        let mut order = Vec::with_capacity(self.groups.len());
-        under(&self.groups, None, &mut order);
-        order
     }
 
     /// The group's full path, e.g. `生产 / 数据库`, as the forms list it.
@@ -1029,11 +983,10 @@ impl HostData {
     }
 
     /// A draft of another protocol is taken, except that an SSH host other
-    /// hosts or port forwards go through stays one: they would be left
-    /// without a way through.
+    /// hosts go through stays one: they would be left without a way through.
     pub fn update_unnotified(&mut self, id: HostId, draft: HostDraft) -> bool {
         if self.saved_host(id).is_some_and(|host| {
-            host.is_ssh() && !draft.protocol.kind().is_ssh() && self.ssh_dependents(id) != (0, 0)
+            host.is_ssh() && !draft.protocol.kind().is_ssh() && self.ssh_dependents(id) != 0
         }) {
             return false;
         }
@@ -1048,7 +1001,6 @@ impl HostData {
         let (os, sidebar_tool) = (host.os, host.sidebar_tool.clone());
         let directory_follow = host.directory_follow;
         let sync_browsing = host.sync_browsing;
-        let status_shown = host.status_shown;
         let history_file = host.history_file.take();
         let sort_order = host.sort_order;
         let old_group = host.group;
@@ -1061,7 +1013,6 @@ impl HostData {
         host.sidebar_tool = sidebar_tool;
         host.directory_follow = directory_follow;
         host.sync_browsing = sync_browsing;
-        host.status_shown = status_shown;
         // Only an SSH host has 历史命令.
         host.history_file = history_file.filter(|_| host.is_ssh());
         host.sort_order = if host.group == old_group {
@@ -1120,7 +1071,6 @@ impl HostData {
         // The database drops both through `ON DELETE CASCADE`.
         self.bookmarks.retain(|(host, _), _| *host != id);
         self.bookmark_meta.retain(|(host, _, _), _| *host != id);
-        self.forwards.retain(|rule| rule.host != id);
         self.snippets
             .retain(|snippet| snippet.scope != SnippetScope::Host(id));
         true
@@ -1406,117 +1356,6 @@ impl HostData {
         true
     }
 
-    /// Every port-forwarding rule, in list order.
-    pub fn forwards(&self) -> &[ForwardRule] {
-        &self.forwards
-    }
-
-    pub fn forward(&self, id: ForwardId) -> Option<&ForwardRule> {
-        self.forwards.iter().find(|rule| rule.id == id)
-    }
-
-    /// The rules that go through `host`: what deleting it takes along.
-    pub fn forwards_of(&self, host: HostId) -> impl Iterator<Item = &ForwardRule> {
-        self.forwards.iter().filter(move |rule| rule.host == host)
-    }
-
-    /// Add a rule at the end of the list. `None` when the draft names a
-    /// host that is not there.
-    pub fn insert_forward(&mut self, draft: ForwardDraft) -> Option<ForwardId> {
-        let id = self.insert_forward_unnotified(draft)?;
-        if let Some(rule) = self.forward(id) {
-            self.persist(Change::NewForward, |db| db.insert_forward(rule));
-        }
-        self.changed();
-        Some(id)
-    }
-
-    pub fn insert_forward_unnotified(&mut self, draft: ForwardDraft) -> Option<ForwardId> {
-        self.saved_ssh_host(draft.host)?;
-        let sort_order = self
-            .forwards
-            .iter()
-            .map(|rule| rule.sort_order)
-            .max()
-            .unwrap_or(-1)
-            + 1;
-        let id = ForwardId(self.next_forward_id);
-        self.next_forward_id += 1;
-        let mut rule = ForwardRule::new(id, draft);
-        rule.sort_order = sort_order;
-        rule.sync_id = self.unused_forward_sync_id();
-        rule.edited_ms = edited_after(0);
-        self.forwards.push(rule);
-        self.sync_revision += 1;
-        Some(id)
-    }
-
-    /// A sync id no forwarding rule in the store has yet.
-    fn unused_forward_sync_id(&self) -> PublicId {
-        PublicId::generate_unused(|id| self.forwards.iter().any(|rule| &rule.sync_id == id))
-    }
-
-    /// Replace the editable fields of a rule; its place in the list is kept.
-    pub fn update_forward(&mut self, id: ForwardId, draft: ForwardDraft) -> bool {
-        let needs_restart = self
-            .forward(id)
-            .is_some_and(|rule| rule.needs_restart(&draft));
-        if !self.update_forward_unnotified(id, draft) {
-            return false;
-        }
-        if let Some(rule) = self.forward(id) {
-            self.persist(Change::SaveForward, |db| db.update_forward(rule));
-        }
-        if needs_restart {
-            self.event(HostEvent::ForwardSettingsChanged(id));
-        }
-        self.changed();
-        true
-    }
-
-    pub fn update_forward_unnotified(&mut self, id: ForwardId, draft: ForwardDraft) -> bool {
-        if self.saved_ssh_host(draft.host).is_none() {
-            return false;
-        }
-        let Some(rule) = self.forwards.iter_mut().find(|rule| rule.id == id) else {
-            return false;
-        };
-        let sort_order = rule.sort_order;
-        let sync_id = rule.sync_id.clone();
-        // Whether it starts with ShellRS is each device's own: changing
-        // only that is no edit.
-        let edited = rule.draft().with_auto_start(draft.auto_start) != draft;
-        let edited_ms = rule.edited_ms;
-        *rule = ForwardRule::new(id, draft);
-        rule.sort_order = sort_order;
-        rule.sync_id = sync_id;
-        rule.edited_ms = edited_ms;
-        if edited {
-            rule.edited_ms = edited_after(edited_ms);
-            self.sync_revision += 1;
-        }
-        true
-    }
-
-    pub fn remove_forward(&mut self, id: ForwardId) -> bool {
-        if !self.remove_forward_unnotified(id) {
-            return false;
-        }
-        self.persist(Change::DeleteForward, |db| db.remove_forward(id));
-        self.changed();
-        true
-    }
-
-    pub fn remove_forward_unnotified(&mut self, id: ForwardId) -> bool {
-        let before = self.forwards.len();
-        self.forwards.retain(|rule| rule.id != id);
-        if self.forwards.len() == before {
-            return false;
-        }
-        self.sync_revision += 1;
-        true
-    }
-
     /// Every credential, in list order.
     pub fn credentials(&self) -> &[Credential] {
         &self.credentials
@@ -1536,7 +1375,7 @@ impl HostData {
     }
 
     /// How a host logs in, with its credential and its jump hosts' logins
-    /// looked up. What the terminal, SFTP, forward and CLI workers are given.
+    /// looked up. What the terminal, SFTP and CLI workers are given.
     pub fn login(&self, id: HostId) -> Option<HostLogin> {
         self.host(id).map(|host| self.login_of(host))
     }
@@ -1664,9 +1503,9 @@ impl HostData {
     }
 
     /// What keeps a host an SSH host: the hosts that go through it as a
-    /// jump host, and the port forwards that go via it.
-    pub fn ssh_dependents(&self, id: HostId) -> (usize, usize) {
-        (self.jump_users(&[id]), self.forwards_of(id).count())
+    /// jump host.
+    pub fn ssh_dependents(&self, id: HostId) -> usize {
+        self.jump_users(&[id])
     }
 
     /// Every host's connection, temporary ones included, to tell afterwards
@@ -2255,62 +2094,6 @@ impl HostData {
         true
     }
 
-    /// Put `hosts` on 状态 or take them off it (在状态页中显示): a host's
-    /// menu does one, or all those picked. Only saved hosts: a temporary
-    /// one has no card. Written in one go.
-    pub fn set_hosts_status_shown(&mut self, hosts: Vec<HostId>, shown: bool) {
-        let changed = self.set_hosts_status_shown_unnotified(&hosts, shown);
-        if changed.is_empty() {
-            return;
-        }
-        self.persist(Change::StatusShown, |db| {
-            db.set_hosts_status_shown(&changed, shown)
-        });
-        self.changed();
-    }
-
-    /// The saved hosts among `hosts` whose place on 状态 changed.
-    pub fn set_hosts_status_shown_unnotified(
-        &mut self,
-        hosts: &[HostId],
-        shown: bool,
-    ) -> Vec<HostId> {
-        let mut changed = Vec::new();
-        for host in &mut self.hosts {
-            if host.status_shown != shown && hosts.contains(&host.id) {
-                host.status_shown = shown;
-                changed.push(host.id);
-            }
-        }
-        changed
-    }
-
-    /// The hosts 状态 shows, in the host tree's order: the SSH hosts put
-    /// there, group by group as the tree lists them, ungrouped ones last.
-    pub fn status_hosts(&self) -> Vec<&Host> {
-        self.hosts_in_tree_order()
-            .into_iter()
-            .filter(|host| host.status_shown && host.is_ssh())
-            .collect()
-    }
-
-    /// Every saved host, group by group as the tree lists them and in each
-    /// group in its order, the ungrouped ones last: lists outside the tree
-    /// that should read like it, as 状态 and its host picker.
-    pub fn hosts_in_tree_order(&self) -> Vec<&Host> {
-        let mut hosts: Vec<&Host> = self.hosts.iter().collect();
-        let groups = self.groups_in_tree_order();
-        let place = |host: &Host| {
-            let group = host
-                .group
-                .and_then(|group| groups.iter().position(|g| *g == group))
-                .unwrap_or(groups.len());
-            (group, host.sort_order)
-        };
-        hosts.sort_by_key(|host| (place(host), host.id));
-        hosts
-    }
-
     /// Where passwords are read from. The host form uses this to pre-fill
     /// its field; the workspace hands it to the SSH provider.
     pub fn secrets(&self) -> SharedSecretStore {
@@ -2718,10 +2501,7 @@ fn normalized(credentials: &[Credential], mut draft: HostDraft) -> (HostDraft, b
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        ForwardEndpoint, ForwardKind, LoginMethod, ProxyKind, ProxySettings, SerialSettings,
-        TotpSettings,
-    };
+    use super::super::{LoginMethod, ProxyKind, ProxySettings, SerialSettings, TotpSettings};
     use super::*;
     use crate::{
         Backspace, Charset, IdleKeepalive, IdleSend, LoginRule, RuleSend, SendDelay, TelnetRule,
@@ -2771,25 +2551,6 @@ mod tests {
         let sync_id = store.group(group).unwrap().sync_id.clone();
         store.update_group_unnotified(group, GroupDraft::new("prod", None));
         assert_eq!(store.group(group).unwrap().sync_id, sync_id);
-
-        // Whether a forward starts with ShellRS is this device's own.
-        let rule = store
-            .insert_forward_unnotified(ForwardDraft::new(
-                ForwardKind::Dynamic,
-                web,
-                ForwardEndpoint::new("127.0.0.1", 1080),
-                None,
-            ))
-            .unwrap();
-        let before = store.forward(rule).unwrap().clone();
-        let started = before.draft().with_auto_start(true);
-        store.update_forward_unnotified(rule, started);
-        let after = store.forward(rule).unwrap();
-        assert!(after.auto_start);
-        assert_eq!(
-            (&after.sync_id, after.edited_ms),
-            (&before.sync_id, before.edited_ms)
-        );
 
         // Deleting a jump host edits the hosts that went through it.
         let inner =
@@ -2844,19 +2605,6 @@ mod tests {
             super::super::SerialSettings::default(),
             None,
         ));
-        assert_eq!(
-            store.ssh_hosts().map(|host| host.id).collect::<Vec<_>>(),
-            [web]
-        );
-        assert_eq!(
-            store.insert_forward_unnotified(forward_draft(console, 8080)),
-            None
-        );
-        assert!(
-            store
-                .insert_forward_unnotified(forward_draft(web, 8080))
-                .is_some()
-        );
         // A serial host is no jump host: the hop reads as a deleted one.
         let through = store.insert_unnotified(
             draft("behind", None).with_route(Route::Jump(vec![Some(console), Some(web)])),
@@ -2867,7 +2615,7 @@ mod tests {
         );
         // It has no password to keep, nor to look for.
         assert!(store.passwords_of(&[console]).is_empty());
-        // An SSH host a forward goes via stays one; the serial host may
+        // An SSH host others jump through stays one; the serial host may
         // become one.
         assert!(!store.update_unnotified(
             web,
@@ -2885,12 +2633,12 @@ mod tests {
         let behind =
             store.insert_unnotified(draft("behind", None).with_route(jump_through(&[jump])));
         let switch = HostDraft::telnet("jump", "10.0.0.1", 23, None);
-        assert_eq!(store.ssh_dependents(jump), (1, 0));
+        assert_eq!(store.ssh_dependents(jump), 1);
         assert!(!store.update_unnotified(jump, switch.clone()));
         // Through no other host any more, it may be another protocol, and
         // back again.
         store.update_unnotified(behind, draft("behind", None));
-        assert_eq!(store.ssh_dependents(jump), (0, 0));
+        assert_eq!(store.ssh_dependents(jump), 0);
         assert!(store.update_unnotified(jump, switch));
         assert!(store.host(jump).unwrap().protocol.telnet().is_some());
         assert!(store.update_unnotified(jump, draft("jump", None)));
@@ -2902,14 +2650,6 @@ mod tests {
         let mut store = HostData::empty();
         let web = store.insert_unnotified(draft("web", None));
         let switch = store.insert_unnotified(HostDraft::telnet("switch", "10.0.0.5", 23, None));
-        assert_eq!(
-            store.ssh_hosts().map(|host| host.id).collect::<Vec<_>>(),
-            [web]
-        );
-        assert_eq!(
-            store.insert_forward_unnotified(forward_draft(switch, 8080)),
-            None
-        );
         let through = store.insert_unnotified(
             draft("behind", None).with_route(Route::Jump(vec![Some(switch), Some(web)])),
         );
@@ -2967,88 +2707,35 @@ mod tests {
         );
     }
 
-    fn forward_draft(host: HostId, port: u16) -> ForwardDraft {
-        ForwardDraft::new(
-            ForwardKind::Local,
-            host,
-            ForwardEndpoint::new("127.0.0.1", port),
-            Some(ForwardEndpoint::new("db.internal", 3306)),
-        )
-    }
-
+    /// A database an older version wrote, port forwards and all, still
+    /// loads: the forwards table is left as it is, unread.
     #[test]
-    fn forwards_keep_their_order_and_leave_with_their_host() {
-        let mut store = HostData::empty();
-        let group = store.insert_group_unnotified(GroupDraft::new("生产", None));
-        let web = store.insert_unnotified(draft("web", Some(group)));
-        let db = store.insert_unnotified(draft("db", None));
-        assert_eq!(
-            store.insert_forward_unnotified(forward_draft(HostId(99), 1)),
-            None,
-            "a rule needs a host to go through"
-        );
-        let first = store
-            .insert_forward_unnotified(forward_draft(web, 8080))
-            .unwrap();
-        let second = store
-            .insert_forward_unnotified(forward_draft(db, 8081))
-            .unwrap();
-        let third = store
-            .insert_forward_unnotified(forward_draft(web, 8082))
-            .unwrap();
-        assert_eq!([first, second, third].map(|id| id.0), [1, 2, 3]);
-        assert_eq!(
-            store
-                .forwards()
-                .iter()
-                .map(|rule| rule.sort_order)
-                .collect::<Vec<_>>(),
-            [0, 1, 2]
-        );
-        assert_eq!(store.forwards_of(web).count(), 2);
-
-        // Editing keeps the rule's place; it cannot move to a missing host.
-        assert!(store.update_forward_unnotified(second, forward_draft(web, 9000)));
-        assert_eq!(store.forward(second).unwrap().bind.port, 9000);
-        assert_eq!(store.forward(second).unwrap().sort_order, 1);
-        assert!(!store.update_forward_unnotified(second, forward_draft(HostId(99), 1)));
-        assert!(!store.update_forward_unnotified(ForwardId(99), forward_draft(web, 1)));
-
-        assert!(store.remove_forward_unnotified(first));
-        assert!(!store.remove_forward_unnotified(first));
-        // A copy of a host starts without forwards, like bookmarks.
-        let copy = store.duplicate_unnotified(web, "copy".into()).unwrap();
-        assert_eq!(store.forwards_of(copy).count(), 0);
-
-        // Removing a group matches the database cascade.
-        store.remove_group_unnotified(group);
-        assert!(store.forwards().is_empty());
-        // Ids are not handed out again within a run.
-        assert_eq!(
-            store.insert_forward_unnotified(forward_draft(db, 1)),
-            Some(ForwardId(4))
-        );
-    }
-
-    #[test]
-    fn load_resumes_the_forward_id_sequence() {
-        let database = HostDatabase::in_memory().unwrap();
+    fn a_database_with_port_forwards_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        let database = HostDatabase::open(&path).unwrap();
         database
             .insert_host(&Host::new(HostId(1), draft("web", None)))
             .unwrap();
-        database
-            .insert_forward(&ForwardRule::new(
-                ForwardId(5),
-                forward_draft(HostId(1), 8080),
-            ))
+        drop(database);
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO forwards (id, host_id, name, kind, bind_host, bind_port, \
+                 target_host, target_port, auto_start, sort_order, sync_id, edited_ms) \
+                 VALUES (5, 1, 'db', 'local', '127.0.0.1', 8080, 'db.internal', 3306, \
+                 1, 0, 'oldforward', 1)",
+                [],
+            )
             .unwrap();
+        connection
+            .execute("UPDATE hosts SET status_shown = 1 WHERE id = 1", [])
+            .unwrap();
+        drop(connection);
 
-        let mut store = HostData::load(database).unwrap();
-        assert_eq!(store.forwards().len(), 1);
-        assert_eq!(
-            store.insert_forward_unnotified(forward_draft(HostId(1), 8081)),
-            Some(ForwardId(6))
-        );
+        let store = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
+        assert_eq!(store.hosts().len(), 1);
+        assert_eq!(store.host(HostId(1)).unwrap().name.as_ref(), "web");
     }
 
     fn password_credential(store: &mut HostData, user: &str) -> CredentialId {
@@ -3457,57 +3144,6 @@ mod tests {
         store.set_host_directory_follow(saved, true);
         let reopened = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
         assert_eq!(follow_of(&reopened, saved), Some(true));
-    }
-
-    /// 状态's hosts: kept for the next launch, out of the host form's way
-    /// and of what syncs, in the host tree's order, SSH ones only.
-    #[test]
-    fn status_shows_the_hosts_put_on_it_in_the_trees_order() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("shellrs.db");
-        let mut store = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
-        let prod = store.insert_group(GroupDraft::new("prod", None));
-        let db_group = store.insert_group(GroupDraft::new("db", Some(prod)));
-        let dev = store.insert_group(GroupDraft::new("dev", None));
-        let loose = store.insert(draft("loose", None));
-        let dev_web = store.insert(draft("dev-web", Some(dev)));
-        let prod_web = store.insert(draft("prod-web", Some(prod)));
-        let mysql = store.insert(draft("mysql", Some(db_group)));
-        let switch = store.insert(HostDraft::telnet("switch", "10.0.0.5", 23, Some(prod)));
-        let temporary = store.insert_temporary(draft("quick", None), None);
-        let names = |store: &HostData| -> Vec<String> {
-            store
-                .status_hosts()
-                .iter()
-                .map(|host| host.name.to_string())
-                .collect()
-        };
-        assert!(names(&store).is_empty());
-        let edited = store.host(prod_web).unwrap().edited_ms;
-        let revision = store.sync_revision;
-        store.set_hosts_status_shown(
-            vec![loose, dev_web, prod_web, mysql, switch, temporary],
-            true,
-        );
-        // Groups as the tree lists them, a group before those in it, the
-        // ungrouped last; a Telnet host has no card, nor a temporary one.
-        assert_eq!(names(&store), ["prod-web", "mysql", "dev-web", "loose"]);
-        assert_eq!(store.groups_in_tree_order(), [prod, db_group, dev]);
-        // Not an edit: nothing to sync.
-        assert_eq!(store.host(prod_web).unwrap().edited_ms, edited);
-        assert_eq!(store.sync_revision, revision);
-        assert!(
-            store
-                .set_hosts_status_shown_unnotified(&[loose, mysql], true)
-                .is_empty()
-        );
-
-        // The form does not own it.
-        store.update(prod_web, draft("prod-web-renamed", Some(prod)));
-        assert!(store.host(prod_web).unwrap().status_shown);
-        store.set_hosts_status_shown(vec![dev_web, loose], false);
-        let reopened = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
-        assert_eq!(names(&reopened), ["prod-web-renamed", "mysql"]);
     }
 
     #[test]
@@ -4389,11 +4025,6 @@ mod tests {
         );
         // Saved as a jump host that is not there, like a deleted one.
         assert_eq!(store.host(behind).unwrap().route, Route::Jump(vec![None]));
-        assert!(
-            store
-                .insert_forward_unnotified(forward_draft(id, 8080))
-                .is_none()
-        );
         // Nor is it moved into the tree.
         assert!(!store.move_node_unnotified(HostNode::Host(id), NodeDrop::Root));
     }

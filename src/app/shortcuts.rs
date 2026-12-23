@@ -88,7 +88,7 @@ macro_rules! shortcut {
 /// Where macOS has ⌘, Windows and Linux have Ctrl+Shift, as Windows
 /// Terminal, GNOME Terminal and Konsole do: Ctrl with a letter alone is a
 /// control character, the shell's in a terminal, and Alt is its Meta.
-pub static SHORTCUTS: [Shortcut; 38] = [
+pub static SHORTCUTS: [Shortcut; 37] = [
     shortcut!(
         "new-host",
         "app.shortcut.new_host",
@@ -115,17 +115,6 @@ pub static SHORTCUTS: [Shortcut; 38] = [
         "cmd-,",
         "ctrl-,",
         OpenSettings
-    ),
-    // None until one is chosen: every letter with ⌘ or Ctrl+Shift is taken
-    // or is the shell's.
-    shortcut!(
-        "open-status",
-        "app.shortcut.open_status",
-        General,
-        &[],
-        "",
-        "",
-        OpenStatus
     ),
     // Ctrl+Shift+B elsewhere: Ctrl+B is the shell's in a terminal, tmux's
     // prefix among others.
@@ -1015,9 +1004,6 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("left", CollapseSelectedGroup, Some(HOST_TREE_CONTEXT)),
         KeyBinding::new("right", ExpandSelectedGroup, Some(HOST_TREE_CONTEXT)),
         KeyBinding::new("enter", ConnectSelected, Some(RECENT_HOSTS_CONTEXT)),
-        KeyBinding::new("enter", ToggleSelectedForward, Some(FORWARD_PANEL_CONTEXT)),
-        KeyBinding::new("up", SelectPreviousForward, Some(FORWARD_PANEL_CONTEXT)),
-        KeyBinding::new("down", SelectNextForward, Some(FORWARD_PANEL_CONTEXT)),
         KeyBinding::new(
             "enter",
             EditSelectedCredential,
@@ -1034,14 +1020,6 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
             DismissTerminalFind,
             Some(TERMINAL_FIND_KEY_CONTEXT),
         ),
-        // Back from a host's details on 状态 to the cards.
-        KeyBinding::new("escape", CloseStatusDetails, Some(STATUS_PANEL_CONTEXT)),
-        // From host to host there, as a viewer steps through its pictures.
-        KeyBinding::new("left", ShowPreviousStatusHost, Some(STATUS_PANEL_CONTEXT)),
-        KeyBinding::new("right", ShowNextStatusHost, Some(STATUS_PANEL_CONTEXT)),
-        // Its table has no columns to select.
-        KeyBinding::new("left", NoAction {}, Some("StatusPanel > DataTable")),
-        KeyBinding::new("right", NoAction {}, Some("StatusPanel > DataTable")),
         // The 查找文件 window closes as a dialog would, and as a window does.
         KeyBinding::new("escape", CloseFindFiles, Some(FIND_FILES_CONTEXT)),
         KeyBinding::new(primary!("w"), CloseFindFiles, Some(FIND_FILES_CONTEXT)),

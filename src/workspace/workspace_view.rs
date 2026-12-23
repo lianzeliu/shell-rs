@@ -37,8 +37,8 @@ use crate::app::{
     DuplicateTerminal, EditHost, ExpandAllGroups, ExplorerAction, ExplorerCommand,
     ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, MaximizeWindow,
     MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, NewLocalTerminal,
-    NewLocalTerminalWith, NewTemporaryConnection, OpenExplorer, OpenFrontTerminalSftp,
-    OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal, QuickConnect,
+    NewTemporaryConnection, OpenExplorer, OpenFrontTerminalSftp, OpenSettings,
+    OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal, QuickConnect,
     ReconnectFrontTerminal, ReconnectTerminal, RenameExplorer, RenameGroup, RenameLocalTerminal,
     RenameTerminal, RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown,
     ScrollTerminalPageUp, SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp,
@@ -54,15 +54,11 @@ use crate::editor::{EditorId, EditorPanel};
 use crate::explorer::{
     ExplorerId, ExplorerPanel, ExplorerPanelEvent, PreviewKind, confirm_close_transfer,
 };
-use crate::forward::{
-    ForwardManager, ForwardManagerEvent, ForwardPanel, SharedForwardTransportProvider,
-    SshForwardTransportProvider,
-};
 use crate::host::{
-    ConnectionState, Dependents, ForwardId, GroupId, Host, HostConnection, HostId, HostLogin,
-    HostNode, HostPanel, HostStore, HostStoreEvent, SavedTerminal, SavedTerminalId,
-    confirm_delete_group, confirm_delete_host, open_group_dialog, open_host_dialog,
-    open_quick_connect_dialog, open_temporary_connection_dialog,
+    ConnectionState, Dependents, GroupId, Host, HostConnection, HostId, HostLogin, HostNode,
+    HostPanel, HostStore, HostStoreEvent, SavedTerminal, SavedTerminalId, confirm_delete_group,
+    confirm_delete_host, open_group_dialog, open_host_dialog, open_quick_connect_dialog,
+    open_temporary_connection_dialog,
 };
 use crate::i18n::t;
 use crate::instance::InstanceServer;
@@ -96,7 +92,6 @@ use super::{
     compose_pane::ComposePane,
     dock_skin::WorkspaceDockSkin,
     layout::{FileTarget, RightPage, activation_terminal},
-    local_shells::LocalShells,
     quick_bar::{quick_bar_visible, render_quick_bar},
     recent_hosts::RecentHosts,
     sidebar::FileSidebar,
@@ -165,9 +160,6 @@ pub fn window_options(
 pub(super) enum PromptOwner {
     Terminal(RemoteTerminalId),
     Sftp(ExplorerId, u64),
-    Forward(ForwardId, u64),
-    /// A card of 状态, by its host.
-    Status(HostId, u64),
 }
 
 /// The main window content: title bar above the dock, status bar below.
@@ -192,8 +184,6 @@ pub struct Workspace {
     /// current-host block; watched here because no panel keeps it.
     pub(super) connected_since: HashMap<RemoteTerminalId, std::time::Instant>,
     pub(super) host_panel: Entity<HostPanel>,
-    /// The port forwards that are running, each on a connection of its own.
-    pub(super) forwards: Entity<ForwardManager>,
     /// The start page the dock skin shows while the center has no tab.
     recent: Entity<RecentHosts>,
     pub(super) terminals: HashMap<RemoteTerminalId, Entity<TerminalPanel>>,
@@ -219,10 +209,6 @@ pub struct Workspace {
     /// in it, weakly, so closing the window drops both. There is only
     /// ever one; opening settings again brings it forward.
     pub(super) settings_window: Option<(WindowHandle<Root>, WeakEntity<SettingsPanel>)>,
-    /// 状态, while it is open. There is only ever one.
-    pub(super) status_tab: Option<Entity<crate::status::StatusPanel>>,
-    /// 状态's connections, which outlive its tab a while.
-    pub(super) status_monitors: Entity<crate::status::StatusMonitors>,
     /// What the settings tab edits; the workspace applies it to the window.
     settings: Entity<SettingsStore>,
     /// Hears a second launch handing over its link. Production only: UI
@@ -244,8 +230,6 @@ pub struct Workspace {
     /// hand in one that only records.
     pub(super) analytics: Option<super::analytics::Reporting>,
     local_terminal_provider: SharedLocalTerminalTransportProvider,
-    /// What the title bar offers to open a local terminal with.
-    local_shells: Entity<LocalShells>,
     host_terminals: HostTerminalTransports,
     sftp_provider: SharedSftpTransportProvider,
     pub(super) local_directory_provider: SharedLocalDirectoryProvider,
@@ -335,10 +319,6 @@ impl Workspace {
             crate::app::data_dir().join("upload-resume"),
             crate::app::data_dir().join("download-resume"),
         ));
-        let forward = Arc::new(SshForwardTransportProvider::new(connector.clone()));
-        let status = Arc::new(crate::status::SshStatusTransportProvider::new(
-            connector.clone(),
-        ));
         let mut this = Self::new_with_services(
             store,
             settings,
@@ -351,12 +331,10 @@ impl Workspace {
             sftp.clone(),
             Arc::new(SystemLocalDirectoryProvider),
             tester,
-            forward,
             window,
             cx,
         );
         this.ssh_dir = dirs::home_dir().map(|home| home.join(".ssh"));
-        this.set_status_provider(status, cx);
         let server = match server {
             Some(server) => Ok(server),
             None => InstanceServer::reserve(crate::app::instance_socket_path()),
@@ -393,7 +371,6 @@ impl Workspace {
             let enabled = this.settings.read(cx).settings().analytics.enabled;
             this.set_analytics(Analytics::start(services, enabled), window, cx);
             this.report_started(cx);
-            this.count_automatic_forwards(cx);
         }
         this
     }
@@ -452,7 +429,6 @@ impl Workspace {
         sftp_provider: SharedSftpTransportProvider,
         local_directory_provider: SharedLocalDirectoryProvider,
         connection_tester: SharedConnectionTester,
-        forward_provider: SharedForwardTransportProvider,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -478,10 +454,6 @@ impl Workspace {
             cx,
         );
         let host_panel = cx.new(|cx| HostPanel::new(store.clone(), window, cx));
-        let forwards = cx.new(|cx| ForwardManager::new(store.clone(), forward_provider, cx));
-        // Reads nothing until a provider is set: production sets one.
-        let status_monitors =
-            cx.new(|cx| crate::status::StatusMonitors::new(store.clone(), None, cx));
         let update_settings = settings.read(cx).settings().update.clone();
         let updater = cx.new(|cx| {
             let mut updater = Updater::new();
@@ -497,19 +469,9 @@ impl Workspace {
             sync.set_location(sync_location, cx);
             sync
         });
-        let forward_panel = cx.new(|cx| {
-            ForwardPanel::new(
-                store.clone(),
-                forwards.clone(),
-                focus_handle.clone(),
-                window,
-                cx,
-            )
-        });
         let credential_panel =
             cx.new(|cx| CredentialPanel::new(store.clone(), focus_handle.clone(), window, cx));
         let left_files = cx.new(FileSidebar::new);
-        let local_shells = cx.new(|_| LocalShells::new(local_terminal_provider.clone()));
         // A click on a host switches to its terminal, or connects: the
         // panel cannot tell the two apart, the workspace can. Deferred,
         // so the workspace is not updated from inside the panel's own
@@ -529,9 +491,7 @@ impl Workspace {
             ToolSidebar::new(
                 store.clone(),
                 host_panel.clone(),
-                forward_panel,
                 credential_panel,
-                local_shells.clone(),
                 focus_handle.clone(),
                 window,
                 cx,
@@ -574,25 +534,9 @@ impl Workspace {
                     HostStoreEvent::PersistFailed(message) => {
                         window.push_notification(Notification::error(message.clone()), cx);
                     }
-                    // The forward manager restarts the rule itself.
-                    HostStoreEvent::ForwardSettingsChanged(_) => {}
                 },
             ),
             cx.observe(&store, |this, _, cx| this.on_saved_terminals_changed(cx)),
-            cx.subscribe_in(
-                &forwards,
-                window,
-                |this, _, event: &ForwardManagerEvent, window, cx| {
-                    this.on_forward_event(event, window, cx)
-                },
-            ),
-            cx.subscribe_in(
-                &status_monitors,
-                window,
-                |this, _, event: &crate::status::StatusMonitorsEvent, window, cx| {
-                    this.on_status_monitors_event(event, window, cx)
-                },
-            ),
             cx.observe_in(&settings, window, |this, settings, window, cx| {
                 crate::settings::apply(settings.read(cx).settings(), window, cx);
                 if !settings.read(cx).settings().local_terminal.keep_output {
@@ -746,22 +690,11 @@ impl Workspace {
             local_terminals.insert(id, panel);
             saved_terminals.insert(id, saved.id);
         }
-        // 状态 when the last launch left it open, behind the tabs then in
-        // front.
-        let status_tab = launch_settings.status.open.then(|| {
-            let (store, settings, monitors) =
-                (store.clone(), settings.clone(), status_monitors.clone());
-            cx.new(|cx| crate::status::StatusPanel::new(store, settings, monitors, window, cx))
-        });
-        if let Some(panel) = &status_tab {
-            center = center.panel_view(panel_handle(panel.clone()), cx);
-        }
         let front_saved_terminal = restore_front.map(|index| LocalTerminalId(index as u64 + 1));
         if let Some(index) = restore_front {
             center = center.active_index(terminals.len() + index);
         }
-        let center_empty =
-            terminals.is_empty() && local_terminals.is_empty() && status_tab.is_none();
+        let center_empty = terminals.is_empty() && local_terminals.is_empty();
         let (left_width, right_width) = opening_widths(launch_settings.sidebar_widths);
 
         dock_area.update(cx, |area, cx| {
@@ -806,10 +739,6 @@ impl Workspace {
                 }
             }));
         }
-        // Rules marked to start with the application. What they need to ask
-        // arrives as events, once the workspace is there to show it.
-        forwards.update(cx, |forwards, cx| forwards.start_automatic(cx));
-
         let mut this = Self {
             store,
             dock_area,
@@ -818,7 +747,6 @@ impl Workspace {
             tools,
             connected_since: HashMap::new(),
             host_panel,
-            forwards,
             recent,
             terminals,
             explorers: HashMap::new(),
@@ -829,8 +757,6 @@ impl Workspace {
             saved_terminals,
             front_saved_terminal,
             settings_window: None,
-            status_tab: None,
-            status_monitors,
             settings,
             instance_server: None,
             locked_links: Vec::new(),
@@ -839,7 +765,6 @@ impl Workspace {
             sync,
             analytics: None,
             network,
-            local_shells,
             local_terminal_provider,
             host_terminals,
             sftp_provider,
@@ -869,9 +794,6 @@ impl Workspace {
             status_note_task: None,
             _subscriptions: subscriptions,
         };
-        if let Some(panel) = status_tab {
-            this.follow_status_panel(panel, window, cx);
-        }
         // The files of the terminal in front, the current host and the
         // host rows' marks, from the first frame.
         this.sync_tool_sidebar(window, cx);
@@ -1089,11 +1011,6 @@ impl Workspace {
         &self.settings
     }
 
-    /// The running port forwards, for tests.
-    pub fn forwards(&self) -> &Entity<ForwardManager> {
-        &self.forwards
-    }
-
     pub fn updater(&self) -> &Entity<Updater> {
         &self.updater
     }
@@ -1135,10 +1052,6 @@ impl Workspace {
                 .map(|panel| panel.read(cx).focus_handle(cx)),
             // Settings live in their own window, never a center tab.
             CenterTab::Settings => None,
-            CenterTab::Status => self
-                .status_tab
-                .as_ref()
-                .map(|panel| panel.read(cx).focus_handle(cx)),
         }
     }
 
@@ -1228,17 +1141,7 @@ impl Workspace {
         };
         let request_id = prompt.request_id();
         self.active_prompt = Some((terminal_id, host_id, request_id));
-        let origin = match terminal_id {
-            PromptOwner::Forward(id, _) => self.forward_prompt_origin(id, cx),
-            PromptOwner::Status(host, _) => self.status_prompt_origin(host, cx),
-            PromptOwner::Terminal(_) | PromptOwner::Sftp(..) => None,
-        };
-        // What a question says first when it needs saying who is asking.
-        let introduced = |text: String| match &origin {
-            Some(origin) if text.trim().is_empty() => origin.clone(),
-            Some(origin) => format!("{origin}\n\n{text}"),
-            None => text,
-        };
+        let introduced = |text: String| text;
         let workspace = cx.entity().downgrade();
         // Every button of a prompt ends it the same way, with its own reply.
         let answer = move |reply: ConnectionPromptReply, cx: &mut App| {
@@ -1413,15 +1316,7 @@ impl Workspace {
                         panel.update(cx, |panel, cx| panel.cancel_connection(cx));
                     }
                 }
-                // Declining the question is declining the forward: it ends
-                // as stopped, not as failed.
-                PromptOwner::Forward(id, _) => {
-                    self.forwards
-                        .update(cx, |forwards, cx| forwards.stop(id, cx));
-                }
-                // Declining is told to the card's connection with the
-                // answer, which ends it as declined.
-                PromptOwner::Sftp(..) | PromptOwner::Status(..) => {}
+                PromptOwner::Sftp(..) => {}
             }
         }
     }
@@ -1433,12 +1328,6 @@ impl Workspace {
                 .explorers
                 .get(&id)
                 .is_some_and(|p| p.read(cx).generation() == generation),
-            PromptOwner::Forward(id, generation) => {
-                self.forwards.read(cx).generation(id) == Some(generation)
-            }
-            PromptOwner::Status(host, generation) => {
-                self.status_prompt_is_live(host, generation, cx)
-            }
         }
     }
 
@@ -1461,14 +1350,6 @@ impl Workspace {
                 {
                     panel.read(cx).reply_to_prompt(request_id, reply);
                 }
-            }
-            PromptOwner::Forward(id, generation) => {
-                self.forwards
-                    .read(cx)
-                    .reply_to_prompt(id, generation, request_id, reply);
-            }
-            PromptOwner::Status(host, generation) => {
-                self.reply_to_status_prompt(host, generation, request_id, reply, cx)
             }
         }
     }
@@ -1504,15 +1385,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A port forward through the host is on its own: what the
-        // host's tabs are told does not reach it. Its questions end when
-        // the forward does.
-        let of_a_tab = |owner: &PromptOwner| !matches!(owner, PromptOwner::Forward(..));
-        self.prompt_queue
-            .retain(|(owner, id, _)| *id != host_id || !of_a_tab(owner));
+        self.prompt_queue.retain(|(_, id, _)| *id != host_id);
         if let Some((owner, id, _)) = self.active_prompt
             && id == host_id
-            && of_a_tab(&owner)
         {
             self.cancel_prompts_for_owner(owner, window, cx);
         }
@@ -1759,22 +1634,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.open_local_terminal(None, window, cx);
-        self.count(Counter::LocalTerminal);
-    }
-
-    /// The shell chosen stays with the tab: it restarts with it.
-    fn on_new_local_terminal_with(
-        &mut self,
-        action: &NewLocalTerminalWith,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let shell = LocalShell::new(&action.0);
-        let factory = self.local_terminal_factory(None, Some(&shell), false, cx);
-        let id = self.add_local_terminal(factory, None, window, cx);
-        if let Some(panel) = self.local_terminals.get(&id) {
-            panel.update(cx, |panel, _| panel.set_shell(shell));
-        }
         self.count(Counter::LocalTerminal);
     }
 
@@ -2274,10 +2133,6 @@ impl Workspace {
             }
             // Settings live in their own window, never a center tab.
             CenterTab::Settings => return None,
-            CenterTab::Status => {
-                let panel = self.status_tab.as_ref()?;
-                (panel.read(cx).tab_group(), panel.entity_id())
-            }
         };
         Some((group?.upgrade()?, PanelId::from(entity)))
     }
@@ -2300,12 +2155,6 @@ impl Workspace {
                     .iter()
                     .find(|(_, entity)| is(entity.entity_id()))
                     .map(|(id, _)| CenterTab::LocalTerminal(*id))
-            })
-            .or_else(|| {
-                self.status_tab
-                    .as_ref()
-                    .filter(|panel| is(panel.entity_id()))
-                    .map(|_| CenterTab::Status)
             })
     }
 
@@ -2457,7 +2306,7 @@ impl Workspace {
             CenterTab::LocalTerminal(id) => {
                 Some(self.local_terminals.get(&id)?.read(cx).terminal().clone())
             }
-            CenterTab::Explorer(_) | CenterTab::Settings | CenterTab::Status => None,
+            CenterTab::Explorer(_) | CenterTab::Settings => None,
         }
     }
 
@@ -2783,7 +2632,6 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         let store = self.store.read(cx);
         let dependents = Dependents {
-            forwards: store.forwards_of(id).count(),
             jump_users: store.jump_users(&[id]),
         };
         confirm_delete_host(
@@ -2889,7 +2737,6 @@ impl Workspace {
         let subgroups = store.descendant_groups(id).len();
         let doomed = store.hosts_under(id);
         let dependents = Dependents {
-            forwards: doomed.iter().map(|id| store.forwards_of(*id).count()).sum(),
             jump_users: store.jump_users(&doomed),
         };
         let workspace = cx.entity().downgrade();
@@ -3491,7 +3338,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_new_temporary_connection))
             .on_action(cx.listener(Self::on_quick_connect))
             .on_action(cx.listener(Self::on_new_local_terminal))
-            .on_action(cx.listener(Self::on_new_local_terminal_with))
             .on_action(cx.listener(Self::on_toggle_terminal_broadcast))
             .on_action(cx.listener(Self::on_set_broadcast_target))
             .on_action(cx.listener(Self::on_toggle_compose_pane))
@@ -3553,26 +3399,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_disable_app_lock))
             .on_action(cx.listener(Self::on_lock_app))
             .on_action(cx.listener(Self::on_open_settings))
-            .on_action(cx.listener(Self::on_open_status))
-            .on_action(cx.listener(Self::on_close_status))
-            .on_action(cx.listener(Self::on_choose_status_hosts))
-            .on_action(cx.listener(Self::on_show_hosts_on_status))
-            .on_action(cx.listener(Self::on_remove_hosts_from_status))
-            .on_action(cx.listener(Self::on_show_status_details))
-            .on_action(cx.listener(Self::on_show_status_gpu))
-            .on_action(cx.listener(Self::on_show_status_containers))
-            .on_action(cx.listener(Self::on_close_status_details))
-            .on_action(cx.listener(Self::on_show_previous_status_host))
-            .on_action(cx.listener(Self::on_show_next_status_host))
-            .on_action(cx.listener(Self::on_sort_status_processes))
-            .on_action(cx.listener(Self::on_sort_status_containers))
-            .on_action(cx.listener(Self::on_filter_status_hosts))
-            .on_action(cx.listener(Self::on_set_status_view))
-            .on_action(cx.listener(Self::on_flip_status_ring))
-            .on_action(cx.listener(Self::on_answer_status_prompt))
-            .on_action(cx.listener(Self::on_reconnect_status_host))
-            .on_action(cx.listener(Self::on_open_terminal_from_status))
-            .on_action(cx.listener(Self::on_open_sftp_from_status))
             .on_action(cx.listener(Self::on_set_file_size_format))
             .on_action(cx.listener(Self::on_toggle_hidden_files))
             .on_action(cx.listener(Self::on_toggle_host_details))
@@ -3685,12 +3511,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_control_containers))
             .on_action(cx.listener(Self::on_remove_docker_object))
             .on_action(cx.listener(Self::on_toggle_host_list))
-            .on_action(cx.listener(Self::on_toggle_forward_list))
-            .on_action(cx.listener(Self::on_new_forward))
-            .on_action(cx.listener(Self::on_edit_forward))
-            .on_action(cx.listener(Self::on_delete_forward))
-            .on_action(cx.listener(Self::on_start_forward))
-            .on_action(cx.listener(Self::on_stop_forward))
             .on_action(cx.listener(Self::on_toggle_credential_list))
             .on_action(cx.listener(Self::on_new_credential))
             .on_action(cx.listener(Self::on_generate_credential_key))
@@ -3731,6 +3551,7 @@ impl Render for Workspace {
                     .child(render_tool_switch(
                         tool,
                         self.tools.read(cx).page() == super::layout::RightPage::Hosts,
+                        self.tools.read(cx).page() == super::layout::RightPage::Credentials,
                         &offered_tools,
                         &self.focus_handle,
                         cx,

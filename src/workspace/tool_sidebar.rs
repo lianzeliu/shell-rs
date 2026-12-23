@@ -6,22 +6,20 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     dock::{BasePanel, Panel, PanelControl, PanelEvent},
     h_flex,
-    menu::{DropdownMenu as _, PopupMenu},
+    menu::PopupMenu,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::layout::RightPage;
-use super::local_shells::LocalShells;
 use super::title_bar::FixedRem;
 use crate::app::{
-    CatalogIcon, NewLocalTerminal, NewSavedTerminal, NewTerminalGroup, OpenStatus, STATUS_ICON,
-    ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleTool, ToolKind,
+    CatalogIcon, NewSavedTerminal, NewTerminalGroup, ToggleCredentialList, ToggleHostList,
+    ToggleTool, ToolKind,
 };
 use crate::credential::CredentialPanel;
 use crate::docker::{Container, DockerObject, DockerPanel, ObjectSummary};
-use crate::forward::ForwardPanel;
 use crate::gpu::GpuPanel;
 use crate::history::HistoryPanel;
 use crate::host::{
@@ -147,8 +145,9 @@ pub struct SessionInfo {
     pub connected_for: Option<(u64, u64, u64)>,
 }
 
-/// The right dock's one panel, always there: the 主机 and 工具 tabs, and
-/// the 端口转发 and 凭据 lists the 工具 page's fixed entries reach. The tools work on
+/// The right dock's one panel, always there: the 主机 page, the 工具
+/// page and the 凭据 list, all reached from the icon switch at the
+/// window's edge. The tools work on
 /// the terminal in front; with none in front the host list still shows
 /// and the tools page says so.
 ///
@@ -163,10 +162,7 @@ pub struct SessionInfo {
 pub struct ToolSidebar {
     page: RightPage,
     hosts: Entity<HostPanel>,
-    forwards: Entity<ForwardPanel>,
     credentials: Entity<CredentialPanel>,
-    /// The shells 新建本地终端's entry offers, as the title bar's did.
-    shells: Entity<LocalShells>,
     session: Option<SessionInfo>,
     tool: ToolKind,
     /// The terminal in front; `None` while another kind of tab is.
@@ -200,9 +196,7 @@ impl ToolSidebar {
     pub fn new(
         store: Entity<HostStore>,
         hosts: Entity<HostPanel>,
-        forwards: Entity<ForwardPanel>,
         credentials: Entity<CredentialPanel>,
-        shells: Entity<LocalShells>,
         dispatch: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -210,9 +204,7 @@ impl ToolSidebar {
         Self {
             page: RightPage::default(),
             hosts,
-            forwards,
             credentials,
-            shells,
             session: None,
             tool: ToolKind::default(),
             target: None,
@@ -274,7 +266,6 @@ impl ToolSidebar {
     pub fn page_focus_handle(&self, cx: &App) -> FocusHandle {
         match self.page {
             RightPage::Hosts => self.hosts.read(cx).focus_handle(cx),
-            RightPage::Forwards => self.forwards.read(cx).focus_handle(cx),
             RightPage::Credentials => self.credentials.read(cx).focus_handle(cx),
             RightPage::Tools => self.focus_handle.clone(),
         }
@@ -593,7 +584,6 @@ impl Panel for ToolSidebar {
             RightPage::Hosts => self
                 .hosts
                 .update(cx, |panel, cx| panel.title(window, cx).into_any_element()),
-            RightPage::Forwards => self.forwards.read(cx).title().into_any_element(),
             RightPage::Credentials => self.credentials.read(cx).title().into_any_element(),
             RightPage::Tools => {
                 let host = self.remote().map(|terminal| terminal.name.clone());
@@ -636,7 +626,6 @@ impl Panel for ToolSidebar {
             RightPage::Hosts => self
                 .hosts
                 .update(cx, |panel, cx| panel.toolbar_buttons(window, cx)),
-            RightPage::Forwards => Some(self.forwards.read(cx).toolbar_buttons()),
             RightPage::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
             RightPage::Tools => {
                 if self.tool != ToolKind::Projects || self.target.is_none() {
@@ -698,74 +687,6 @@ fn session_row(label: SharedString, value: SharedString, cx: &App) -> impl IntoE
         .child(div().flex_1().min_w_0().truncate().child(value))
 }
 
-impl ToolSidebar {
-    /// The 工具 page's fixed entries: what the title bar's left side
-    /// used to hold, icon and name in a tidy list. 主机 is the tab
-    /// beside 工具 already, so it is not repeated here.
-    fn fixed_entries(&self, cx: &App) -> impl IntoElement {
-        let dispatch = self.dispatch.clone();
-        let entry = |id: &'static str, icon: Icon, label: SharedString, action: Box<dyn Action>| {
-            let dispatch = dispatch.clone();
-            Button::new(id)
-                .ghost()
-                .w_full()
-                .justify_start()
-                .icon(icon)
-                .label(label.clone())
-                .accessibility_label(label)
-                .on_click(move |_, window, cx| {
-                    dispatch.dispatch_action(action.as_ref(), window, cx)
-                })
-        };
-        let shells = self.shells.clone();
-        let shell_target = self.dispatch.clone();
-        v_flex()
-            .id("tool-fixed-entries")
-            .test_support()
-            .flex_shrink_0()
-            .gap_0p5()
-            .p_2()
-            .border_b_1()
-            .border_color(cx.theme().sidebar_border)
-            .child(entry(
-                "show-forwards",
-                Icon::new(CatalogIcon::ArrowLeftRight),
-                t!("workspace.title_bar.forwards"),
-                Box::new(ToggleForwardList),
-            ))
-            .child(entry(
-                "show-credentials",
-                Icon::new(CatalogIcon::KeyRound),
-                t!("workspace.title_bar.credentials"),
-                Box::new(ToggleCredentialList),
-            ))
-            .child(entry(
-                "open-status",
-                Icon::default().path(STATUS_ICON),
-                t!("workspace.title_bar.status"),
-                Box::new(OpenStatus),
-            ))
-            .child(entry(
-                "new-local-terminal",
-                Icon::new(CatalogIcon::Terminal),
-                t!("workspace.title_bar.new_local_terminal"),
-                Box::new(NewLocalTerminal),
-            ))
-            .child(
-                Button::new("choose-local-shell")
-                    .ghost()
-                    .w_full()
-                    .justify_start()
-                    .icon(IconName::ChevronDown)
-                    .label(t!("workspace.title_bar.choose_shell"))
-                    .accessibility_label(t!("workspace.title_bar.choose_shell"))
-                    .dropdown_menu(move |menu, window, cx| {
-                        LocalShells::menu(&shells, shell_target.clone(), menu, window, cx)
-                    }),
-            )
-    }
-}
-
 impl Render for ToolSidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Named after the terminal it works on.
@@ -784,7 +705,6 @@ impl Render for ToolSidebar {
             let dispatch = self.dispatch.clone();
             let title = match self.page {
                 RightPage::Tools => self.tool.label(),
-                RightPage::Forwards => t!("workspace.title_bar.forwards"),
                 RightPage::Credentials => t!("workspace.title_bar.credentials"),
                 RightPage::Hosts => t!("workspace.layout.hosts"),
             };
@@ -923,7 +843,6 @@ impl Render for ToolSidebar {
                     )
                     .into_any_element()
             }
-            RightPage::Forwards => self.forwards.clone().into_any_element(),
             RightPage::Credentials => self.credentials.clone().into_any_element(),
             RightPage::Tools => {
                 let tool_content = if self.target.is_none() {
@@ -974,11 +893,7 @@ impl Render for ToolSidebar {
                         ToolKind::Projects => self.projects.clone().into_any_element(),
                     }
                 };
-                v_flex()
-                    .size_full()
-                    .child(self.fixed_entries(cx))
-                    .child(div().flex_1().min_h_0().child(tool_content))
-                    .into_any_element()
+                div().size_full().child(tool_content).into_any_element()
             }
         };
         v_flex()
@@ -987,7 +902,6 @@ impl Render for ToolSidebar {
             .aria_label(match self.page {
                 RightPage::Hosts => t!("workspace.layout.hosts"),
                 RightPage::Tools => self.tool.label(),
-                RightPage::Forwards => t!("workspace.title_bar.forwards"),
                 RightPage::Credentials => t!("workspace.title_bar.credentials"),
             })
             .track_focus(&self.focus_handle)
@@ -1013,6 +927,7 @@ impl Render for ToolSidebar {
 pub fn render_tool_switch(
     showing: Option<ToolKind>,
     hosts_showing: bool,
+    credentials_showing: bool,
     offered: &[ToolKind],
     target: &FocusHandle,
     cx: &App,
@@ -1094,6 +1009,36 @@ pub fn render_tool_switch(
                 .border_t_1()
                 .border_color(cx.theme().sidebar_border),
         )
+        .child({
+            // 凭据 under 主机， the same square as the tools: the logins
+            // every host shares, reachable before any terminal is in
+            // front. Picking it again returns to the hosts, as picking
+            // the open tool again does.
+            let target = target.clone();
+            let button = Button::new("show-credentials")
+                .h(rems(3.75))
+                .flex_shrink_0()
+                .w_full()
+                .px_0()
+                .py_0()
+                .selected(credentials_showing)
+                .toggled(credentials_showing)
+                .tooltip(t!("workspace.title_bar.credentials"))
+                .tooltip_placement(Placement::Left)
+                .accessibility_label(t!("workspace.title_bar.credentials"))
+                .child(tile(
+                    Icon::new(CatalogIcon::KeyRound),
+                    t!("workspace.title_bar.credentials"),
+                ))
+                .on_click(move |_, window, cx| {
+                    target.dispatch_action(&ToggleCredentialList, window, cx)
+                });
+            if credentials_showing {
+                button.primary()
+            } else {
+                button.ghost()
+            }
+        })
         .children(offered.iter().map(|&tool| {
             let target = target.clone();
             let button = Button::new(tool.button_id())

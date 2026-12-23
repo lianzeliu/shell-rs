@@ -205,9 +205,6 @@ pub struct Dependents {
     pub hosts: u32,
     /// The groups in a group, however deep.
     pub subgroups: u32,
-    /// The desktop's port forwards via the hosts deleted, which go with
-    /// them.
-    pub forwards: u32,
     /// The hosts left that jump through one deleted: they connect again
     /// once their route names another.
     pub jump_users: u32,

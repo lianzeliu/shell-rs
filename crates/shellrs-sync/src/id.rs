@@ -62,7 +62,6 @@ pub enum Kind {
     Credential,
     Host,
     Bookmark,
-    Forward,
     SnippetCategory,
     Snippet,
     /// A model service of the AI assistant.
@@ -91,12 +90,11 @@ pub enum Kind {
 impl Kind {
     /// Every kind this version knows, in the order the app takes them in:
     /// what a record points at comes before it.
-    pub const KNOWN: [Kind; 16] = [
+    pub const KNOWN: [Kind; 15] = [
         Kind::Group,
         Kind::Credential,
         Kind::Host,
         Kind::Bookmark,
-        Kind::Forward,
         Kind::SnippetCategory,
         Kind::Snippet,
         Kind::AiProvider,
@@ -126,7 +124,6 @@ impl Kind {
             "credential" => Self::Credential,
             "host" => Self::Host,
             "bookmark" => Self::Bookmark,
-            "forward" => Self::Forward,
             "snippet_category" => Self::SnippetCategory,
             "snippet" => Self::Snippet,
             "ai_provider" => Self::AiProvider,
@@ -151,7 +148,6 @@ impl Kind {
             Self::Credential => "credential",
             Self::Host => "host",
             Self::Bookmark => "bookmark",
-            Self::Forward => "forward",
             Self::SnippetCategory => "snippet_category",
             Self::Snippet => "snippet",
             Self::AiProvider => "ai_provider",

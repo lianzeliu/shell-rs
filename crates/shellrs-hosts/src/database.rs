@@ -16,12 +16,11 @@ use rusqlite::{Connection, params};
 use super::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Charset, Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl,
-    ForwardDraft, ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host,
-    HostDraft, HostGroup, HostId, HostOs, IdleKeepalive, LoginRule, Parity, Protocol,
-    ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, SavedTerminal,
-    SavedTerminalId, SavedTerminalTab, SendDelay, SerialSettings, Snippet, SnippetCategory,
-    SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits, TelnetSettings,
-    TerminalGroup, TerminalGroupId, TotpSettings,
+    GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId, HostOs, IdleKeepalive, LoginRule,
+    Parity, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
+    SavedTerminal, SavedTerminalId, SavedTerminalTab, SendDelay, SerialSettings, Snippet,
+    SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits,
+    TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
 };
 
 /// SQLite's only integer type is `i64`, so the `u64` ids cross the boundary
@@ -114,11 +113,9 @@ const SCHEMA_VERSION: i64 = 39;
 ///     form, and synced, unlike `sidebar_tool`.
 ///   - `charset` is what the host's terminal reads and types in (编码格式):
 ///     the encoding's WHATWG label, `utf-8` for most.
-///   - `status_shown` is set for a host the 状态 tab shows (在状态页中显示),
-///     written by the tab and the host's menu, not by the host form, and
-///     not synced: each computer watches its own choice of hosts. Only an
-///     SSH host is shown; one the form turned into a Telnet host keeps it,
-///     unused.
+///   - `status_shown` is a leftover of the 状态 tab this fork removed:
+///     kept so a file an older version wrote still loads, never read or
+///     written.
 ///   - `idle_minutes`, `idle_send` and `idle_command` are 空闲保活: after
 ///     how many minutes with nothing typed the host's terminal sends
 ///     something by itself, and what; all `NULL` for a host without it,
@@ -134,8 +131,9 @@ const SCHEMA_VERSION: i64 = 39;
 ///   connect rather than skip the hop.
 /// - **bookmarks** are kept per host and per pane, and go with their
 ///   host, the way WinSCP drops a site's bookmarks with the site.
-/// - **forwards** go with the host they go through. A dynamic forward has
-///   no target; the other two kinds must have one.
+/// - **forwards** is a leftover of the port forwarding this fork
+///   removed: kept, with its rows, so a file an older version wrote
+///   still loads; never read or written.
 /// - **snippet_categories** are folders for **snippets**, nesting through
 ///   `parent_id` as groups do; deleting one cascades to the categories
 ///   inside it and to all their snippets. A category's `sort_order` is its
@@ -1062,8 +1060,6 @@ pub struct StoredData {
     /// SFTP bookmarks in their order, each with its `sort_order` and when
     /// it was last edited.
     pub bookmarks: Vec<(HostId, BookmarkSide, String, i64, u64)>,
-    /// Port-forwarding rules in the order the forward list shows them.
-    pub forwards: Vec<ForwardRule>,
     /// Credentials in the order the credential list shows them.
     pub credentials: Vec<Credential>,
     /// Snippet categories in id order.
@@ -1237,7 +1233,7 @@ impl HostDatabase {
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
                  sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms, \
-                 character_delay_ms, history_file, charset, status_shown, idle_minutes, \
+                 character_delay_ms, history_file, charset, idle_minutes, \
                  idle_send, idle_command, x11_forwarding \
                  FROM hosts ORDER BY id",
             )?
@@ -1336,15 +1332,14 @@ impl HostDatabase {
                     .filter(|file| shellrs_sync::is_history_file(file))
                     .map(Into::into);
                 host.charset = Charset::from_stored(&row.get::<_, String>(40)?).unwrap_or_default();
-                host.status_shown = row.get(41)?;
-                let idle_send: Option<String> = row.get(43)?;
-                let idle_command: Option<String> = row.get(44)?;
+                let idle_send: Option<String> = row.get(42)?;
+                let idle_command: Option<String> = row.get(43)?;
                 host.idle_keepalive = IdleKeepalive::from_stored(
-                    row.get::<_, Option<u32>>(42)?.unwrap_or_default(),
+                    row.get::<_, Option<u32>>(41)?.unwrap_or_default(),
                     idle_send.as_deref().unwrap_or_default(),
                     idle_command.as_deref().unwrap_or_default(),
                 );
-                host.x11_forwarding = row.get(45)?;
+                host.x11_forwarding = row.get(44)?;
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1391,49 +1386,6 @@ impl HostDatabase {
                 Ok((_, None, ..)) => None,
                 Err(error) => Some(Err(error)),
             })
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-
-        let forwards = self
-            .connection
-            .prepare(
-                "SELECT id, host_id, name, kind, bind_host, bind_port, target_host, \
-                 target_port, auto_start, sort_order, sync_id, edited_ms FROM forwards \
-                 ORDER BY sort_order, id",
-            )?
-            .query_map([], |row| {
-                let id: i64 = row.get(0)?;
-                let host: i64 = row.get(1)?;
-                let name: String = row.get(2)?;
-                let kind: String = row.get(3)?;
-                let bind_host: String = row.get(4)?;
-                let bind_port: u16 = row.get(5)?;
-                let target_host: Option<String> = row.get(6)?;
-                let target_port: Option<u16> = row.get(7)?;
-                let auto_start: bool = row.get(8)?;
-                let sort_order: i64 = row.get(9)?;
-                let sync_id: String = row.get(10)?;
-                let edited_ms: i64 = row.get(11)?;
-                // The table's CHECK admits only the kinds this build knows.
-                Ok(ForwardKind::from_stored(&kind).map(|kind| {
-                    let target = target_host
-                        .zip(target_port)
-                        .map(|(host, port)| ForwardEndpoint::new(host, port));
-                    let draft = ForwardDraft::new(
-                        kind,
-                        HostId(from_sql(host)),
-                        ForwardEndpoint::new(bind_host, bind_port),
-                        target,
-                    )
-                    .with_name(name)
-                    .with_auto_start(auto_start);
-                    let mut rule = ForwardRule::new(ForwardId(from_sql(id)), draft);
-                    rule.sort_order = sort_order;
-                    rule.sync_id = PublicId::from_stored(sync_id);
-                    rule.edited_ms = from_sql(edited_ms);
-                    rule
-                }))
-            })?
-            .filter_map(Result::transpose)
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         let credentials = self
@@ -1623,7 +1575,6 @@ impl HostDatabase {
             hosts,
             recent,
             bookmarks,
-            forwards,
             credentials,
             snippet_categories,
             snippets,
@@ -1892,11 +1843,11 @@ impl HostDatabase {
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
              proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, \
-             line_delay_ms, character_delay_ms, history_file, charset, status_shown, \
+             line_delay_ms, character_delay_ms, history_file, charset, \
              idle_minutes, idle_send, idle_command, x11_forwarding) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46)",
+             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1939,7 +1890,6 @@ impl HostDatabase {
                 host.send_delay.character_ms,
                 history_file(host),
                 host.charset.as_str(),
-                host.status_shown,
                 row.idle_minutes,
                 row.idle_send,
                 row.idle_command,
@@ -1953,12 +1903,11 @@ impl HostDatabase {
 
     /// Rewrite the fields the host form edits, jump hosts included, and
     /// `history_file`, which a sync brings with the rest and the form
-    /// keeps. `last_connected_at`, `os`, `sidebar_tool`, `directory_follow`,
-    /// `sync_browsing` and `status_shown` are left alone: they are written
-    /// by `touch_connected`, `set_host_os`, `set_host_sidebar_tool`,
-    /// `set_host_directory_follow`, `set_host_sync_browsing` and
-    /// `set_hosts_status_shown`, and none is part of the host form or
-    /// synced.
+    /// keeps. `last_connected_at`, `os`, `sidebar_tool`, `directory_follow`
+    /// and `sync_browsing` are left alone: they are written by
+    /// `touch_connected`, `set_host_os`, `set_host_sidebar_tool`,
+    /// `set_host_directory_follow` and `set_host_sync_browsing`, and none
+    /// is part of the host form or synced.
     /// `public_id` never changes.
     pub fn update_host(&self, host: &Host) -> rusqlite::Result<()> {
         self.atomically(|connection| {
@@ -2024,8 +1973,7 @@ impl HostDatabase {
         })
     }
 
-    /// Deleting a host takes its jump hosts, bookmarks and forwards with
-    /// it; the hosts that went through it keep its place, empty
+    /// Deleting a host takes its jump hosts and bookmarks with it; the hosts that went through it keep its place, empty
     /// (`ON DELETE SET NULL`).
     pub fn remove_host(&self, id: HostId) -> rusqlite::Result<()> {
         self.connection
@@ -2125,57 +2073,6 @@ impl HostDatabase {
             }
             Ok(())
         })
-    }
-
-    pub fn insert_forward(&self, rule: &ForwardRule) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "INSERT INTO forwards (id, host_id, name, kind, bind_host, bind_port, \
-             target_host, target_port, auto_start, sort_order, sync_id, edited_ms) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-            params![
-                to_sql(rule.id.0),
-                to_sql(rule.host.0),
-                rule.name.as_ref(),
-                rule.kind.as_str(),
-                rule.bind.host.as_ref(),
-                rule.bind.port,
-                rule.target.as_ref().map(|target| target.host.as_ref()),
-                rule.target.as_ref().map(|target| target.port),
-                rule.auto_start,
-                rule.sort_order,
-                rule.sync_id.as_str(),
-                to_sql(rule.edited_ms),
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn update_forward(&self, rule: &ForwardRule) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "UPDATE forwards SET host_id = ?2, name = ?3, kind = ?4, bind_host = ?5, \
-             bind_port = ?6, target_host = ?7, target_port = ?8, auto_start = ?9, \
-             sort_order = ?10, edited_ms = ?11 WHERE id = ?1",
-            params![
-                to_sql(rule.id.0),
-                to_sql(rule.host.0),
-                rule.name.as_ref(),
-                rule.kind.as_str(),
-                rule.bind.host.as_ref(),
-                rule.bind.port,
-                rule.target.as_ref().map(|target| target.host.as_ref()),
-                rule.target.as_ref().map(|target| target.port),
-                rule.auto_start,
-                rule.sort_order,
-                to_sql(rule.edited_ms),
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn remove_forward(&self, id: ForwardId) -> rusqlite::Result<()> {
-        self.connection
-            .execute("DELETE FROM forwards WHERE id = ?1", params![to_sql(id.0)])?;
-        Ok(())
     }
 
     pub fn insert_credential(&self, credential: &Credential) -> rusqlite::Result<()> {
@@ -2545,18 +2442,6 @@ impl HostDatabase {
             params![to_sql(id.0), on],
         )?;
         Ok(())
-    }
-
-    /// Put `hosts` on 状态 or take them off it, all or none.
-    pub fn set_hosts_status_shown(&self, hosts: &[HostId], shown: bool) -> rusqlite::Result<()> {
-        self.atomically(|connection| {
-            let mut update =
-                connection.prepare("UPDATE hosts SET status_shown = ?2 WHERE id = ?1")?;
-            for id in hosts {
-                update.execute(params![to_sql(id.0), shown])?;
-            }
-            Ok(())
-        })
     }
 
     /// Record when each of `hosts` was last edited.
@@ -2941,7 +2826,6 @@ mod tests {
         assert!(data.groups.is_empty());
         assert!(data.hosts.is_empty());
         assert!(data.recent.is_empty());
-        assert!(data.forwards.is_empty());
     }
 
     #[test]
@@ -3457,7 +3341,12 @@ INSERT INTO snippets (id, category_id, name, command, scope_host_id)
         assert!(data.hosts[2].is_serial());
         assert_eq!(data.recent, [HostId(2), HostId(1)]);
         assert_eq!(data.bookmarks.len(), 1);
-        assert_eq!(data.forwards.len(), 1);
+        // The port forward an older version saved is left in its table.
+        let forwards: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM forwards", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(forwards, 1);
         assert_eq!(data.snippets.len(), 1);
 
         // The foreign keys hold as before: deleting web takes its rows, and
@@ -3465,7 +3354,6 @@ INSERT INTO snippets (id, category_id, name, command, scope_host_id)
         db.remove_host(HostId(1)).unwrap();
         let data = db.load().unwrap();
         assert!(data.bookmarks.is_empty());
-        assert!(data.forwards.is_empty());
         assert!(data.snippets.is_empty());
         assert_eq!(data.hosts[0].route, Route::Jump(vec![None, None]));
     }
@@ -3646,7 +3534,11 @@ INSERT INTO snippets (id, category_id, name, command) VALUES (1, 1, 'ps', 'docke
         let group_ids: HashSet<_> = data.groups.iter().map(|g| g.sync_id.clone()).collect();
         assert_eq!(group_ids.len(), 2);
         assert!(group_ids.iter().all(|id| PublicId::has_shape(id.as_str())));
-        assert!(PublicId::has_shape(data.forwards[0].sync_id.as_str()));
+        let forward_sync_id: String = db
+            .connection
+            .query_row("SELECT sync_id FROM forwards", [], |row| row.get(0))
+            .unwrap();
+        assert!(PublicId::has_shape(&forward_sync_id));
         assert!(PublicId::has_shape(data.snippets[0].sync_id.as_str()));
         assert!(PublicId::has_shape(
             data.snippet_categories[0].sync_id.as_str()
@@ -3656,7 +3548,6 @@ INSERT INTO snippets (id, category_id, name, command) VALUES (1, 1, 'ps', 'docke
             data.hosts[0].edited_ms,
             data.credentials[0].edited_ms,
             data.bookmarks[0].4,
-            data.forwards[0].edited_ms,
             data.snippet_categories[0].edited_ms,
             data.snippets[0].edited_ms,
         ];
@@ -4038,13 +3929,8 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         // Sends nothing by itself, as before; nothing else touched.
         let web = &db.load().unwrap().hosts[0];
         assert_eq!(
-            (
-                web.idle_keepalive.clone(),
-                web.charset,
-                web.status_shown,
-                web.edited_ms
-            ),
-            (None, Charset::Gbk, true, 5)
+            (web.idle_keepalive.clone(), web.charset, web.edited_ms),
+            (None, Charset::Gbk, 5)
         );
     }
 
@@ -4135,55 +4021,11 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert!(dir.path().join("shellrs.db.v36.bak").exists());
         let fresh = HostDatabase::in_memory().unwrap();
         assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
-        // Not on 状态 until the user puts it there; nothing else touched.
+        // Nothing else touched.
         let web = &db.load().unwrap().hosts[0];
         assert_eq!(
-            (
-                web.status_shown,
-                web.charset,
-                web.sync_browsing,
-                web.edited_ms
-            ),
-            (false, Charset::Gbk, true, 5)
-        );
-    }
-
-    #[test]
-    fn hosts_go_on_status_and_off_it_apart_from_the_form() {
-        let db = HostDatabase::in_memory().unwrap();
-        for id in 1..=3 {
-            db.insert_host(&host(id, &format!("web-{id}"), None))
-                .unwrap();
-        }
-        let shown = |db: &HostDatabase| -> Vec<bool> {
-            db.load()
-                .unwrap()
-                .hosts
-                .iter()
-                .map(|host| host.status_shown)
-                .collect()
-        };
-        assert_eq!(shown(&db), [false, false, false]);
-        db.set_hosts_status_shown(&[HostId(1), HostId(3)], true)
-            .unwrap();
-        assert_eq!(shown(&db), [true, false, true]);
-        // The form rewrites what it edits, and leaves this be.
-        let mut web = db.load().unwrap().hosts.remove(0);
-        web.name = "web-renamed".into();
-        web.status_shown = false;
-        db.update_host(&web).unwrap();
-        assert_eq!(shown(&db), [true, false, true]);
-        db.set_hosts_status_shown(&[HostId(3)], false).unwrap();
-        assert_eq!(shown(&db), [true, false, false]);
-        // A host saved with it, as an import or a copy may be, has it.
-        let mut db_host = host(4, "db", None);
-        db_host.status_shown = true;
-        db.insert_host(&db_host).unwrap();
-        assert_eq!(shown(&db), [true, false, false, true]);
-        assert!(
-            db.connection
-                .execute("UPDATE hosts SET status_shown = 2 WHERE id = 1", [])
-                .is_err()
+            (web.charset, web.sync_browsing, web.edited_ms),
+            (Charset::Gbk, true, 5)
         );
     }
 
@@ -5741,83 +5583,6 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert!(db.insert_host(&orphan).is_err());
         // And the failed insert left no half of the host behind.
         assert!(db.load().unwrap().hosts.is_empty());
-    }
-
-    fn forward(id: u64, host: u64, kind: ForwardKind, port: u16) -> ForwardRule {
-        let target = kind
-            .has_target()
-            .then(|| ForwardEndpoint::new("db.internal", 3306));
-        ForwardRule::new(
-            ForwardId(id),
-            ForwardDraft::new(
-                kind,
-                HostId(host),
-                ForwardEndpoint::new("127.0.0.1", port),
-                target,
-            ),
-        )
-    }
-
-    #[test]
-    fn forwards_round_trip_in_list_order_and_go_with_their_host() {
-        let db = HostDatabase::in_memory().unwrap();
-        db.insert_group(&group(1, "生产", None)).unwrap();
-        db.insert_host(&host(1, "web", Some(1))).unwrap();
-        db.insert_host(&host(2, "db", None)).unwrap();
-
-        let mut local = forward(1, 1, ForwardKind::Local, 8080);
-        local.name = "数据库".into();
-        local.auto_start = true;
-        local.sort_order = 1;
-        db.insert_forward(&local).unwrap();
-        let socks = forward(2, 2, ForwardKind::Dynamic, 1080);
-        db.insert_forward(&socks).unwrap();
-        let remote = forward(3, 1, ForwardKind::Remote, 9000);
-        db.insert_forward(&remote).unwrap();
-
-        // `sort_order` first, then id: the dynamic and remote rules are at 0.
-        assert_eq!(
-            db.load().unwrap().forwards,
-            [socks.clone(), remote.clone(), local.clone()]
-        );
-
-        let mut edited = local.clone();
-        edited.kind = ForwardKind::Dynamic;
-        edited.target = None;
-        edited.host = HostId(2);
-        edited.bind = ForwardEndpoint::new("0.0.0.0", 1081);
-        edited.auto_start = false;
-        db.update_forward(&edited).unwrap();
-        assert_eq!(db.load().unwrap().forwards[2], edited);
-
-        db.remove_forward(ForwardId(2)).unwrap();
-        assert_eq!(db.load().unwrap().forwards, [remote, edited.clone()]);
-
-        // Deleting a group takes its hosts, and they take their forwards.
-        db.remove_group(GroupId(1)).unwrap();
-        assert_eq!(db.load().unwrap().forwards, [edited]);
-        db.remove_host(HostId(2)).unwrap();
-        assert!(db.load().unwrap().forwards.is_empty());
-    }
-
-    #[test]
-    fn the_database_refuses_a_forward_whose_target_does_not_fit_its_kind() {
-        let db = HostDatabase::in_memory().unwrap();
-        db.insert_host(&host(1, "web", None)).unwrap();
-
-        let mut dynamic_with_target = forward(1, 1, ForwardKind::Dynamic, 1080);
-        dynamic_with_target.target = Some(ForwardEndpoint::new("db", 3306));
-        assert!(db.insert_forward(&dynamic_with_target).is_err());
-
-        let mut local_without_target = forward(2, 1, ForwardKind::Local, 8080);
-        local_without_target.target = None;
-        assert!(db.insert_forward(&local_without_target).is_err());
-
-        // A rule must go through a host that exists.
-        assert!(
-            db.insert_forward(&forward(3, 99, ForwardKind::Local, 8080))
-                .is_err()
-        );
     }
 
     #[test]

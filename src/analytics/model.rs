@@ -58,10 +58,6 @@ pub enum Counter {
     Serial,
     /// A Telnet host's terminal connected, a reconnection too.
     Telnet,
-    /// A port forward started, by the user or with ShellRS.
-    ForwardLocal,
-    ForwardRemote,
-    ForwardDynamic,
     /// A batch of transfers queued in an SFTP tab.
     Upload,
     Download,
@@ -126,7 +122,7 @@ pub enum Counter {
 }
 
 impl Counter {
-    pub const ALL: [Counter; 61] = [
+    pub const ALL: [Counter; 58] = [
         Self::Ssh,
         Self::SshJump,
         Self::SshProxy,
@@ -142,9 +138,6 @@ impl Counter {
         Self::LocalTerminal,
         Self::Serial,
         Self::Telnet,
-        Self::ForwardLocal,
-        Self::ForwardRemote,
-        Self::ForwardDynamic,
         Self::Upload,
         Self::Download,
         Self::ZmodemUpload,
@@ -207,9 +200,6 @@ impl Counter {
             Self::LocalTerminal => "local_terminal",
             Self::Serial => "serial",
             Self::Telnet => "telnet",
-            Self::ForwardLocal => "forward_local",
-            Self::ForwardRemote => "forward_remote",
-            Self::ForwardDynamic => "forward_dynamic",
             Self::Upload => "upload",
             Self::Download => "download",
             Self::ZmodemUpload => "zmodem_upload",
@@ -288,7 +278,6 @@ pub struct Snapshot {
     /// How many are saved; only their band goes out.
     pub hosts: usize,
     pub credentials: usize,
-    pub forwards: usize,
     pub snippets: usize,
 }
 
@@ -313,7 +302,6 @@ impl Snapshot {
             ("install", self.install),
             ("hosts", band(self.hosts)),
             ("credentials", band(self.credentials)),
-            ("forwards", band(self.forwards)),
             ("snippets", band(self.snippets)),
         ]
         .into_iter()

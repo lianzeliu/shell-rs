@@ -115,8 +115,7 @@ pub enum StoreError {
     JumpHostNotFound,
     /// A host cannot go through itself.
     JumpThroughItself,
-    /// An SSH host other hosts go through, or port forwards go via, stays
-    /// an SSH host.
+    /// An SSH host other hosts go through stays an SSH host.
     HasDependents,
     /// Only SSH hosts connect here.
     NotSsh,
@@ -238,8 +237,6 @@ impl Shared {
                 HostEvent::Changed => self.events.push_replacing(StoreEvent::Changed, |event| {
                     matches!(event, StoreEvent::Changed)
                 }),
-                // The app runs no port forwards.
-                HostEvent::ForwardSettingsChanged(_) => {}
             }
         }
     }
@@ -361,12 +358,10 @@ impl HostStore {
                 (doomed, hosts, data.descendant_groups(id).len())
             }
         };
-        let forwards = doomed.iter().map(|id| data.forwards_of(*id).count()).sum();
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         Dependents {
             hosts: count(hosts),
             subgroups: count(subgroups),
-            forwards: count(forwards),
             jump_users: count(data.jump_users(&doomed)),
         }
     }
@@ -811,7 +806,7 @@ pub(crate) fn checked_host(
     if let Some(old) = old
         && old.is_ssh()
         && !draft.protocol.is_ssh()
-        && data.ssh_dependents(old.id) != (0, 0)
+        && data.ssh_dependents(old.id) != 0
     {
         return Err(StoreError::HasDependents);
     }
@@ -1041,14 +1036,10 @@ impl From<Change> for ChangeKind {
             Change::AddBookmark
             | Change::DeleteBookmark
             | Change::BookmarkOrder
-            | Change::NewForward
-            | Change::SaveForward
-            | Change::DeleteForward
             | Change::HostOs
             | Change::SidebarTool
             | Change::DirectoryFollow
             | Change::SyncBrowsing
-            | Change::StatusShown
             | Change::HistoryFile
             | Change::LegacyServer
             | Change::NewSnippet

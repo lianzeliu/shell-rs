@@ -68,7 +68,6 @@ async fn open(cx: &mut TestAppContext) -> Fixture {
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )
@@ -122,7 +121,7 @@ fn select_pair(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 /// Open a local terminal, LocalTerminalId(1), and wait for its shell.
 async fn open_local(cx: &mut TestAppContext, fixture: &Fixture) {
     in_frame(cx, fixture.handle, |window, cx| {
-        window.click("new-local-terminal", cx)
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, cx| {
         fixture

@@ -14,11 +14,11 @@ use crate::i18n::t;
 use crate::secrets::{SecretRef, SharedSecretStore};
 
 use super::{
-    ApplyError, BookmarkSide, CredentialDraft, CredentialId, ErrorMessage as _, ForwardDraft,
-    ForwardId, GroupDraft, GroupId, GroupPlan, HostData, HostDatabase, HostDraft, HostEvent,
-    HostId, HostNode, HostOs, NodeDrop, SavedTerminalId, SavedTerminalTab, SecretJob, SecretWork,
-    SecretsWritten, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId,
-    SnippetNode, SshLink, SyncExport, TerminalDrop, TerminalGroupId, TerminalNode,
+    ApplyError, BookmarkSide, CredentialDraft, CredentialId, ErrorMessage as _, GroupDraft,
+    GroupId, GroupPlan, HostData, HostDatabase, HostDraft, HostEvent, HostId, HostNode, HostOs,
+    NodeDrop, SavedTerminalId, SavedTerminalTab, SecretJob, SecretWork, SecretsWritten,
+    SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId, SnippetNode,
+    SshLink, SyncExport, TerminalDrop, TerminalGroupId, TerminalNode,
 };
 
 /// The single source of truth for hosts and everything kept with them (see
@@ -38,9 +38,6 @@ pub enum HostStoreEvent {
     /// A change stands in memory but could not be kept: the database or
     /// the keychain refused it. Already worded for the user.
     PersistFailed(SharedString),
-    /// A port forward's rule changed in a way its running forward has to
-    /// restart for.
-    ForwardSettingsChanged(ForwardId),
 }
 
 impl EventEmitter<HostStoreEvent> for HostStore {}
@@ -116,8 +113,7 @@ impl HostStore {
     }
 
     /// Pass on what the data did: what could not be kept as
-    /// `PersistFailed`, a forward to restart, and one notification for
-    /// whatever changed. The keychain writes it queued go to the background.
+    /// `PersistFailed`, and one notification for whatever changed. The keychain writes it queued go to the background.
     pub fn settle(&mut self, cx: &mut Context<Self>) {
         for job in self.data.take_secret_jobs() {
             self.run_secret_job(job, cx).detach();
@@ -127,9 +123,6 @@ impl HostStore {
             match event {
                 HostEvent::Failed(failure) => {
                     cx.emit(HostStoreEvent::PersistFailed(failure.message()));
-                }
-                HostEvent::ForwardSettingsChanged(id) => {
-                    cx.emit(HostStoreEvent::ForwardSettingsChanged(id));
                 }
                 HostEvent::Changed => changed = true,
             }
@@ -151,9 +144,6 @@ impl HostStore {
         fn add_bookmark(id: HostId, side: BookmarkSide, path: &str) -> bool;
         fn remove_bookmark(id: HostId, side: BookmarkSide, path: &str) -> bool;
         fn move_bookmark(id: HostId, side: BookmarkSide, path: &str, to: usize) -> bool;
-        fn insert_forward(draft: ForwardDraft) -> Option<ForwardId>;
-        fn update_forward(id: ForwardId, draft: ForwardDraft) -> bool;
-        fn remove_forward(id: ForwardId) -> bool;
         fn insert_credential(draft: CredentialDraft) -> CredentialId;
         fn update_credential(id: CredentialId, draft: CredentialDraft) -> bool;
         fn remove_credential(id: CredentialId) -> Vec<HostId>;
@@ -166,7 +156,6 @@ impl HostStore {
         fn set_host_sidebar_tool(id: HostId, tool: Option<SharedString>);
         fn set_host_directory_follow(id: HostId, follow: bool);
         fn set_host_sync_browsing(id: HostId, on: bool);
-        fn set_hosts_status_shown(hosts: Vec<HostId>, shown: bool);
         fn set_host_history_file(id: HostId, file: Option<SharedString>) -> bool;
         fn allow_legacy_algorithms(id: HostId) -> bool;
         fn save_secret(secret: SecretRef, value: Option<String>);

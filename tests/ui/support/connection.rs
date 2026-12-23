@@ -40,7 +40,6 @@ pub fn open_workspace_with_settings_and_tester(
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 tester.clone(),
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

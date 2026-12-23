@@ -316,8 +316,8 @@ impl CredentialPanel {
                             .child(kind_icon(row.kind).small()),
                     )
                     .child(
-                        // Zero wide, growing and clipped, like the forward
-                        // list's: text that may grow otherwise counts at
+                        // Zero wide, growing and clipped: text that may
+                        // grow otherwise counts at
                         // its full width in the row's content-sized
                         // wrappers.
                         v_flex()
@@ -443,7 +443,7 @@ impl Render for CredentialPanel {
             )
             .child(
                 // The menu hangs off the list, not off the rows, like the
-                // host tree's and the forward list's.
+                // host tree's.
                 div()
                     .id("credential-list")
                     .test_support()

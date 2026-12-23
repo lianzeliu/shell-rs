@@ -137,6 +137,12 @@ fn format_1_files_still_read_the_same() {
         serde_json::from_slice(&std::fs::read(dir().join("expected.json")).unwrap()).unwrap();
     let got: Vec<Value> = read.records.values().map(RawRecord::to_json).collect();
     assert_eq!(got, expected);
+    // The port forwards the files hold are a kind this version does not
+    // know: read back untouched, as the expected records above show.
+    assert!(
+        read.records
+            .contains_key(&RecordKey::new(Kind::Other("forward".into()), "f1"))
+    );
     // And what they hold still means the same to the app.
     for (key, data) in wire::tests::samples() {
         let fields = read.records[&key].live().unwrap();

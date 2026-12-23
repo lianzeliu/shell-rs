@@ -27,7 +27,6 @@ pub fn open_workspace_with_credentials(
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 tester,
-                Arc::new(FakeForwardProvider::default()),
                 window,
                 cx,
             )

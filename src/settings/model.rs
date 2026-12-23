@@ -108,66 +108,6 @@ pub struct AppSettings {
     pub app_lock_idle_minutes: u32,
     /// 键盘快捷键: what the user changed of them.
     pub shortcuts: ShortcutOverrides,
-    /// 状态: whether its tab was open, and how it shows its hosts.
-    pub status: StatusPageSettings,
-}
-
-/// 状态's own: the hosts it shows are kept with them, in the host store.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct StatusPageSettings {
-    /// The tab was open when the app quit: the next launch opens it again.
-    pub open: bool,
-    /// What the cards' rings show, turned by clicking one, for every card.
-    pub rings: StatusRings,
-    /// Whose cards show: every host's, or one top-level group's.
-    pub group: StatusGroupFilter,
-    /// How the hosts are laid out.
-    pub view: StatusView,
-}
-
-/// How 状态 lays its hosts out (issue #229).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StatusView {
-    /// The cards run on in one grid, under tabs of the top-level groups.
-    #[default]
-    Compact,
-    /// The cards of each top-level group under a heading of its own.
-    Group,
-    /// A row a host, for a page of many, under the same tabs.
-    Table,
-}
-
-impl StatusView {
-    /// In the order the page offers them.
-    pub const ALL: [Self; 3] = [Self::Compact, Self::Group, Self::Table];
-}
-
-/// The tabs over 状态's cards: all of them, the hosts of one top-level group
-/// (its subgroups' too), or those in no group. A group gone, or with no host
-/// left on the page, shows all.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StatusGroupFilter {
-    #[default]
-    All,
-    Ungrouped,
-    /// By the group's sync id, which no edit changes.
-    Group(String),
-}
-
-/// Which side of each ring a card shows: the usual one, or what turning it
-/// gives. The same on every card, as on the phones.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct StatusRings {
-    /// The load average in place of the CPU.
-    pub load: bool,
-    /// The swap space in place of the memory.
-    pub swap: bool,
-    /// How busy the busiest disk is in place of the main disk's space.
-    pub disk_busy: bool,
 }
 
 /// What 界面字号 offers, in pixels.
@@ -279,8 +219,7 @@ pub enum TitleBarButton {
 }
 
 impl TitleBarButton {
-    /// In the title bar's order, all on the right: the left side's
-    /// buttons moved into the right sidebar's 工具 page.
+    /// In the title bar's order, all on the right.
     pub const ALL: [Self; 3] = [Self::QuickConnect, Self::TemporaryConnection, Self::Theme];
 
     /// Its name in `settings.json`, which a release can't change.
@@ -1265,6 +1204,13 @@ mod tests {
         assert_eq!(settings.app_lock_idle_minutes, 0);
         assert_eq!(settings.language, InterfaceLanguage::default());
         let settings: AppSettings = serde_json::from_str(r#"{"later":1}"#).unwrap();
+        assert_eq!(settings, AppSettings::default());
+        // The 状态 tab this fork removed left its settings in older files:
+        // they load, ignored.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"status":{"open":true,"rings":{"load":true},"group":"all","view":"table"}}"#,
+        )
+        .unwrap();
         assert_eq!(settings, AppSettings::default());
         assert_eq!(settings.file_size_format, FileSizeFormat::Kilobytes);
         let settings: AppSettings =

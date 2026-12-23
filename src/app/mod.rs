@@ -20,7 +20,7 @@ mod window_hiding;
 
 pub use actions::*;
 pub use app_icon::show_logo_when_unbundled;
-pub use assets::{AppAssets, CatalogIcon, DOCKER_ICON, STATUS_ICON};
+pub use assets::{AppAssets, CatalogIcon, DOCKER_ICON};
 pub use computer::computer_name;
 pub use keystrokes::{parse_keys, unparse_keys};
 #[cfg(target_os = "macos")]
@@ -60,8 +60,6 @@ pub const HOST_PANEL_CONTEXT: &str = "HostPanel";
 /// arrow keys move through it, not through the search field.
 pub const HOST_TREE_CONTEXT: &str = "HostTree";
 pub const RECENT_HOSTS_CONTEXT: &str = "RecentHosts";
-/// Key context of the port-forwarding list.
-pub const FORWARD_PANEL_CONTEXT: &str = "ForwardPanel";
 /// Key context of the credential list.
 pub const CREDENTIAL_PANEL_CONTEXT: &str = "CredentialPanel";
 /// Key contexts of the two SFTP file lists.
@@ -75,9 +73,6 @@ pub const REMOTE_FILE_LIST_CONTEXT: &str = "RemoteFileList";
 pub const FIND_FILES_CONTEXT: &str = "FindFiles";
 /// The 设置 window, where Escape closes it as a dialog would.
 pub const SETTINGS_CONTEXT: &str = "Settings";
-/// 状态, where Escape goes back from a host's details to the cards.
-pub const STATUS_PANEL_CONTEXT: &str = "StatusPanel";
-
 /// What Linux desktops match ShellRS's windows to its launcher by, for its
 /// icon in the dock: Wayland's app_id and X11's `WM_CLASS`, as
 /// `packaging/linux/shellrs.desktop` names them. Unused elsewhere.
@@ -165,8 +160,7 @@ fn deepened_hover(theme: &Theme) -> Hsla {
     }
 }
 
-/// The selected row of the sidebar's lists (hosts, port forwards,
-/// credentials) and of the recent hosts, so that it stands out from hover.
+/// The selected row of the sidebar's lists (hosts, credentials) and of the recent hosts, so that it stands out from hover.
 /// Light, three times the list hover's contrast against the sidebar; dark,
 /// where that glares, the deepened hover.
 pub(crate) fn selected_row_color(theme: &Theme) -> Hsla {

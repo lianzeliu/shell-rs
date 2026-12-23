@@ -13,9 +13,9 @@ use crate::testing::{Device, credential, group, host, key_credential, password};
 use crate::vault::tests::vault;
 use crate::wire::bookmark_id;
 use crate::{
-    Auth, BookmarkData, CredentialKind, DeviceId, FixedEnv, ForwardData, ForwardKind, Keyring,
-    Kind, Pushed, RecordData, RecordKey, RoundOptions, Route, Secret, SnippetCategoryData,
-    SnippetData, SnippetScope, StoreError, SyncError,
+    Auth, BookmarkData, CredentialKind, DeviceId, FixedEnv, Keyring, Kind, Pushed, RecordData,
+    RecordKey, RoundOptions, Route, Secret, SnippetCategoryData, SnippetData, SnippetScope,
+    StoreError, SyncError,
 };
 
 /// What every secret value in a history starts with: a state showing it
@@ -44,7 +44,7 @@ struct Sim {
     /// copies submit them, each dated by its own clock, so one may come
     /// after a deletion made meanwhile.
     copied_unsynced: BTreeSet<RecordKey>,
-    /// What a record cannot live without (a forward's host).
+    /// What a record cannot live without (a bookmark's host).
     needs: BTreeMap<RecordKey, RecordKey>,
     /// How often each record was saved, by any device.
     saves: BTreeMap<RecordKey, u32>,
@@ -200,21 +200,7 @@ impl Sim {
                 };
                 self.create(d, id, data, None);
             }
-            4 => {
-                let Some(on) = self.pick(&hosts) else { return };
-                let id = self.fresh_id();
-                let data = RecordData::Forward(ForwardData {
-                    host: on.clone(),
-                    name: id.clone(),
-                    kind: ForwardKind::Dynamic,
-                    bind_host: "127.0.0.1".into(),
-                    bind_port: 1080,
-                    target: None,
-                    sort_order: 0,
-                });
-                self.create(d, id, data, Some(RecordKey::new(Kind::Host, on)));
-            }
-            5 => {
+            4 | 5 => {
                 let Some(on) = self.pick(&hosts) else { return };
                 let path = format!("/srv/{}", self.roll(3));
                 let data = RecordData::Bookmark(BookmarkData {
@@ -307,7 +293,6 @@ impl Sim {
             RecordData::Group(g) => g.name = name,
             RecordData::Host(h) => h.name = name,
             RecordData::Credential(c) => c.name = name,
-            RecordData::Forward(f) => f.name = name,
             RecordData::SnippetCategory(c) => c.name = name,
             RecordData::Snippet(s) => s.name = name,
             RecordData::AiProvider(p) => p.name = name,
@@ -378,7 +363,6 @@ impl Sim {
                         .parent
                         .as_deref()
                         .is_some_and(|p| gone(Kind::SnippetCategory, p)),
-                    RecordData::Forward(f) => gone(Kind::Host, &f.host),
                     RecordData::Bookmark(b) => gone(Kind::Host, &b.host),
                     // The app forgets a credential's secrets with it.
                     RecordData::CredentialPassword(_)
