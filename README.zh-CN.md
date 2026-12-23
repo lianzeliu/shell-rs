@@ -5,7 +5,7 @@
 <h1 align="center">ShellRS</h1>
 
 <p align="center">
-  用 Rust 编写、由 GPU 渲染界面的高性能原生跨平台 SSH 客户端：Xshell 式的主机管理、WinSCP 式 SFTP 和端口转发，都在一个窗口里。
+  用 Rust 编写、由 GPU 渲染界面的高性能原生跨平台 SSH 客户端：Xshell 式的主机管理和 WinSCP 式 SFTP，都在一个窗口里。
 </p>
 
 <p align="center">
@@ -32,9 +32,9 @@
 
 ## 简介
 
-ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SFTP 文件管理、SSH 端口转发放进同一个跨平台应用，JumpServer 等堡垒机也可以像调用 Xshell、WinSCP 一样调用它。它用 Rust 编写，界面基于 Zed 编辑器的 GPU 加速 UI 框架 GPUI（通过 [gpui-kit](https://gpui-kit.com)），不依赖 Electron 或 JVM。
+ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SFTP 文件管理放进同一个跨平台应用，JumpServer 等堡垒机也可以像调用 Xshell、WinSCP 一样调用它。它用 Rust 编写，界面基于 Zed 编辑器的 GPU 加速 UI 框架 GPUI（通过 [gpui-kit](https://gpui-kit.com)），不依赖 Electron 或 JVM。
 
-主机、分组、凭据和转发规则保存在本地的 SQLite 数据库里。密码和私钥口令只存进系统钥匙串（macOS 钥匙串、Windows 凭据管理器、Linux Secret Service），数据库里没有任何秘密。ShellRS 还带一个 `shellrs` 命令，让 Claude Code、Codex 等 AI Agent 用你保存的主机执行命令、传输文件，不用把密码交给它们。
+主机、分组和凭据保存在本地的 SQLite 数据库里。密码和私钥口令只存进系统钥匙串（macOS 钥匙串、Windows 凭据管理器、Linux Secret Service），数据库里没有任何秘密。ShellRS 还带一个 `shellrs` 命令，让 Claude Code、Codex 等 AI Agent 用你保存的主机执行命令、传输文件，不用把密码交给它们。
 
 界面有简体中文、英文和日文。
 
@@ -45,7 +45,7 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 - 分组可以任意层级嵌套，支持拖动整理和搜索。
 - 连上主机后自动识别远程系统，在主机树和标签上显示对应的系统徽章（各 Linux 发行版、BSD、macOS、Windows）。
 - 认证方式三选一：密码、无密码（依次尝试服务器免认证、SSH Agent 和 `~/.ssh` 下的默认私钥）、使用凭据。
-- 连接方式三选一：直接连接、多级 SSH 跳板、HTTP / SOCKS5 代理。终端、SFTP 和端口转发都按它连接。
+- 连接方式三选一：直接连接、多级 SSH 跳板、HTTP / SOCKS5 代理。终端和 SFTP 都按它连接。
 - 「测试连接」会真实登录一次，失败时写明原因。
 - 除了 SSH，还有 Telnet 主机（交换机、串口服务器、实验环境的设备），按设备的提示自动登录，同样可以走跳板和代理；以及本机的串口，接 Console 线和调试口。
 
@@ -84,12 +84,6 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 - 认得 Xshell 的 `-url`、`-newtab` 和 WinSCP 的 `/sessionname=`；ShellRS 已在运行时，链接交给正在运行的那个打开。
 - 打开的是不保存的外部连接：不进主机列表，链接里的密码只留在内存里，标签关掉就没了。每条连接只用一个通道，不允许多开通道的堡垒机也能用。详见[使用手册](https://shellrs.com/zh/docs/opening-from-a-bastion-host)。
 
-**端口转发**
-
-- 本地（`-L`）、远程（`-R`）和动态（`-D`，SOCKS5 / SOCKS4）转发。
-- 配置对话框里有实时示意图和一句话说明，看得出连接从哪进、到哪去。
-- 每条规则自己建立 SSH 连接，断线后自动重连三次；可以设为随 ShellRS 启动自动开启。
-
 **凭据**
 
 - 密码、密钥、SSH Agent 三种凭据，多台主机可以共用一条；改凭据，用它的主机一起变。
@@ -123,11 +117,6 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
   <em>WinSCP 式双栏 SFTP：高亮多选，传输队列显示进度、速度和剩余时间</em>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/forward.png" alt="编辑端口转发对话框：本地转发的示意图和说明，左侧转发列表里两条规则正在运行"><br>
-  <em>端口转发：示意图实时说明连接怎么走</em>
-</p>
-
 ## 下载
 
 到官网 [shellrs.com/download](https://shellrs.com/download) 下载，页面会按你的系统给出对应的安装包；也可以到 GitHub [Releases](https://github.com/since2006/shell-rs/releases) 下载。Beta 版在 Releases 里标为 Pre-release，想提前用上新功能，可以在「设置 › 关于」里把更新渠道切到 Beta。
@@ -151,7 +140,7 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 1. 点标题栏的「新建主机…」（⌘N，Windows / Linux 上 Ctrl+Shift+N），填写地址、端口和认证方式，密码会存进系统钥匙串。
 2. 双击主机打开终端。第一次连接时会请你确认主机密钥。
 3. 右键主机或终端标签选「打开 SFTP」（在终端里 ⌘⇧S，Windows / Linux 上 Ctrl+Shift+S），在两栏之间拖动文件即可上传、下载。
-4. 标题栏「ShellRS」后面的三个图标切换侧栏：主机、端口转发、凭据；再点一次正在显示的那个就收起侧栏。
+4. 标题栏「ShellRS」后面的图标切换侧栏：主机、凭据；再点一次正在显示的那个就收起侧栏。
 5. ⌘T（Ctrl+Shift+T）打开本地终端。把标签拖到中间区域的上、下、左、右边缘，就能分栏。
 
 ## 从源码构建

@@ -32,7 +32,7 @@ Enable “Use system title bar” on Linux if moving, resizing or snapping windo
 
 The title bar’s buttons sit in two rows, “In the title bar” and “Not shown”, in title bar order. Click an icon to move it to the other row; the title bar changes at once. “Restore defaults” in this group shows every button again.
 
-- You can hide Hosts, Port forwarding, Credentials, System status, New local terminal, More local terminals (the ⌄ beside New local terminal), Find a host, Temporary connection and the light / dark switch. Settings always shows, and so does the update button when an update is ready.
+- You can hide Hosts, Credentials, System status, New local terminal, More local terminals (the ⌄ beside New local terminal), Find a host, Temporary connection and the light / dark switch. Settings always shows, and so does the update button when an update is ready.
 - Hidden commands are still reachable: ⌘B (Ctrl+Shift+B on Windows and Linux) opens the left sidebar with the last list, ⌘T (Ctrl+Shift+T on Windows and Linux) opens a local terminal, ⌘P (Ctrl+Shift+P on Windows and Linux) opens Find a host, “Show on Status” in a host’s context menu opens the status page, and “Appearance” above switches between light and dark.
 - Temporary connections and More local terminals open only from the title bar. With a list’s button hidden, you can’t switch to that list; show the button here again when you need it.
 
@@ -232,7 +232,7 @@ Sidebar widths persist in `settings.json`. “Restore defaults” under “Sideb
 
 Enter the proxy type (HTTP or SOCKS5), address and port. If authentication is required, enter a username and password. ShellRS saves the password in the system keychain. Click “Test” to check whether ShellRS can retrieve update information through the proxy.
 
-The proxy looks up domain names. This computer and local network addresses (such as `127.0.0.1`, `192.168.1.10` and `nas.local`) don’t go through the proxy, so WebDAV on a NAS and model services on this computer are still reached directly.
+The proxy looks up domain names. This computer and local network addresses (such as `127.0.0.1`, `192.168.1.10` and `nas.local`) don’t go through the proxy, so WebDAV on a NAS is still reached directly.
 
 ## About
 
@@ -246,7 +246,7 @@ The proxy looks up domain names. This computer and local network addresses (such
 
 1. In “Settings › General › App lock”, click “Enable…” and enter a password of at least 8 characters twice.
 2. Set “Lock after inactivity” in minutes. The default, 0, disables automatic locking. The time is kept in this computer’s settings and still applies after a restart.
-3. Click “Lock now” to hide the workspace. Connections, transfers and port forwards keep running. Unlock to return to the same tab.
+3. Click “Lock now” to hide the workspace. Connections and transfers keep running. Unlock to return to the same tab.
 4. “Change password…” and “Turn off…” both require the current app lock password.
 
 Keyboard, mouse and scrolling activity or unlocking reset the timer. Background terminal output and transfer progress do not.

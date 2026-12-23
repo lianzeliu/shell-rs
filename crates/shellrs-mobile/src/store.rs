@@ -1057,9 +1057,6 @@ impl From<Change> for ChangeKind {
             | Change::DeleteSavedTerminal
             | Change::MoveTerminalNode
             | Change::SavedTerminalTabs
-            | Change::NewAiProvider
-            | Change::SaveAiProvider
-            | Change::DeleteAiProvider
             | Change::Batch => Self::Other,
         }
     }

@@ -5,7 +5,7 @@
 <h1 align="center">ShellRS</h1>
 
 <p align="center">
-  A high-performance, native, cross-platform SSH client written in Rust, with a GPU-rendered interface: Xshell-style host management, WinSCP-style SFTP and port forwarding, all in one window.
+  A high-performance, native, cross-platform SSH client written in Rust, with a GPU-rendered interface: Xshell-style host management and WinSCP-style SFTP, all in one window.
 </p>
 
 <p align="center">
@@ -32,9 +32,9 @@
 
 ## About
 
-ShellRS brings Xshell-style host management and tabbed terminals, a WinSCP-style dual-pane SFTP browser and SSH port forwarding together in one cross-platform app, which bastion hosts such as JumpServer can launch the way they launch Xshell and WinSCP. It is written in Rust, and its UI is built on GPUI, the GPU-accelerated UI framework of the Zed editor (through [gpui-kit](https://gpui-kit.com)). There is no Electron and no JVM.
+ShellRS brings Xshell-style host management and tabbed terminals, a WinSCP-style dual-pane SFTP browser together in one cross-platform app, which bastion hosts such as JumpServer can launch the way they launch Xshell and WinSCP. It is written in Rust, and its UI is built on GPUI, the GPU-accelerated UI framework of the Zed editor (through [gpui-kit](https://gpui-kit.com)). There is no Electron and no JVM.
 
-Hosts, groups, credentials and forwarding rules live in a local SQLite database. Passwords and key passphrases go only into the system keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service); the database never holds a secret. ShellRS also ships a `shellrs` command that lets AI agents such as Claude Code or Codex run commands and transfer files on your saved hosts without ever seeing a password.
+Hosts, groups and credentials live in a local SQLite database. Passwords and key passphrases go only into the system keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service); the database never holds a secret. ShellRS also ships a `shellrs` command that lets AI agents such as Claude Code or Codex run commands and transfer files on your saved hosts without ever seeing a password.
 
 The interface is in English, Simplified Chinese and Japanese.
 
@@ -45,7 +45,7 @@ The interface is in English, Simplified Chinese and Japanese.
 - Groups nest to any depth; drag to rearrange, type to search.
 - The remote OS is detected on connect and shown as a badge in the host tree and on tabs (Linux distributions, the BSDs, macOS, Windows).
 - Three ways to log in: password; no password (the server's `none` auth, then the SSH agent, then the default keys in `~/.ssh`); or a saved credential.
-- Three ways to connect: directly, through a chain of SSH jump hosts, or through an HTTP or SOCKS5 proxy. Terminals, SFTP, port forwards and the CLI all follow it.
+- Three ways to connect: directly, through a chain of SSH jump hosts, or through an HTTP or SOCKS5 proxy. Terminals, SFTP and the CLI all follow it.
 - "Test connection" performs a real login and explains any failure.
 - Besides SSH: Telnet hosts for switches, console servers and lab devices, with automatic login at the device's prompts and the same jump hosts and proxies; and serial ports of this computer, for console cables and debug ports.
 
@@ -84,12 +84,6 @@ The interface is in English, Simplified Chinese and Japanese.
 - Understands Xshell's `-url` and `-newtab` and WinSCP's `/sessionname=`. When ShellRS is already running, the link opens there.
 - What opens is an unsaved external connection: it stays out of the host list, keeps the link's password in memory only and goes away with its tabs. Each connection uses a single channel, so bastion hosts that allow no more still work. See the [user manual](https://shellrs.com/docs/opening-from-a-bastion-host).
 
-**Port forwarding**
-
-- Local (`-L`), remote (`-R`) and dynamic (`-D`, SOCKS5 / SOCKS4) forwards.
-- The rule dialog draws a live diagram and a one-line explanation of where connections enter and where they go.
-- Every rule keeps its own SSH connection and reconnects three times after a drop; rules can start with ShellRS.
-
 **Credentials**
 
 - Password, key and SSH agent credentials that many hosts can share. Change a credential and every host using it follows.
@@ -123,11 +117,6 @@ The interface is in English, Simplified Chinese and Japanese.
   <em>WinSCP-style SFTP: highlight selection and a transfer queue with progress, speed and time left</em>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/en/forward.png" alt="Edit port forward dialog with the diagram and explanation of a local forward, and two running rules in the forward list"><br>
-  <em>Port forwarding: the diagram shows where each connection goes</em>
-</p>
-
 ## Download
 
 Download from [shellrs.com/download](https://shellrs.com/download), which offers the package for your system, or from GitHub [Releases](https://github.com/since2006/shell-rs/releases). Betas are marked Pre-release there; to get new features early, switch the update channel to Beta in Settings › About.
@@ -151,7 +140,7 @@ Once installed, ShellRS keeps itself up to date: it checks, downloads and verifi
 1. Click "New host…" in the title bar (⌘N, or Ctrl+Shift+N on Windows and Linux) and fill in the address, port and login. Passwords go into the system keychain.
 2. Double-click a host to open a terminal. On the first connection you're asked to confirm the host key.
 3. Right-click a host or a terminal tab and choose "Open SFTP" (in a terminal, ⌘⇧S, or Ctrl+Shift+S on Windows and Linux). Drag files between the two panes to transfer them.
-4. The three icons after "ShellRS" in the title bar switch the sidebar between hosts, port forwards and credentials; click the one showing again to hide the sidebar.
+4. The icons after "ShellRS" in the title bar switch the sidebar between hosts and credentials; click the one showing again to hide the sidebar.
 5. ⌘T (Ctrl+Shift+T) opens a local terminal. Drag a tab to the top, bottom, left or right edge of the tab area to split it.
 
 ## Building from source

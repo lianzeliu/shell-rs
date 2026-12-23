@@ -174,8 +174,10 @@ impl SyncState {
         for value in list("records")? {
             let record = RawRecord::from_json(&value).map_err(|why| bad(&why))?;
             // Never one: secrets are sealed apart, and one in the clear is
-            // not taken even if a bug put it there.
-            if !record.key.kind.is_secret() {
+            // not taken even if a bug put it there. Nor a record of a
+            // removed feature (a port forward, an AI model service) an
+            // older version left here: dropped, as in a round.
+            if !record.key.kind.is_secret() && !record.key.kind.is_retired() {
                 records.insert(record.key.clone(), record);
             }
         }
@@ -203,11 +205,15 @@ impl SyncState {
                 .ok_or_else(|| bad("a record key"))?;
             Ok(RecordKey::new(kind, id))
         };
-        let app_had = list("app_had")?
+        let app_had: BTreeSet<RecordKey> = list("app_had")?
             .iter()
             .map(record_key)
             .collect::<Result<_, _>>()?;
-        let edited_seen = list("edited_seen")?
+        let app_had = app_had
+            .into_iter()
+            .filter(|key| !key.kind.is_retired())
+            .collect();
+        let edited_seen: BTreeMap<RecordKey, u64> = list("edited_seen")?
             .iter()
             .map(|value| {
                 let at = value
@@ -217,6 +223,10 @@ impl SyncState {
                 Ok((record_key(value)?, at))
             })
             .collect::<Result<_, SyncError>>()?;
+        let edited_seen = edited_seen
+            .into_iter()
+            .filter(|(key, _)| !key.kind.is_retired())
+            .collect();
         let mut files = BTreeMap::new();
         for (device, memo) in state
             .get("files")

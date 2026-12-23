@@ -5,9 +5,9 @@ sidebar:
   order: 50
 ---
 
-Use “Settings › Cloud sync” to share hosts, groups, credentials, port forwards, snippets, remote SFTP bookmarks and AI model services across devices through a folder, WebDAV or S3.
+Use “Settings › Cloud sync” to share hosts, groups, credentials, snippets and remote SFTP bookmarks across devices through a folder, WebDAV or S3.
 
-**Sync includes passwords and private keys.** It covers host, proxy and credential passwords, private key passphrases, OTP secrets, private keys in `keys/` and model service API keys. ShellRS encrypts these locally before writing them. Sync requires a system keychain.
+**Sync includes passwords and private keys.** It covers host, proxy and credential passwords, private key passphrases, OTP secrets, and private keys in `keys/`. ShellRS encrypts these locally before writing them. Sync requires a system keychain.
 
 ## Setting up sync
 
@@ -70,7 +70,7 @@ The later edit wins if two computers change the same record. Check “Settings �
 The following stay on this computer.
 
 - Serial hosts, quick and external connections, local bookmarks and local terminals in Projects.
-- A host’s system, the tool its right sidebar shows, its Follow and Sync browsing switches, whether a group is expanded and whether a forward starts with ShellRS stay on this computer too.
+- A host’s system, the tool its right sidebar shows, its Follow and Sync browsing switches, and whether a group is expanded stay on this computer too.
 - Private keys referenced only by path in older versions. Select the file again under [Credentials](credentials.md#private-keys) to sync it.
 
 ## Encryption and devices

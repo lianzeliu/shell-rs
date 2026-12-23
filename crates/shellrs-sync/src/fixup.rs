@@ -135,7 +135,6 @@ pub(crate) fn repairs(set: &RecordSet) -> Vec<(RecordKey, Body)> {
                 delete = login_rule_secret_owner(&record.key.id)
                     .is_some_and(|(host, _)| deleted(Kind::Host, host));
             }
-            RecordData::AiKey(_) => delete = deleted(Kind::AiProvider, &record.key.id),
             RecordData::SnippetCategory(category) => {
                 let gone = category.parent.as_deref().is_some_and(|parent| {
                     deleted(Kind::SnippetCategory, parent)
@@ -146,10 +145,7 @@ pub(crate) fn repairs(set: &RecordSet) -> Vec<(RecordKey, Body)> {
                     changed = true;
                 }
             }
-            RecordData::Credential(_)
-            | RecordData::Password(_)
-            | RecordData::ProxyPassword(_)
-            | RecordData::AiProvider(_) => {}
+            RecordData::Credential(_) | RecordData::Password(_) | RecordData::ProxyPassword(_) => {}
         }
         if delete {
             out.push((record.key.clone(), Body::Deleted));

@@ -14,13 +14,12 @@ use gpui_shared_string::SharedString;
 use rusqlite::{Connection, params};
 
 use super::{
-    AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
-    Charset, Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl,
-    GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId, HostOs, IdleKeepalive, LoginRule,
-    Parity, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
-    SavedTerminal, SavedTerminalId, SavedTerminalTab, SendDelay, SerialSettings, Snippet,
-    SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits,
-    TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
+    AuthKind, Backspace, BookmarkSide, Charset, Credential, CredentialDraft, CredentialId,
+    CredentialKind, DataBits, FlowControl, GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId,
+    HostOs, IdleKeepalive, LoginRule, Parity, Protocol, ProxyCommandSettings, ProxyKind,
+    ProxySettings, PublicId, Route, SavedTerminal, SavedTerminalId, SavedTerminalTab, SendDelay,
+    SerialSettings, Snippet, SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId,
+    SnippetScope, StopBits, TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
 };
 
 /// SQLite's only integer type is `i64`, so the `u64` ids cross the boundary
@@ -131,9 +130,10 @@ const SCHEMA_VERSION: i64 = 39;
 ///   connect rather than skip the hop.
 /// - **bookmarks** are kept per host and per pane, and go with their
 ///   host, the way WinSCP drops a site's bookmarks with the site.
-/// - **forwards** is a leftover of the port forwarding this fork
-///   removed: kept, with its rows, so a file an older version wrote
-///   still loads; never read or written.
+/// - **forwards** and **ai_providers** are leftovers of the port
+///   forwarding and the AI assistant this fork removed: a new database
+///   has neither table, and a file an older version wrote keeps them,
+///   rows and all, unread and unwritten, so it still loads.
 /// - **snippet_categories** are folders for **snippets**, nesting through
 ///   `parent_id` as groups do; deleting one cascades to the categories
 ///   inside it and to all their snippets. A category's `sort_order` is its
@@ -161,11 +161,6 @@ const SCHEMA_VERSION: i64 = 39;
 ///   key, never the secret; **sync_state** is the sync's one blob of state,
 ///   whose secrets are sealed; **sync_pending** names the secrets a round
 ///   brought that are not written yet, by their sync key.
-/// - **ai_providers** are the AI assistant's model services, in
-///   `sort_order`; `models` is a JSON list of model names, never empty. A
-///   service's id for sync and for its key in the keychain is its
-///   `public_id`; the key is never here. The assistant's
-///   conversations are not in this file: they have one of their own.
 /// - **legacy_servers** are the `address:port`s a temporary connection
 ///   (临时连接, 外部连接) was allowed old algorithms for: every one there
 ///   offers them from then on. This computer's own, as known hosts are.
@@ -288,25 +283,6 @@ CREATE TABLE bookmarks (
     edited_ms  INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (host_id, side, path)
 ) STRICT, WITHOUT ROWID;
-CREATE TABLE forwards (
-    id          INTEGER PRIMARY KEY,
-    host_id     INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL DEFAULT '',
-    kind        TEXT NOT NULL CHECK (kind IN ('local', 'remote', 'dynamic')),
-    bind_host   TEXT NOT NULL,
-    bind_port   INTEGER NOT NULL CHECK (bind_port BETWEEN 1 AND 65535),
-    target_host TEXT,
-    target_port INTEGER,
-    auto_start  INTEGER NOT NULL DEFAULT 0 CHECK (auto_start IN (0, 1)),
-    sort_order  INTEGER NOT NULL DEFAULT 0,
-    sync_id     TEXT NOT NULL DEFAULT '',
-    edited_ms   INTEGER NOT NULL DEFAULT 0,
-    CHECK ((kind = 'dynamic' AND target_host IS NULL AND target_port IS NULL)
-        OR (kind <> 'dynamic' AND target_host IS NOT NULL
-            AND target_port BETWEEN 1 AND 65535))
-) STRICT;
-CREATE INDEX forwards_host_id ON forwards(host_id);
-CREATE UNIQUE INDEX forwards_sync_id ON forwards(sync_id);
 CREATE TABLE snippet_categories (
     id         INTEGER PRIMARY KEY,
     name       TEXT NOT NULL CHECK (name <> ''),
@@ -371,17 +347,6 @@ CREATE TABLE sync_pending (
     id   TEXT NOT NULL,
     PRIMARY KEY (kind, id)
 ) STRICT, WITHOUT ROWID;
-CREATE TABLE ai_providers (
-    id         INTEGER PRIMARY KEY,
-    public_id  TEXT NOT NULL UNIQUE,
-    name       TEXT NOT NULL CHECK (name <> ''),
-    protocol   TEXT NOT NULL CHECK (protocol IN ('anthropic', 'openai', 'openai_responses')),
-    base_url   TEXT NOT NULL CHECK (base_url <> ''),
-    models     TEXT NOT NULL CHECK (json_array_length(models) > 0),
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    edited_ms  INTEGER NOT NULL DEFAULT 0,
-    context_window INTEGER CHECK (context_window > 0)
-) STRICT;
 CREATE TABLE legacy_servers (
     address TEXT NOT NULL CHECK (address <> ''),
     port    INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
@@ -940,7 +905,10 @@ COMMIT;";
 fn add_sync(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", false)?;
     let result = connection.execute_batch(SYNC_COLUMNS).and_then(|()| {
-        for table in SYNC_ID_TABLES {
+        // `forwards` too: a file of this version has the table, and its
+        // rows need ids before the unique index below. It is not in
+        // `SYNC_ID_TABLES`, which the tables a new database has are.
+        for table in SYNC_ID_TABLES.iter().chain(&["forwards"]) {
             fill_sync_ids(connection, table)?;
         }
         let now = to_sql(now_millis());
@@ -964,8 +932,10 @@ fn add_sync(connection: &Connection) -> rusqlite::Result<()> {
     result
 }
 
-/// The tables whose records have a `sync_id` of their own.
-const SYNC_ID_TABLES: [&str; 4] = ["groups", "forwards", "snippet_categories", "snippets"];
+/// The tables whose records have a `sync_id` of their own. The retired
+/// `forwards` table an older file may carry is not one of them: it is
+/// left unread, and a new database has no such table to fill.
+const SYNC_ID_TABLES: [&str; 3] = ["groups", "snippet_categories", "snippets"];
 
 const SYNC_COLUMNS: &str = "BEGIN;
 ALTER TABLE groups ADD COLUMN sync_id    TEXT NOT NULL DEFAULT '';
@@ -1076,8 +1046,6 @@ pub struct StoredData {
     pub secret_edits: HashMap<(String, String), u64>,
     /// The secrets a round brought and that are not written yet, likewise.
     pub sync_pending: Vec<(String, String)>,
-    /// The AI assistant's model services in the order the list shows them.
-    pub ai_providers: Vec<AiProvider>,
     /// The `address:port`s temporary connections offer the old algorithms.
     pub legacy_servers: Vec<(String, u16)>,
 }
@@ -1536,40 +1504,6 @@ impl HostDatabase {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
-        let ai_providers = self
-            .connection
-            .prepare(
-                "SELECT id, public_id, name, protocol, base_url, models, sort_order, \
-                 edited_ms, context_window FROM ai_providers ORDER BY sort_order, id",
-            )?
-            .query_map([], |row| {
-                let id: i64 = row.get(0)?;
-                let public_id: String = row.get(1)?;
-                let name: String = row.get(2)?;
-                let protocol: String = row.get(3)?;
-                let base_url: String = row.get(4)?;
-                let models: String = row.get(5)?;
-                let sort_order: i64 = row.get(6)?;
-                let edited_ms: i64 = row.get(7)?;
-                let context_window: Option<i64> = row.get(8)?;
-                // The table's CHECKs admit only the protocols this build
-                // knows and a list of models.
-                let models = serde_json::from_str::<Vec<String>>(&models).ok();
-                Ok(AiProtocol::from_stored(&protocol)
-                    .zip(models)
-                    .map(|(protocol, models)| {
-                        let draft = AiProviderDraft::new(name, protocol, base_url, models)
-                            .with_context_window(context_window.map(from_sql));
-                        let mut provider = AiProvider::new(AiProviderId(from_sql(id)), draft);
-                        provider.public_id = PublicId::from_stored(public_id);
-                        provider.sort_order = sort_order;
-                        provider.edited_ms = from_sql(edited_ms);
-                        provider
-                    }))
-            })?
-            .filter_map(Result::transpose)
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-
         Ok(StoredData {
             groups,
             hosts,
@@ -1583,7 +1517,6 @@ impl HostDatabase {
             saved_terminal_tabs,
             secret_edits,
             sync_pending,
-            ai_providers,
             legacy_servers,
         })
     }
@@ -1594,51 +1527,6 @@ impl HostDatabase {
         self.connection.execute(
             "INSERT OR IGNORE INTO legacy_servers (address, port) VALUES (?1, ?2)",
             params![address, port],
-        )?;
-        Ok(())
-    }
-
-    pub fn insert_ai_provider(&self, provider: &AiProvider) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "INSERT INTO ai_providers (id, public_id, name, protocol, base_url, models, \
-             sort_order, edited_ms, context_window) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                to_sql(provider.id.0),
-                provider.public_id.as_str(),
-                provider.name.as_ref(),
-                provider.protocol.as_str(),
-                provider.base_url.as_ref(),
-                models_json(provider),
-                provider.sort_order,
-                to_sql(provider.edited_ms),
-                provider.context_window.map(to_sql),
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn update_ai_provider(&self, provider: &AiProvider) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "UPDATE ai_providers SET name = ?2, protocol = ?3, base_url = ?4, models = ?5, \
-             sort_order = ?6, edited_ms = ?7, context_window = ?8 WHERE id = ?1",
-            params![
-                to_sql(provider.id.0),
-                provider.name.as_ref(),
-                provider.protocol.as_str(),
-                provider.base_url.as_ref(),
-                models_json(provider),
-                provider.sort_order,
-                to_sql(provider.edited_ms),
-                provider.context_window.map(to_sql),
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn remove_ai_provider(&self, id: AiProviderId) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "DELETE FROM ai_providers WHERE id = ?1",
-            params![to_sql(id.0)],
         )?;
         Ok(())
     }
@@ -2785,12 +2673,6 @@ pub fn now_millis() -> u64 {
         .unwrap_or_default()
 }
 
-/// A model service's models as the `models` column holds them.
-fn models_json(provider: &AiProvider) -> String {
-    let models: Vec<&str> = provider.models.iter().map(|model| model.as_ref()).collect();
-    serde_json::to_string(&models).unwrap_or_else(|_| "[]".into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2877,12 +2759,63 @@ mod tests {
             .prepare("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name")
             .unwrap()
             .query_map([], |row| {
-                Ok((row.get(0)?, normalized_sql(&row.get::<_, String>(1)?)))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    normalized_sql(&row.get::<_, String>(1)?),
+                ))
             })
             .unwrap()
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap()
+            .into_iter()
+            // A migrated file may carry the retired tables (and their
+            // indexes) a new one does not have; everything else matches.
+            .filter(|(name, _)| {
+                !matches!(
+                    name.as_str(),
+                    "forwards" | "forwards_host_id" | "forwards_sync_id" | "ai_providers"
+                )
+            })
+            .collect()
     }
+
+    /// The retired tables as a file of version 39 has them, for the old
+    /// schemas below: today's schema has neither. Each goes back where
+    /// the schema had it, so the older schemas derived by cutting later
+    /// tables off the end keep them.
+    const FORWARDS_TABLE: &str = "\n\
+CREATE TABLE forwards (
+    id          INTEGER PRIMARY KEY,
+    host_id     INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL CHECK (kind IN ('local', 'remote', 'dynamic')),
+    bind_host   TEXT NOT NULL,
+    bind_port   INTEGER NOT NULL CHECK (bind_port BETWEEN 1 AND 65535),
+    target_host TEXT,
+    target_port INTEGER,
+    auto_start  INTEGER NOT NULL DEFAULT 0 CHECK (auto_start IN (0, 1)),
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    sync_id     TEXT NOT NULL DEFAULT '',
+    edited_ms   INTEGER NOT NULL DEFAULT 0,
+    CHECK ((kind = 'dynamic' AND target_host IS NULL AND target_port IS NULL)
+        OR (kind <> 'dynamic' AND target_host IS NOT NULL
+            AND target_port BETWEEN 1 AND 65535))
+) STRICT;
+CREATE INDEX forwards_host_id ON forwards(host_id);
+CREATE UNIQUE INDEX forwards_sync_id ON forwards(sync_id);";
+
+    const AI_PROVIDERS_TABLE: &str = "\n\
+CREATE TABLE ai_providers (
+    id         INTEGER PRIMARY KEY,
+    public_id  TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL CHECK (name <> ''),
+    protocol   TEXT NOT NULL CHECK (protocol IN ('anthropic', 'openai', 'openai_responses')),
+    base_url   TEXT NOT NULL CHECK (base_url <> ''),
+    models     TEXT NOT NULL CHECK (json_array_length(models) > 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    edited_ms  INTEGER NOT NULL DEFAULT 0,
+    context_window INTEGER CHECK (context_window > 0)
+) STRICT;";
 
     fn normalized_sql(sql: &str) -> String {
         sql.split_whitespace()
@@ -3822,7 +3755,17 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
                       CHECK (x11_forwarding IN (0, 1))\n        \
                       CHECK (protocol = 'ssh' OR x11_forwarding = 0),\n";
         assert!(SCHEMA.contains(column));
-        SCHEMA.replace(column, "")
+        let schema = SCHEMA.replace(column, "");
+        let schema = schema.replacen(
+            "\nCREATE TABLE snippet_categories",
+            &format!("{FORWARDS_TABLE}\nCREATE TABLE snippet_categories"),
+            1,
+        );
+        schema.replacen(
+            "\nCREATE TABLE legacy_servers",
+            &format!("{AI_PROVIDERS_TABLE}\nCREATE TABLE legacy_servers"),
+            1,
+        )
     }
 
     #[test]
@@ -4555,7 +4498,7 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
     }
 
     #[test]
-    fn a_version_29_files_model_services_go_by_their_address() {
+    fn a_version_29_file_keeps_its_model_services_unread() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -4578,34 +4521,18 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert!(dir.path().join("shellrs.db.v29.bak").exists());
         let fresh = HostDatabase::in_memory().unwrap();
         assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
-        let provider = &db.load().unwrap().ai_providers[0];
-        assert_eq!(provider.context_window, None);
-        assert_eq!(
-            (provider.name.as_ref(), provider.edited_ms),
-            ("DeepSeek", 5)
-        );
-    }
-
-    #[test]
-    fn a_model_services_context_size_is_kept() {
-        let db = HostDatabase::in_memory().unwrap();
-        let draft = AiProviderDraft::new(
-            "DeepSeek",
-            AiProtocol::OpenAi,
-            "https://api.deepseek.com",
-            ["deepseek-chat"],
-        );
-        let mut provider =
-            AiProvider::new(AiProviderId(1), draft.with_context_window(Some(64_000)));
-        db.insert_ai_provider(&provider).unwrap();
-        let read = |db: &HostDatabase| db.load().unwrap().ai_providers[0].context_window;
-        assert_eq!(read(&db), Some(64_000));
-        provider.context_window = None;
-        db.update_ai_provider(&provider).unwrap();
-        assert_eq!(read(&db), None);
-        provider.context_window = Some(1_000_000);
-        db.update_ai_provider(&provider).unwrap();
-        assert_eq!(read(&db), Some(1_000_000));
+        // The retired table and its row are left as they were, unread;
+        // the step still added its column.
+        assert!(db.load().unwrap().hosts.is_empty());
+        let provider: (String, i64, Option<i64>) = db
+            .connection
+            .query_row(
+                "SELECT name, edited_ms, context_window FROM ai_providers",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(provider, ("DeepSeek".to_string(), 5, None));
     }
 
     #[test]
@@ -4674,7 +4601,7 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
     }
 
     #[test]
-    fn a_version_26_file_gets_the_model_services_and_keeps_its_hosts() {
+    fn a_version_26_file_keeps_its_hosts() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -4703,11 +4630,17 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
         let data = db.load().unwrap();
         assert_eq!(data.hosts[0].name.as_ref(), "web");
-        assert!(data.ai_providers.is_empty());
+        // The steps made the retired table on the way; it stays empty
+        // and unread.
+        let providers: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM ai_providers", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(providers, 0);
     }
 
     #[test]
-    fn a_version_27_files_model_service_keeps_its_model_as_its_list() {
+    fn a_version_27_files_model_service_is_kept_unread() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -4735,14 +4668,39 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert!(dir.path().join("shellrs.db.v27.bak").exists());
         let fresh = HostDatabase::in_memory().unwrap();
         assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
-        let data = db.load().unwrap();
-        let provider = &data.ai_providers[0];
-        assert_eq!(provider.public_id.as_str(), "p3");
-        assert_eq!(provider.name.as_ref(), "DeepSeek");
-        assert_eq!(provider.protocol, AiProtocol::OpenAi);
-        assert_eq!(provider.base_url.as_ref(), "https://api.deepseek.com/v1");
-        assert_eq!(provider.models, ["deepseek-chat"]);
-        assert_eq!((provider.sort_order, provider.edited_ms), (1, 9));
+        assert!(db.load().unwrap().hosts.is_empty());
+        // Kept in its retired table, its one model now its list.
+        let provider: (String, String, String, String, String, i64, i64) = db
+            .connection
+            .query_row(
+                "SELECT public_id, name, protocol, base_url, models, sort_order, \
+                 edited_ms FROM ai_providers",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get(6)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            provider,
+            (
+                "p3".to_string(),
+                "DeepSeek".to_string(),
+                "openai".to_string(),
+                "https://api.deepseek.com/v1".to_string(),
+                "[\"deepseek-chat\"]".to_string(),
+                1,
+                9
+            )
+        );
     }
 
     #[test]
@@ -5908,12 +5866,14 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
             .unwrap()
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap();
+        // A new database has neither retired table.
+        assert!(!tables.contains(&"forwards".to_string()), "{tables:?}");
+        assert!(!tables.contains(&"ai_providers".to_string()), "{tables:?}");
         for table in [
             "groups",
             "hosts",
             "host_jumps",
             "bookmarks",
-            "forwards",
             "credentials",
             "snippet_categories",
             "snippets",
@@ -5923,7 +5883,6 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
             "secret_edits",
             "sync_state",
             "sync_pending",
-            "ai_providers",
             "login_rules",
         ] {
             assert!(tables.contains(&table.to_string()), "{table}");

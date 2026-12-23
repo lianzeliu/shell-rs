@@ -12,7 +12,7 @@ Each entry in the host list is a saved host. Save separate entries to use differ
 3. Enter the address, port and login details. The name defaults to the address. For jump hosts and proxies, set the [connection method](#connection).
 4. Optionally click “Test connection”. Save the host, then double-click it to open a terminal.
 
-Editing the protocol retains shared fields such as the name, address, group, route and notes. Other fields use the new protocol’s defaults. A host used as a jump host or for forwarding must remain SSH.
+Editing the protocol retains shared fields such as the name, address, group, route and notes. Other fields use the new protocol’s defaults. A host used as a jump host must remain SSH.
 
 ## Authentication
 
@@ -38,7 +38,7 @@ A saved password answers a single hidden prompt such as “Password:”. ShellRS
 
 ## Connection
 
-Choose “Connection” below “Group”. Terminals, SFTP, port forwarding and “Test connection” all follow this route. “Direct” connects from this computer to the address and port by default.
+Choose “Connection” below “Group”. Terminals, SFTP and “Test connection” all follow this route. “Direct” connects from this computer to the address and port by default.
 
 **Jump hosts**
 
@@ -105,7 +105,7 @@ For 6-digit TOTP codes from Google Authenticator or bastion host MFA, check this
 2. Enter the authenticator app’s Base32 key in “OTP secret”. Spaces, dashes and case don’t matter. Only the system keychain stores it locally. Sync encrypts it.
 3. Set “Prompt to match” to part of the question, such as `Please enter the mobile app OTP verification code`. Matching ignores case and also checks instructions if there’s only one question.
 
-Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令. ShellRS submits the current 6-digit code for matching prompts in terminals, SFTP, port forwarding, “Test connection” and jump host logins.
+Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令. ShellRS submits the current 6-digit code for matching prompts in terminals, SFTP, “Test connection” and jump host logins.
 
 Other questions keep their usual behavior. A “No password” host that fills in codes also logs in to a server that asks only for the code, and still asks nothing else. If the server refuses reuse within 30 seconds, ShellRS waits for a new code and submits it. This can slow down a second login.
 
@@ -119,7 +119,7 @@ Enter one command per line in “Commands after login”. Use them for `sudo -i`
 
 On each connection, including Enter to reconnect, ShellRS submits each line with Enter. It waits for login messages and the prompt, then half a second of silence before the first line. Each subsequent line waits for output to pause. With continuous output or none, the maximum wait is 3 seconds.
 
-“Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. SFTP and port forwards don’t run these commands.
+“Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. SFTP doesn’t run these commands.
 
 ### Old algorithms
 
@@ -157,7 +157,7 @@ If a window doesn’t appear:
 
 **Turn it on only for servers you trust.** As with `ssh -Y`, programs on the server get full use of your X server, including reading keystrokes and capturing the screen. ShellRS gives the server a random credential made for the connection, swaps in your X server’s own (from `~/.Xauthority` or `XAUTHORITY`) only when a program connects back, and refuses connections with the wrong one.
 
-Only terminal tabs forward X11. SFTP, Status and port forwarding don’t, and quick connections don’t have the option. Forwarded windows close when the terminal disconnects or closes.
+Only terminal tabs forward X11. SFTP and Status don’t, and quick connections don’t have the option. Forwarded windows close when the terminal disconnects or closes.
 
 ### Backspace key
 
@@ -249,7 +249,7 @@ Right-click any selected host to act on the whole selection.
 | Connect or Enter | Opens a tab per host. More than 10 hosts require confirmation. |
 | Copy addresses or IDs | One per line in list order. Serial hosts are skipped when copying addresses. |
 | Show on Status or Remove from Status | Add or remove eligible [SSH hosts](status.md#choosing-hosts). |
-| Delete | Check the host count, forwarding rules to be deleted and dependent hosts in a single confirmation. Open tabs remain. |
+| Delete | Check the host count and dependent hosts in a single confirmation. Open tabs remain. |
 
 A plain click goes back to one host, and switching tabs selects that tab’s host. Dragging moves one host at a time.
 
@@ -362,7 +362,7 @@ The file excludes passwords, passphrases, one-time codes, commands after login a
 **Use Telnet only on trusted networks. Usernames, passwords and terminal data travel in plain text.** Common uses include switches, routers, console servers with one port per device, GNS3 and EVE-NG consoles, and embedded devices.
 
 1. Choose “Telnet” under “Protocol” and enter the address. It doubles as the name if you leave the name blank. The default port is 23. When adding a host, switching between SSH and Telnet toggles the port between 22 and 23 until you edit it.
-2. Connect directly, through SSH jump hosts or via a proxy. Through jump hosts, the last one connects to the Telnet host’s address and port, so enter the address as seen from there. A Telnet host can’t be a jump host, and no port forward can go through it.
+2. Connect directly, through SSH jump hosts or via a proxy. Through jump hosts, the last one connects to the Telnet host’s address and port, so enter the address as seen from there. A Telnet host can’t be a jump host.
 3. Set “Log in automatically” if needed. By default, enter your username and password in the terminal after connecting.
 4. Click “Test connection” to check that the address and port are reachable over the selected route. The test disconnects immediately and skips automatic login.
 
@@ -406,7 +406,7 @@ If the device doesn’t echo input (for example, a chess server, MUD or interact
 
 ## Serial hosts
 
-Choose “Serial” under “Protocol” for a USB-to-serial cable, a development board’s debug port or the console port of a switch or router. Serial hosts don’t use a network address, port, authentication or connection method. They can’t serve as jump hosts or forward ports.
+Choose “Serial” under “Protocol” for a USB-to-serial cable, a development board’s debug port or the console port of a switch or router. Serial hosts don’t use a network address, port, authentication or connection method. They can’t serve as jump hosts.
 
 **Only one program can open a serial port at a time.** ShellRS also opens ports exclusively on macOS and Linux. On Linux, your user usually needs to be in the `dialout` group to open serial ports.
 

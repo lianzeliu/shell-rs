@@ -40,36 +40,6 @@ pub enum RecordData {
     /// What a login rule of a Telnet host sends hidden; its id is
     /// [`login_rule_secret_id`].
     LoginRulePassword(Secret),
-    /// A model service of the AI assistant.
-    AiProvider(AiProviderData),
-    /// The API key of the model service with the record's id.
-    AiKey(Secret),
-}
-
-/// A model service of the AI assistant: its key is a record of its own.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AiProviderData {
-    pub name: String,
-    pub protocol: AiProtocol,
-    pub base_url: String,
-    /// At least one, none empty, in the user's order.
-    pub models: Vec<String>,
-    pub sort_order: i64,
-    /// How many tokens its conversations may hold, in
-    /// [`AI_CONTEXT_WINDOW`]; `None` to go by the address.
-    pub context_window: Option<u64>,
-}
-
-/// The context sizes a model service may be given: from small models on
-/// this computer to the largest windows offered.
-pub const AI_CONTEXT_WINDOW: std::ops::RangeInclusive<u64> = 1_000..=100_000_000;
-
-/// The wire protocol a model service speaks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AiProtocol {
-    Anthropic,
-    OpenAi,
-    OpenAiResponses,
 }
 
 /// A host group; `parent` is another group's id, `None` at the top.
@@ -415,12 +385,6 @@ spelled!(Charset {
     ShiftJis = "shift_jis",
     EucJp = "euc-jp",
 });
-spelled!(AiProtocol {
-    Anthropic = "anthropic",
-    OpenAi = "openai",
-    OpenAiResponses = "openai_responses",
-});
-
 impl RecordData {
     pub fn kind(&self) -> Kind {
         match self {
@@ -437,8 +401,6 @@ impl RecordData {
             Self::PrivateKey(_) => Kind::SecretPrivateKey,
             Self::Totp(_) => Kind::SecretTotp,
             Self::LoginRulePassword(_) => Kind::SecretLoginRule,
-            Self::AiProvider(_) => Kind::AiProvider,
-            Self::AiKey(_) => Kind::SecretAiKey,
         }
     }
 
@@ -511,28 +473,6 @@ pub(crate) fn parse(key: &RecordKey, data: &Map) -> Result<RecordData, String> {
             }
             RecordData::LoginRulePassword(r.secret()?)
         }
-        Kind::AiProvider => RecordData::AiProvider(AiProviderData {
-            name: r.name("name")?,
-            protocol: r.spelled("protocol", AiProtocol::parse)?,
-            base_url: r.name("base_url")?,
-            models: r.names("models")?,
-            sort_order: r.order()?,
-            context_window: r.later(
-                |r| match r.0.get("context_window") {
-                    Some(Value::Null) => Ok(None),
-                    _ => r
-                        .number(
-                            "context_window",
-                            *AI_CONTEXT_WINDOW.start(),
-                            *AI_CONTEXT_WINDOW.end(),
-                        )
-                        .map(Some),
-                },
-                "context_window",
-                None,
-            )?,
-        }),
-        Kind::SecretAiKey => RecordData::AiKey(r.secret()?),
         Kind::Secret(_) | Kind::Other(_) => return Err(format!("unknown kind {}", key.kind)),
     })
 }
@@ -833,20 +773,11 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "sort_order",
         ],
         Kind::SecretPassword | Kind::SecretProxy => &["user", "host", "port", "value"],
-        Kind::AiProvider => &[
-            "name",
-            "protocol",
-            "base_url",
-            "models",
-            "sort_order",
-            "context_window",
-        ],
         Kind::SecretCredential
         | Kind::SecretPassphrase
         | Kind::SecretPrivateKey
         | Kind::SecretTotp
-        | Kind::SecretLoginRule
-        | Kind::SecretAiKey => &["value"],
+        | Kind::SecretLoginRule => &["value"],
         Kind::Secret(_) | Kind::Other(_) => &[],
     }
 }
@@ -990,20 +921,11 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             ("port", json!(endpoint.port)),
             ("value", json!(endpoint.value.expose())),
         ],
-        RecordData::AiProvider(provider) => vec![
-            ("name", json!(provider.name)),
-            ("protocol", json!(provider.protocol.as_str())),
-            ("base_url", json!(provider.base_url)),
-            ("models", json!(provider.models)),
-            ("sort_order", json!(provider.sort_order)),
-            ("context_window", json!(provider.context_window)),
-        ],
         RecordData::CredentialPassword(value)
         | RecordData::Passphrase(value)
         | RecordData::PrivateKey(value)
         | RecordData::Totp(value)
-        | RecordData::LoginRulePassword(value)
-        | RecordData::AiKey(value) => vec![("value", json!(value.expose()))],
+        | RecordData::LoginRulePassword(value) => vec![("value", json!(value.expose()))],
     }
 }
 
@@ -1034,24 +956,6 @@ impl Reader<'_> {
             return Err(format!("{key} is empty"));
         }
         Ok(text)
-    }
-
-    /// A list of text, at least one and none empty.
-    fn names(&self, key: &str) -> Result<Vec<String>, String> {
-        let Some(Value::Array(items)) = self.0.get(key) else {
-            return Err(format!("{key} is not a list"));
-        };
-        let names: Vec<String> = items
-            .iter()
-            .map(|item| match item {
-                Value::String(text) if !text.is_empty() => Ok(text.clone()),
-                _ => Err(format!("{key} holds what is not a name")),
-            })
-            .collect::<Result<_, _>>()?;
-        if names.is_empty() {
-            return Err(format!("{key} is empty"));
-        }
-        Ok(names)
     }
 
     /// A prompt: `null`, or text that is not empty.
@@ -1361,7 +1265,7 @@ pub(crate) mod tests {
     }
 
     /// Records with every field there is, beyond `samples`: a proxy
-    /// command, one-time codes and login commands, a model service.
+    /// command, one-time codes and login commands.
     fn every_field() -> Vec<(RecordKey, RecordData)> {
         let mut host = ssh_host("bastion");
         host.route = Route::ProxyCommand("ssh -W %h:%p jump".into());
@@ -1375,14 +1279,6 @@ pub(crate) mod tests {
             send: IdleSend::Command(" uptime".into()),
         });
         host.x11_forwarding = true;
-        let provider = AiProviderData {
-            name: "DeepSeek".into(),
-            protocol: AiProtocol::OpenAi,
-            base_url: "https://api.deepseek.com".into(),
-            models: vec!["deepseek-chat".into()],
-            sort_order: 0,
-            context_window: Some(64_000),
-        };
         let mut records = samples();
         records.push((RecordKey::new(Kind::Host, "h9"), RecordData::Host(host)));
         records.push((
@@ -1392,10 +1288,6 @@ pub(crate) mod tests {
         records.push((
             RecordKey::new(Kind::SecretLoginRule, login_rule_secret_id("h8", "r2")),
             RecordData::LoginRulePassword(Secret::new("test enable password")),
-        ));
-        records.push((
-            RecordKey::new(Kind::AiProvider, "p1"),
-            RecordData::AiProvider(provider),
         ));
         records
     }
@@ -1417,17 +1309,13 @@ pub(crate) mod tests {
     #[test]
     fn an_edit_over_an_older_copy_replaces_every_field() {
         for (key, data) in every_field() {
-            if !matches!(data, RecordData::Host(_) | RecordData::AiProvider(_)) {
+            if !matches!(data, RecordData::Host(_)) {
                 continue;
             }
             let older = match data.clone() {
                 RecordData::Host(mut host) => {
                     host.route = Route::ProxyCommand("ssh -W %h:%p old".into());
                     RecordData::Host(host)
-                }
-                RecordData::AiProvider(mut provider) => {
-                    provider.context_window = None;
-                    RecordData::AiProvider(provider)
                 }
                 other => other,
             };
@@ -1503,9 +1391,17 @@ pub(crate) mod tests {
         assert!(host(|f| drop(f.remove("sort_order"))).is_err());
         assert!(host(|f| drop(f.remove("notes"))).is_err());
 
-        // A port forward an older version synced is a kind this version
-        // does not know: kept and passed on untouched, never parsed.
-        assert_eq!(Kind::parse("forward"), Some(Kind::Other("forward".into())));
+        // A record of a removed feature an older version synced is a
+        // retired kind: dropped wherever it is met (see `Kind::is_retired`
+        // and the round tests), never parsed here.
+        for retired in ["forward", "ai_provider", "secret.ai_key"] {
+            let kind = Kind::parse(retired).unwrap();
+            assert!(kind.is_retired() && !kind.is_known(), "{retired}");
+        }
+        assert_eq!(
+            Kind::parse("secret.ai_key"),
+            Some(Kind::Secret("secret.ai_key".into()))
+        );
         assert!(parse(&RecordKey::new(Kind::Other("tag".into()), "t"), &Map::new()).is_err());
     }
 
@@ -2082,74 +1978,6 @@ pub(crate) mod tests {
             Some(Kind::SecretLoginRule)
         );
         assert!(Kind::SecretLoginRule.is_secret());
-    }
-
-    #[test]
-    fn a_model_service_and_its_key_read_back() {
-        let key = RecordKey::new(Kind::AiProvider, "p1");
-        let provider = AiProviderData {
-            name: "DeepSeek".into(),
-            protocol: AiProtocol::OpenAi,
-            base_url: "https://api.deepseek.com".into(),
-            models: vec!["deepseek-chat".into(), "deepseek-reasoner".into()],
-            sort_order: 2,
-            context_window: Some(64_000),
-        };
-        let written = write_into(&RecordData::AiProvider(provider.clone()), None);
-        assert_eq!(written["context_window"], json!(64_000));
-        assert_eq!(written["protocol"], json!("openai"));
-        assert_eq!(
-            written["models"],
-            json!(["deepseek-chat", "deepseek-reasoner"])
-        );
-        assert_eq!(parse(&key, &written), Ok(RecordData::AiProvider(provider)));
-        let mut responses = written.clone();
-        responses.insert("protocol".into(), json!("openai_responses"));
-        assert!(matches!(
-            parse(&key, &responses),
-            Ok(RecordData::AiProvider(AiProviderData {
-                protocol: AiProtocol::OpenAiResponses,
-                ..
-            }))
-        ));
-        for (field, wrong) in [
-            ("protocol", json!("grpc")),
-            ("models", json!([])),
-            ("models", json!(["m", ""])),
-            ("models", json!("deepseek-chat")),
-            ("base_url", json!(null)),
-            ("context_window", json!(999)),
-            ("context_window", json!(100_000_001)),
-            ("context_window", json!("128K")),
-        ] {
-            let mut fields = written.clone();
-            fields.insert(field.into(), wrong.clone());
-            assert!(parse(&key, &fields).is_err(), "{field} {wrong}");
-        }
-        // Null goes by the address; so does a copy an older version wrote,
-        // which has no such field.
-        let by_address = |fields: &Map| match parse(&key, fields) {
-            Ok(RecordData::AiProvider(provider)) => provider.context_window,
-            other => panic!("{other:?}"),
-        };
-        let mut fields = written.clone();
-        fields.insert("context_window".into(), json!(null));
-        assert_eq!(by_address(&fields), None);
-        fields.remove("context_window");
-        assert_eq!(by_address(&fields), None);
-
-        // The key is a record of its own, under the service's id.
-        let secret = RecordKey::new(Kind::SecretAiKey, "p1");
-        let mut fields = Map::new();
-        fields.insert("value".into(), json!("sk-test-key"));
-        let Ok(RecordData::AiKey(value)) = parse(&secret, &fields) else {
-            panic!("the key does not read");
-        };
-        assert_eq!(value.expose(), "sk-test-key");
-        assert_eq!(Kind::parse("ai_provider"), Some(Kind::AiProvider));
-        assert_eq!(Kind::parse("secret.ai_key"), Some(Kind::SecretAiKey));
-        assert!(Kind::SecretAiKey.is_secret());
-        assert!(!Kind::AiProvider.is_secret());
     }
 
     #[test]
