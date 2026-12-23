@@ -75,6 +75,10 @@ async fn wait_for_editor(cx: &mut TestAppContext, workspace: &Entity<Workspace>,
             return;
         }
         assert!(std::time::Instant::now() < deadline, "editor window opens");
+        // The SFTP tab polls its worker on a 16 ms timer, and the test
+        // clock only moves when advanced: without this the read file's
+        // answer never arrives and the editor window never opens.
+        cx.executor().advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(1));
     }
