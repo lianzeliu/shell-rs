@@ -38,13 +38,13 @@ use crate::i18n::{UiLocale, t};
 use super::box_drawing::{self, CellMetrics};
 use super::font;
 use super::held_keys::RepeatingKeys;
-use super::local_shell::dropped_paths;
 use super::mouse::{self, MouseReport, ReportButton, ReportKind};
 use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::send::delayed_steps;
 use super::typed_line::{TypedLine, asks_secret};
+use super::words::dropped_paths;
 use super::{
     ClickAction, GutterLine, ModemTransfer, SearchDirection, SharedTerminalTransportFactory,
     TerminalBackground, TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput,
@@ -648,12 +648,6 @@ impl TerminalView {
         self.engine.read(cx).title().map(str::to_owned)
     }
 
-    /// The last lines of output, to draw again when the terminal next
-    /// opens; `None` while a full-screen program has the screen.
-    pub fn kept_output(&self, cx: &App) -> Option<Vec<u8>> {
-        self.engine.read(cx).kept_output()
-    }
-
     pub fn latency(&self, cx: &App) -> Option<Latency> {
         self.engine.read(cx).latency()
     }
@@ -863,7 +857,7 @@ impl TerminalView {
 
     /// Tell of files dropped on the terminal ([`TerminalEvent::FilesDropped`]),
     /// which a remote terminal uploads with ZMODEM, instead of pasting their
-    /// paths as a local terminal does.
+    /// paths.
     pub fn take_dropped_files(&mut self) {
         self.takes_dropped_files = true;
     }

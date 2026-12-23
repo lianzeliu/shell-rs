@@ -58,9 +58,6 @@ impl Workspace {
     fn terminal_view_for_tab(&self, tab: CenterTab, cx: &App) -> Option<Entity<TerminalView>> {
         match tab {
             CenterTab::Terminal(id) => Some(self.terminals.get(&id)?.read(cx).terminal().clone()),
-            CenterTab::LocalTerminal(id) => {
-                Some(self.local_terminals.get(&id)?.read(cx).terminal().clone())
-            }
             _ => None,
         }
     }
@@ -70,12 +67,6 @@ impl Workspace {
             .keys()
             .copied()
             .map(CenterTab::Terminal)
-            .chain(
-                self.local_terminals
-                    .keys()
-                    .copied()
-                    .map(CenterTab::LocalTerminal),
-            )
             .filter_map(|tab| {
                 let view = self.terminal_view_for_tab(tab, cx)?;
                 let view = view.read(cx);
@@ -94,13 +85,6 @@ impl Workspace {
                 Some(Recipient {
                     view: panel.terminal().clone(),
                     name: panel.tab_title(cx),
-                })
-            }
-            CenterTab::LocalTerminal(id) => {
-                let panel = self.local_terminals.get(&id)?.read(cx);
-                Some(Recipient {
-                    view: panel.terminal().clone(),
-                    name: panel.display_title(cx),
                 })
             }
             _ => None,
@@ -133,10 +117,6 @@ impl Workspace {
         };
         for (id, panel) in &self.terminals {
             let state = selection(CenterTab::Terminal(*id));
-            panel.update(cx, |panel, cx| panel.set_broadcast_selection(state, cx));
-        }
-        for (id, panel) in &self.local_terminals {
-            let state = selection(CenterTab::LocalTerminal(*id));
             panel.update(cx, |panel, cx| panel.set_broadcast_selection(state, cx));
         }
         let area = self.dock_area.read(cx);
@@ -209,7 +189,6 @@ impl Workspace {
             .iter()
             .filter_map(|(tab, _)| match tab {
                 CenterTab::Terminal(id) => Some(self.terminals.get(id)?.entity_id()),
-                CenterTab::LocalTerminal(id) => Some(self.local_terminals.get(id)?.entity_id()),
                 _ => None,
             })
             .map(PanelId::from)
@@ -265,12 +244,6 @@ impl Workspace {
         match self.broadcast.selected.first().map(|(tab, _)| *tab) {
             Some(CenterTab::Terminal(id)) => {
                 if let Some(panel) = self.terminals.get(&id).cloned() {
-                    let group = panel.read(cx).tab_group();
-                    self.activate_tab(group, panel.entity_id(), window, cx);
-                }
-            }
-            Some(CenterTab::LocalTerminal(id)) => {
-                if let Some(panel) = self.local_terminals.get(&id).cloned() {
                     let group = panel.read(cx).tab_group();
                     self.activate_tab(group, panel.entity_id(), window, cx);
                 }

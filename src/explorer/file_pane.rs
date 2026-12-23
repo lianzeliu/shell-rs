@@ -211,9 +211,6 @@ pub struct FilePane {
     /// 同步浏览, a switch on both panes of an SFTP tab, on or off; the
     /// sidebar has none.
     sync_browsing: Option<bool>,
-    /// The local terminal's 文件: this computer's folders alone, with no
-    /// other side to transfer to and no host to keep bookmarks for.
-    alone: bool,
     /// A remote pane on a Windows host: its folders are no place for a
     /// `cd` typed for a Unix shell, so the menus offer no terminal.
     windows_host: bool,
@@ -319,7 +316,6 @@ impl FilePane {
             compact: false,
             follow: None,
             sync_browsing: None,
-            alone: false,
             windows_host: false,
             busy: false,
             store,
@@ -557,15 +553,6 @@ impl FilePane {
     /// A pane of a Windows host's; see `windows_host`.
     pub(super) fn set_windows_host(&mut self) {
         self.windows_host = true;
-    }
-    /// The local terminal's 文件; see `alone`.
-    pub(super) fn is_alone(&self) -> bool {
-        self.alone
-    }
-    /// Be the local terminal's 文件; see `alone`.
-    pub(super) fn set_alone(&mut self, cx: &mut Context<Self>) {
-        self.alone = true;
-        self.set_compact(cx);
     }
     /// Show 目录跟随 in the status line, on or off.
     pub(super) fn set_follow(&mut self, follow: bool, cx: &mut Context<Self>) {
@@ -1032,11 +1019,10 @@ impl FilePane {
             can_transfer: self.transfer_enabled,
             show_hidden: ShowHiddenFiles::get(self.side, cx),
             finds: self.is_remote() && !self.compact,
-            alone: self.alone,
-            terminal: if self.windows_host {
+            terminal: if self.windows_host || !self.is_remote() {
+                // The local side of an SFTP tab has no terminal to open
+                // or type into.
                 TerminalItems::Unavailable
-            } else if self.alone {
-                TerminalItems::InsertOnly
             } else if self.compact {
                 TerminalItems::Beside
             } else {

@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui_kit::component::{
@@ -14,28 +13,23 @@ use gpui_kit::*;
 
 use super::layout::RightPage;
 use super::title_bar::FixedRem;
-use crate::app::{
-    CatalogIcon, NewSavedTerminal, NewTerminalGroup, ToggleCredentialList, ToggleHostList,
-    ToggleTool, ToolKind,
-};
+use crate::app::{CatalogIcon, ToggleCredentialList, ToggleHostList, ToggleTool, ToolKind};
 use crate::credential::CredentialPanel;
 use crate::docker::{Container, DockerObject, DockerPanel, ObjectSummary};
 use crate::gpu::GpuPanel;
 use crate::history::HistoryPanel;
 use crate::host::{
-    HostId, HostOs, HostPanel, HostStore, SavedTerminalId, SnippetCategoryId, SnippetNode,
-    import_export_menu_items,
+    HostId, HostOs, HostPanel, HostStore, SnippetCategoryId, SnippetNode, import_export_menu_items,
 };
 use crate::i18n::t;
 use crate::kubernetes::{KubernetesCommand, KubernetesPanel};
 use crate::monitor::{MonitorDetail, MonitorPanel};
 use crate::netstat::NetstatPanel;
 use crate::processes::{Process, ProcessDetails, ProcessPanel, ProcessSort};
-use crate::project::ProjectPanel;
 use crate::services::{Service, ServicePanel};
 use crate::settings::CompactMode;
 use crate::snippets::SnippetPanel;
-use crate::terminal::{ExecTarget, LocalTerminalId, RemoteTerminalId, TerminalView};
+use crate::terminal::{ExecTarget, RemoteTerminalId, TerminalView};
 use crate::tmux::{TmuxPanel, TmuxTable};
 
 impl ToolKind {
@@ -45,28 +39,7 @@ impl ToolKind {
     pub fn runs_commands(self) -> bool {
         // 历史命令's 本机记录 needs no channel beside the terminal; its
         // reading of the host's history file is told apart there.
-        !matches!(
-            self,
-            ToolKind::Snippets | ToolKind::Projects | ToolKind::History
-        )
-    }
-
-    /// The tools beside a local terminal, in the switch's order: the ones it
-    /// shares with remote terminals where they are there by default,
-    /// 命令片段 first and 历史命令 second, as beside a remote one; 项目, its
-    /// own, then 文件. The order dragged in 侧栏功能 is the remote
-    /// terminals' alone: this one stays.
-    pub const LOCAL: [ToolKind; 4] = [
-        ToolKind::Snippets,
-        ToolKind::History,
-        ToolKind::Projects,
-        ToolKind::Files,
-    ];
-
-    /// Whether the tool goes with local terminals alone, none beside a
-    /// remote one.
-    pub fn local_only(self) -> bool {
-        matches!(self, ToolKind::Projects)
+        !matches!(self, ToolKind::Snippets | ToolKind::History)
     }
 
     /// Whether the tool works on a host running `os`. A host not identified
@@ -80,7 +53,7 @@ impl ToolKind {
             | ToolKind::Gpu => os.is_none_or(HostOs::is_linux),
             // 历史命令's 本机记录 works on every host; only its reading
             // of the host's history file needs `sh`, told apart there.
-            ToolKind::Snippets | ToolKind::Files | ToolKind::Projects | ToolKind::History => true,
+            ToolKind::Snippets | ToolKind::Files | ToolKind::History => true,
             // Wherever `sh` runs `docker`, `kubectl` or `tmux`: Linux, and a
             // Mac with Docker Desktop, kubectl or tmux.
             ToolKind::Docker | ToolKind::Kubernetes | ToolKind::Tmux => os != Some(HostOs::Windows),
@@ -101,7 +74,6 @@ impl ToolKind {
             ToolKind::Connections => "tool-connections",
             ToolKind::Monitor => "tool-monitor",
             ToolKind::Gpu => "tool-gpu",
-            ToolKind::Projects => "tool-projects",
         }
     }
 }
@@ -128,14 +100,6 @@ pub struct ToolTerminal {
     pub history_key: String,
     /// Runs the tools' commands on the terminal's own connection.
     pub view: WeakEntity<TerminalView>,
-}
-
-/// The terminal the right sidebar goes with: an SSH terminal, whose tools
-/// work on its host, or a local terminal.
-#[derive(Clone, PartialEq)]
-pub enum SidebarTarget {
-    Remote(ToolTerminal),
-    Local(LocalTerminalId),
 }
 
 /// What the current-host block under the host list says, as the workspace
@@ -178,7 +142,7 @@ pub struct ToolSidebar {
     session: Option<SessionInfo>,
     tool: ToolKind,
     /// The terminal in front; `None` while another kind of tab is.
-    target: Option<SidebarTarget>,
+    target: Option<ToolTerminal>,
     /// Whether the tools page is showing the tool: a tool reads the host
     /// only while it is on screen.
     shown: bool,
@@ -195,7 +159,6 @@ pub struct ToolSidebar {
     netstat: Entity<NetstatPanel>,
     dispatch: FocusHandle,
     gpu: Entity<GpuPanel>,
-    projects: Entity<ProjectPanel>,
     focus_handle: FocusHandle,
 }
 
@@ -222,7 +185,6 @@ impl ToolSidebar {
             target: None,
             shown: false,
             monitor: cx.new(|_| MonitorPanel::new(dispatch.clone())),
-            projects: cx.new(|cx| ProjectPanel::new(store.clone(), dispatch.clone(), cx)),
             snippets: cx.new(|cx| SnippetPanel::new(store, dispatch.clone(), window, cx)),
             history: cx.new(|cx| HistoryPanel::new(dispatch.clone(), window, cx)),
             tmux: cx.new(|_| TmuxPanel::new(dispatch.clone())),
@@ -313,7 +275,7 @@ impl ToolSidebar {
     /// open: a tool reads the host only while it is on screen.
     pub fn set_target(
         &mut self,
-        target: Option<SidebarTarget>,
+        target: Option<ToolTerminal>,
         shown: bool,
         cx: &mut Context<Self>,
     ) {
@@ -327,33 +289,7 @@ impl ToolSidebar {
 
     /// The SSH terminal in front, when that is what the sidebar goes with.
     fn remote(&self) -> Option<&ToolTerminal> {
-        match &self.target {
-            Some(SidebarTarget::Remote(terminal)) => Some(terminal),
-            _ => None,
-        }
-    }
-
-    /// Which of 项目's terminals have their tab open, and which is in
-    /// front.
-    pub fn set_open_terminals(
-        &mut self,
-        open: HashSet<SavedTerminalId>,
-        front: Option<SavedTerminalId>,
-        cx: &mut Context<Self>,
-    ) {
-        self.projects
-            .update(cx, |projects, cx| projects.set_open(open, front, cx));
-    }
-
-    /// The title the shell of one of 项目's open terminals gives it now.
-    pub fn set_terminal_title(
-        &mut self,
-        id: SavedTerminalId,
-        title: Option<SharedString>,
-        cx: &mut Context<Self>,
-    ) {
-        self.projects
-            .update(cx, |projects, cx| projects.set_title(id, title, cx));
+        self.target.as_ref()
     }
 
     pub fn toggle_monitor_detail(&mut self, detail: MonitorDetail, cx: &mut Context<Self>) {
@@ -520,8 +456,7 @@ impl ToolSidebar {
         self.processes.read(cx).details(pid)
     }
 
-    /// Point each tool at the SSH terminal, running only the one on screen;
-    /// at none beside a local terminal.
+    /// Point each tool at the SSH terminal, running only the one on screen.
     fn sync_tools(&mut self, cx: &mut Context<Self>) {
         let target = self.remote().map(|terminal| ExecTarget {
             terminal: terminal.id,
@@ -545,7 +480,7 @@ impl ToolSidebar {
             showing(ToolKind::Tmux),
         );
         let (history_file, history_key, read_remote) = match &self.target {
-            Some(SidebarTarget::Remote(terminal)) => (
+            Some(terminal) => (
                 terminal.history_file.clone(),
                 Some(terminal.history_key.clone()),
                 // The host's history file is read over a channel beside
@@ -554,7 +489,6 @@ impl ToolSidebar {
                 // 本机记录 shows either way.
                 terminal.ssh && !terminal.shell_only && terminal.os != Some(HostOs::Windows),
             ),
-            Some(SidebarTarget::Local(_)) => (None, Some("local".to_owned()), false),
             None => (None, None, false),
         };
         self.history.update(cx, |panel, cx| {
@@ -668,8 +602,7 @@ impl Panel for ToolSidebar {
         }
     }
 
-    /// The page's own buttons: a list's 新建, or 项目's, beside the 「…」
-    /// menu.
+    /// The page's own buttons: a list's 新建, beside the 「…」 menu.
     fn toolbar_buttons(
         &mut self,
         window: &mut Window,
@@ -680,26 +613,7 @@ impl Panel for ToolSidebar {
                 .hosts
                 .update(cx, |panel, cx| panel.toolbar_buttons(window, cx)),
             RightPage::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
-            RightPage::Tools => {
-                if self.tool != ToolKind::Projects || self.target.is_none() {
-                    return None;
-                }
-                let (terminal, group) = (self.dispatch.clone(), self.dispatch.clone());
-                Some(vec![
-                    Button::new("new-project-terminal")
-                        .icon(IconName::Plus)
-                        .tooltip(t!("project.menu.new_terminal"))
-                        .on_click(move |_, window, cx| {
-                            terminal.dispatch_action(&NewSavedTerminal(None), window, cx)
-                        }),
-                    Button::new("new-terminal-group")
-                        .icon(Icon::new(CatalogIcon::FolderPlus))
-                        .tooltip(t!("project.menu.new_group"))
-                        .on_click(move |_, window, cx| {
-                            group.dispatch_action(&NewTerminalGroup, window, cx)
-                        }),
-                ])
-            }
+            RightPage::Tools => None,
         }
     }
 
@@ -744,8 +658,7 @@ impl Render for ToolSidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Named after the terminal it works on.
         let id: ElementId = match &self.target {
-            Some(SidebarTarget::Local(id)) => ("tool-sidebar-local", id.0).into(),
-            Some(SidebarTarget::Remote(terminal)) => ("tool-sidebar", terminal.id.0).into(),
+            Some(terminal) => ("tool-sidebar", terminal.id.0).into(),
             None => ("tool-sidebar", 0_u64).into(),
         };
         // No 主机/工具 tabs: the host list is the right sidebar's fixed
@@ -943,7 +856,6 @@ impl Render for ToolSidebar {
                         ToolKind::Connections => self.netstat.clone().into_any_element(),
                         ToolKind::Monitor => self.monitor.clone().into_any_element(),
                         ToolKind::Gpu => self.gpu.clone().into_any_element(),
-                        ToolKind::Projects => self.projects.clone().into_any_element(),
                     }
                 };
                 div().size_full().child(tool_content).into_any_element()

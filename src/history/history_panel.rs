@@ -38,8 +38,8 @@ const RETRY: Duration = Duration::from_secs(2);
 ///
 /// First the 本机记录, the last twenty run in ShellRS's own terminals on
 /// that host, kept on this computer: they are there at once, connected
-/// or not, and for a local terminal and a host nothing runs beside
-/// (Telnet, serial, a bastion link, Windows) they are the whole list.
+/// or not, and for a host nothing runs beside (Telnet, serial, a bastion
+/// link, Windows) they are the whole list.
 /// Then the history file of the host's login shell (bash's
 /// `~/.bash_history`, zsh's `~/.zsh_history`, fish's, ash's; see
 /// [`reading::command`]), read beside the shell on the SSH terminal's
@@ -54,8 +54,8 @@ const RETRY: Duration = Duration::from_secs(2);
 /// stays as it is from one terminal to the next.
 pub struct HistoryPanel {
     target: Option<ExecTarget>,
-    /// Whose 本机记录 shows: the host's key, `local` for this computer's
-    /// terminals, none with no terminal in front.
+    /// Whose 本机记录 shows: the host's key, none with no terminal in
+    /// front.
     key: Option<String>,
     /// Whether the host's history file is read beside the terminal: an
     /// SSH terminal of a host that is not Windows and has a channel to

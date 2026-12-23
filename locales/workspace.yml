@@ -99,10 +99,6 @@ workspace.title_bar.temporary_connection_tooltip:
   zh-CN: 临时连接，不保存
   en: Connect to a host without saving it
   ja: ホストを保存せずに接続
-workspace.title_bar.local_terminal:
-  zh-CN: 本地终端
-  en: Local terminal
-  ja: ローカルターミナル
 workspace.title_bar.to_light:
   zh-CN: 切换为浅色
   en: Switch to light
@@ -153,10 +149,6 @@ workspace.layout.empty_sftp_tab:
   zh-CN: 当前是 SFTP 标签页，文件就在中间区。
   en: An SFTP tab is in front; its files are in the center.
   ja: SFTP タブが前面にあります。ファイルは中央にあります。
-workspace.layout.empty_local:
-  zh-CN: 本地文件暂时打不开。
-  en: Local files cannot be opened right now.
-  ja: ローカルファイルを今は開けません。
 workspace.layout.tools_empty:
   zh-CN: 打开一个终端后，这里是它的工具。
   en: Open a terminal and its tools show here.
@@ -236,26 +228,6 @@ workspace.status.problem:
   zh-CN: "%{state}：%{problem}"
   en: "%{state}: %{problem}"
   ja: "%{state}：%{problem}"
-workspace.status.local_starting:
-  zh-CN: 正在启动 本地终端
-  en: Local terminal starting
-  ja: ローカルターミナル：起動中
-workspace.status.local_running:
-  zh-CN: 运行中 本地终端
-  en: Local terminal running
-  ja: ローカルターミナル：実行中
-workspace.status.local_exited:
-  zh-CN: 已退出 本地终端
-  en: Local terminal exited
-  ja: ローカルターミナル：終了
-workspace.status.local_failed:
-  zh-CN: 启动失败 本地终端
-  en: Local terminal failed to start
-  ja: ローカルターミナル：起動失敗
-workspace.status.local_closing:
-  zh-CN: 正在关闭 本地终端
-  en: Local terminal closing
-  ja: ローカルターミナル：終了中
 workspace.status.encoding:
   zh-CN: 编码 UTF-8
   en: Encoding UTF-8
@@ -597,12 +569,6 @@ workspace.zmodem.files_only:
   zh-CN: ZMODEM 只能上传文件，文件夹请用 SFTP 上传
   en: ZMODEM uploads only files. Upload folders with SFTP.
   ja: ZMODEM でアップロードできるのはファイルだけです。フォルダーは SFTP でアップロードしてください。
-
-# 项目: the line under a terminal's kept output, drawn again as it opens.
-workspace.projects.kept_output:
-  zh-CN: 以上是上次关闭时的内容
-  en: Above is what this terminal showed when it last closed
-  ja: ここまでは前回閉じたときの内容です
 
 # 同步: setting it up, what it waits for the user to settle.
 workspace.sync.choose_folder:

@@ -49,7 +49,7 @@ ShellRS 使用发布密钥验证更新清单的签名，再按清单核对安装
 
 ## Windows 便携版
 
-下载 `ShellRS-<版本>-windows-x86_64-portable.zip`。压缩包包含 `shellrs.exe`、本地终端使用的 `conpty.dll` 和 `OpenConsole.exe`，以及空的 `data` 文件夹。
+下载 `ShellRS-<版本>-windows-x86_64-portable.zip`。压缩包包含 `shellrs.exe` 和空的 `data` 文件夹。
 
 **请先解压整个压缩包。** 直接在 zip 内运行 `shellrs.exe` 时，程序找不到旁边的 `data`，会将数据写入 `%APPDATA%\shellrs`。
 

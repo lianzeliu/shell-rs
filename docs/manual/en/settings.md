@@ -32,9 +32,9 @@ Enable “Use system title bar” on Linux if moving, resizing or snapping windo
 
 The title bar’s buttons sit in two rows, “In the title bar” and “Not shown”, in title bar order. Click an icon to move it to the other row; the title bar changes at once. “Restore defaults” in this group shows every button again.
 
-- You can hide Hosts, Port forwarding, Credentials, System status, New local terminal, More local terminals (the ⌄ beside New local terminal), Find a host, Temporary connection and the light / dark switch. Settings always shows, and so does the update button when an update is ready.
-- Hidden commands are still reachable: ⌘B (Ctrl+Shift+B on Windows and Linux) opens the left sidebar with the last list, ⌘T (Ctrl+Shift+T on Windows and Linux) opens a local terminal, ⌘P (Ctrl+Shift+P on Windows and Linux) opens Find a host, “Show on Status” in a host’s context menu opens the status page, and “Appearance” above switches between light and dark.
-- Temporary connections and More local terminals open only from the title bar. With a list’s button hidden, you can’t switch to that list; show the button here again when you need it.
+- You can hide Hosts, Port forwarding, Credentials, System status, Find a host, Temporary connection and the light / dark switch. Settings always shows, and so does the update button when an update is ready.
+- Hidden commands are still reachable: ⌘B (Ctrl+Shift+B on Windows and Linux) opens the left sidebar with the last list,  ⌘P (Ctrl+Shift+P on Windows and Linux) opens Find a host, “Show on Status” in a host’s context menu opens the status page, and “Appearance” above switches between light and dark.
+- Temporary connections open only from the title bar. With a list’s button hidden, you can’t switch to that list; show the button here again when you need it.
 
 **Themes**
 
@@ -94,23 +94,6 @@ Remote tools appear in two rows, “In the sidebar” and “Not shown”. Hover
 - Drag an icon to the line before or after another icon to reorder it. Drop it in empty space on its own row to move it to the end.
 - “Restore defaults” at the top right of this group restores only these tools, their order included, while the page’s reset button at the top right restores the whole page.
 
-Local terminals keep Snippets, Projects and Files in that order. Projects appears only locally. See [Right sidebar](right-sidebar.md).
-
-**Local terminal**
-
-“Shell” applies to new and restarted terminals. Enter a path or command with optional arguments, such as `/bin/zsh -l` or `pwsh.exe -NoLogo`. Quote paths with spaces. Windows requires double quotes. Running terminals keep their current shell.
-
-| System | When blank | Menu choices |
-| --- | --- | --- |
-| macOS, Linux | User’s login shell | Installed zsh, bash, sh, fish, nu and pwsh, including Homebrew installations. |
-| Windows | PowerShell 7, Windows PowerShell, then cmd.exe | PowerShell 7 and Git Bash if installed, Windows PowerShell, cmd.exe and each WSL distribution. |
-
-Use “Choose file…” for csh, ksh, dash or other unlisted programs. A shell without arguments, such as `/bin/bash` or `zsh`, starts as a login shell and reads files such as `~/.zprofile`. Programs and commands with arguments run as written.
-
-To use another shell now and then, leave this setting alone and click the arrow beside the terminal icon in the title bar. Its menu lists the same shells and checks for them each time it opens. A terminal opened this way keeps its shell when restarted. The terminal icon, ⌘T and Projects still use the shell set here. WSL starts in the distribution’s home folder.
-
-**Turning off “Keep terminal output” deletes all retained output.** It’s enabled by default. See [Projects](right-sidebar.md#projects).
-
 ## SFTP
 
 **Transfers and local folder**
@@ -169,7 +152,6 @@ Use ⌘, ⌥ or ⌃ (Ctrl or Alt on Windows and Linux), F1–F12, or Shift with 
 | Find a host | ⌘P | Ctrl+Shift+P |
 | Increase, decrease, reset interface size | ⌘=, ⌘-, ⌘0 | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Quit | ⌘Q | Ctrl+Shift+Q |
-| New local terminal | ⌘T | Ctrl+Shift+T |
 | Duplicate session | ⌘⇧D | Ctrl+Shift+D |
 | Open SFTP | ⌘⇧S | Ctrl+Shift+S |
 | Reconnect | ⌘⇧R | Ctrl+Shift+R |
@@ -253,7 +235,7 @@ Keyboard, mouse and scrolling activity or unlocking reset the timer. Background 
 
 **Startup and unlocking**
 
-Every launch starts at the unlock screen. Press Enter to submit. A wrong password leaves it locked. Escape and workspace shortcuts can’t bypass it. By default, hosts, local terminals, automatic connections and sync load only after verification.
+Every launch starts at the unlock screen. Press Enter to submit. A wrong password leaves it locked. Escape and workspace shortcuts can’t bypass it. By default, hosts, automatic connections and sync load only after verification.
 
 **When the keychain is unavailable**
 

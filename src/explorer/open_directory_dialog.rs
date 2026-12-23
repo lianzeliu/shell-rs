@@ -35,8 +35,7 @@ struct OpenDirectoryForm {
     /// The pane's directory and home, which `~` and relative paths use.
     current: String,
     home: String,
-    /// The host has bookmarks for the pane: none for the local terminal's
-    /// 文件, which has no host.
+    /// The host has bookmarks for the pane.
     bookmarked: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -363,12 +362,7 @@ impl ExplorerPanel {
         }
         let (current, home, pane_focus, bookmarked) = {
             let pane = pane.read(cx);
-            (
-                pane.path(),
-                pane.home(),
-                pane.focus_handle(cx),
-                !pane.is_alone(),
-            )
+            (pane.path(), pane.home(), pane.focus_handle(cx), true)
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(&current));
         let form = cx.new(|cx| OpenDirectoryForm {

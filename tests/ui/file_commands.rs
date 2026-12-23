@@ -10,8 +10,6 @@ struct Fixture {
     handle: WindowHandle<Root>,
     workspace: Entity<Workspace>,
     terminals: Arc<FakeTerminalFactory>,
-    locals: Arc<FakeTerminalFactory>,
-    local_launches: Arc<FixedLocalTerminalTransportProvider>,
     sftp: Arc<FakeSftpProvider>,
 }
 
@@ -21,8 +19,6 @@ fn open(cx: &mut TestAppContext, sftp: FakeSftpProvider) -> Fixture {
     init_app(cx);
     cx.update(|cx| cx.set_reduce_motion(true));
     let terminals = Arc::new(FakeTerminalFactory::default());
-    let locals = Arc::new(FakeTerminalFactory::default());
-    let local_launches = Arc::new(FixedLocalTerminalTransportProvider::new(locals.clone()));
     let sftp = Arc::new(sftp);
     let mut workspace = None;
     let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
@@ -33,7 +29,6 @@ fn open(cx: &mut TestAppContext, sftp: FakeSftpProvider) -> Fixture {
                 Arc::new(FixedRemoteTerminalTransportProvider::new(terminals.clone())),
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                local_launches.clone(),
                 sftp.clone(),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
@@ -48,8 +43,6 @@ fn open(cx: &mut TestAppContext, sftp: FakeSftpProvider) -> Fixture {
         handle,
         workspace: workspace.unwrap(),
         terminals,
-        locals,
-        local_launches,
         sftp,
     }
 }
@@ -111,8 +104,8 @@ fn close_menu(cx: &mut TestAppContext, fixture: &Fixture) {
 }
 
 /// 在新终端中打开 on an SFTP tab: a new terminal of the tab's host, whose
-/// shell goes to the folder once it is up, as 复制会话 restores one; the
-/// local side opens this computer's terminal there.
+/// shell goes to the folder once it is up, as 复制会话 restores one. The
+/// local side has no terminal to open.
 #[gpui_kit::test]
 async fn an_sftp_tab_opens_folders_in_new_terminals(cx: &mut TestAppContext) {
     let fixture = open(cx, FakeSftpProvider::default());
@@ -164,20 +157,14 @@ async fn an_sftp_tab_opens_folders_in_new_terminals(cx: &mut TestAppContext) {
         assert_eq!(panel.read(cx).host_id(), HostId(WEB_01));
     });
 
-    send(
-        cx,
-        &fixture,
-        SFTP_TAB,
-        ExplorerCommand::OpenInTerminal {
-            remote: false,
-            path: "/local/tester/目录".into(),
-        },
-    );
-    let launches = fixture.local_launches.launches();
-    assert_eq!(
-        launches.last().and_then(|launch| launch.directory.clone()),
-        Some("/local/tester/目录".into())
-    );
+    in_frame(cx, fixture.handle, |window, cx| {
+        window
+            .within(("local-pane", SFTP_TAB))
+            .right_click("name:目录", cx)
+    });
+    assert!(!menu_has(cx, &fixture, "在新终端中打开"));
+    assert!(!menu_has(cx, &fixture, "插入路径"));
+    close_menu(cx, &fixture);
 }
 
 /// 文件 beside a remote terminal types into it: `cd` to a folder, run, and
@@ -265,62 +252,6 @@ async fn files_types_folders_and_paths_into_its_terminal(cx: &mut TestAppContext
     in_frame(cx, fixture.handle, |window, cx| {
         assert_eq!(window.notifications(cx).len(), 1);
     });
-}
-
-/// A local terminal's 文件 inserts paths into its terminal and opens no
-/// folder there: its shell may be cmd or PowerShell.
-#[gpui_kit::test]
-async fn local_files_inserts_paths_into_its_terminal(cx: &mut TestAppContext) {
-    let fixture = open(cx, FakeSftpProvider::default());
-    in_frame(cx, fixture.handle, |window, cx| {
-        window.activate_window();
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    });
-    cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, cx| {
-        fixture
-            .workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .is_some_and(|panel| {
-                panel.read(cx).status(cx).lifecycle() == &TerminalLifecycle::Running
-            })
-    })
-    .await;
-    in_frame(cx, fixture.handle, |window, cx| {
-        window.click("tool-files", cx)
-    });
-    let explorer = cx.update(|cx| {
-        fixture
-            .workspace
-            .read(cx)
-            .local_file_sidebar(LocalTerminalId(1))
-            .map(|panel| panel.read(cx).id().0)
-            .expect("文件 is shown")
-    });
-    send(
-        cx,
-        &fixture,
-        explorer,
-        ExplorerCommand::InsertPaths {
-            remote: false,
-            paths: vec!["/tmp/plain-name".into()],
-        },
-    );
-    cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, _| {
-        fixture.locals.written_text().contains("/tmp/plain-name ")
-    })
-    .await;
-    send(
-        cx,
-        &fixture,
-        explorer,
-        ExplorerCommand::OpenInTerminal {
-            remote: false,
-            path: "/tmp".into(),
-        },
-    );
-    assert!(!fixture.locals.written_text().contains("cd "));
-    assert_eq!(fixture.local_launches.launches().len(), 1);
 }
 
 /// 转到链接目标 goes into the folder a link points to, or to the folder of

@@ -409,10 +409,10 @@ async fn while_the_window_is_away_the_system_tells_what_a_copy_needs(cx: &mut Te
 
     // Away in the program, another tab in front: the system says it, and a
     // click comes back to the SFTP tab, where the question waits.
-    dispatch(cx, handle, Box::new(NewLocalTerminal));
+    dispatch(cx, handle, Box::new(ConnectHost(HostId(WEB_01))));
     assert!(matches!(
         cx.update(|cx| workspace.read(cx).active_tab()),
-        Some(CenterTab::LocalTerminal(_))
+        Some(CenterTab::Terminal(_))
     ));
     gpui_kit::VisualTestContext::from_window(handle.into(), cx).deactivate_window();
     std::fs::write(&copy, b"listen 9090; # away\n").unwrap();

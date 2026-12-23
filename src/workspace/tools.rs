@@ -5,16 +5,14 @@
 //! `layout::choose_file_target`), or why there are none. The right
 //! sidebar always shows one of its pages: 主机 (the host list, with the
 //! current host under it), 工具, or the 凭据 list, all from the icon
-//! switch at the window's edge. The tools go with terminals: beside an SSH terminal the
-//! host's tools, beside a local terminal 项目 and 命令片段 (文件 is the
-//! left sidebar's now, so the switch no longer offers it). With the
-//! center split they go with the terminal in front last, as long as that
-//! one is on screen; with another kind of tab in front the tools page
-//! says so and no tool runs. Which tool the tools page shows is the
+//! switch at the window's edge. The tools go with the terminal in front
+//! (文件 is the left sidebar's now, so the switch no longer offers it).
+//! With the center split they go with the terminal in front last, as long
+//! as that one is on screen; with another kind of tab in front the tools
+//! page says so and no tool runs. Which tool the tools page shows is the
 //! host's: the host keeps it, a saved one across launches, and its next
 //! terminal in front has it as that host left it, while another host's
-//! has its own. Local terminals share one such choice, kept in the
-//! settings. A tool that cannot work on the host in front (the monitor
+//! has its own. A tool that cannot work on the host in front (the monitor
 //! on a host known not to run Linux) is not offered there: no button,
 //! and the tools page falls back to one that is.
 
@@ -46,37 +44,13 @@ use crate::i18n::t;
 use crate::processes::{end_command, ended, open_process_dialog};
 use crate::services::{ServiceCommand, control_command, controlled, open_service_dialog};
 use crate::shared::confirm_danger;
-use crate::terminal::{LocalTerminalId, RemoteTerminalId, exec_answer};
+use crate::terminal::{RemoteTerminalId, exec_answer};
 
 use super::{
     Workspace,
-    layout::{FileEmpty, FileTarget, FrontTab, RightPage, choose_file_target, connected_for},
-    tool_sidebar::{SessionInfo, SidebarTarget, ToolSidebar, ToolTerminal},
+    layout::{FileEmpty, FrontTab, RightPage, choose_file_target, connected_for},
+    tool_sidebar::{SessionInfo, ToolSidebar, ToolTerminal},
 };
-
-/// A terminal the right sidebar can go with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ToolTarget {
-    Remote(RemoteTerminalId),
-    Local(LocalTerminalId),
-}
-
-impl ToolTarget {
-    fn of(tab: CenterTab) -> Option<Self> {
-        match tab {
-            CenterTab::Terminal(id) => Some(Self::Remote(id)),
-            CenterTab::LocalTerminal(id) => Some(Self::Local(id)),
-            _ => None,
-        }
-    }
-
-    pub(super) fn tab(self) -> CenterTab {
-        match self {
-            Self::Remote(id) => CenterTab::Terminal(id),
-            Self::Local(id) => CenterTab::LocalTerminal(id),
-        }
-    }
-}
 
 impl Workspace {
     pub(super) fn on_kubernetes_action(
@@ -105,19 +79,21 @@ impl Workspace {
     }
     /// The terminal the right sidebar goes with: the one in front last
     /// while it is on screen, else another that is.
-    pub(super) fn tool_target(&self, cx: &App) -> Option<ToolTarget> {
+    pub(super) fn tool_target(&self, cx: &App) -> Option<RemoteTerminalId> {
         let visible = self.visible_center_tabs(cx);
         self.tool_target_choice
-            .filter(|target| visible.contains(&target.tab()))
-            .or_else(|| visible.iter().copied().find_map(ToolTarget::of))
+            .filter(|id| visible.contains(&CenterTab::Terminal(*id)))
+            .or_else(|| {
+                visible.iter().find_map(|tab| match tab {
+                    CenterTab::Terminal(id) => Some(*id),
+                    _ => None,
+                })
+            })
     }
 
-    /// The SSH terminal the right sidebar works on: none while it goes with
-    /// a local terminal.
+    /// The SSH terminal the right sidebar works on.
     pub(super) fn tool_terminal(&self, cx: &App) -> Option<ToolTerminal> {
-        let ToolTarget::Remote(id) = self.tool_target(cx)? else {
-            return None;
-        };
+        let id = self.tool_target(cx)?;
         let panel = self.terminals.get(&id)?.read(cx);
         // As the host has it now, not as the tab opened: 历史命令 reads
         // another file once one is picked, here or on another device.
@@ -139,50 +115,29 @@ impl Workspace {
         })
     }
 
-    /// What the sidebar goes with, as it shows it.
-    fn sidebar_target(&self, cx: &App) -> Option<SidebarTarget> {
-        match self.tool_target(cx)? {
-            ToolTarget::Remote(_) => self.tool_terminal(cx).map(SidebarTarget::Remote),
-            ToolTarget::Local(id) => self
-                .local_terminals
-                .contains_key(&id)
-                .then_some(SidebarTarget::Local(id)),
-        }
-    }
-
     /// The tools the switch offers for the terminal in front; none without
-    /// one. Those 侧栏功能 leaves on: beside a local terminal 命令片段, 项目
-    /// and 文件, always in that order, however the tools were dragged
-    /// there; beside an SSH terminal, in the order dragged there, those that
+    /// one. Those 侧栏功能 leaves on, in the order dragged there, that
     /// work on the host, where an external connection (a bastion host's
     /// link) and a serial host, which have no channel beside the terminal,
     /// get only those that run nothing beside it.
     pub(super) fn offered_tools(&self, cx: &App) -> Vec<ToolKind> {
         let shown = self.settings().read(cx).settings().sidebar_tools;
-        match self.sidebar_target(cx) {
-            None => Vec::new(),
-            Some(SidebarTarget::Local(_)) => ToolKind::LOCAL
-                .into_iter()
+        let Some(terminal) = self.tool_terminal(cx) else {
+            return Vec::new();
+        };
+        let (os, shell_only) = (terminal.os, terminal.shell_only);
+        shown
+            .order()
+            .into_iter()
+            .filter(|tool| {
                 // 文件 is the left sidebar's, always there.
-                .filter(|tool| *tool != ToolKind::Files && shown.shows(*tool))
-                .collect(),
-            Some(SidebarTarget::Remote(terminal)) => {
-                let (os, shell_only) = (terminal.os, terminal.shell_only);
-                shown
-                    .order()
-                    .into_iter()
-                    .filter(|tool| {
-                        // 文件 is the left sidebar's, always there.
-                        *tool != ToolKind::Files
-                            && !tool.local_only()
-                            && shown.shows(*tool)
-                            && tool.works_on(os)
-                            && !(shell_only && tool.runs_commands())
-                        // Not beside Telnet or a serial line.
-                    })
-                    .collect()
-            }
-        }
+                *tool != ToolKind::Files
+                    && shown.shows(*tool)
+                    && tool.works_on(os)
+                    && !(shell_only && tool.runs_commands())
+                // Not beside Telnet or a serial line.
+            })
+            .collect()
     }
 
     /// GPU/NPU's 刷新: read the host's devices again, and go on reading.
@@ -222,8 +177,7 @@ impl Workspace {
     /// is up or no terminal is in front for it to work on.
     pub(super) fn tool_showing(&self, cx: &App) -> Option<ToolKind> {
         let tools = self.tools.read(cx);
-        (tools.page() == RightPage::Tools && self.sidebar_target(cx).is_some())
-            .then(|| tools.tool())
+        (tools.page() == RightPage::Tools && self.tool_terminal(cx).is_some()).then(|| tools.tool())
     }
 
     /// The page the right sidebar is showing.
@@ -252,16 +206,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.active_tab = tab;
-        if let Some(target) = tab.and_then(ToolTarget::of) {
-            self.tool_target_choice = Some(target);
-        }
-        if let Some(CenterTab::LocalTerminal(id)) = tab
-            && self.saved_terminals.contains_key(&id)
-        {
-            self.front_saved_terminal = Some(id);
+        if let Some(CenterTab::Terminal(id)) = tab {
+            self.tool_target_choice = Some(id);
         }
         self.sync_tool_sidebar(window, cx);
-        self.sync_saved_terminals(cx);
         self.sync_host_panel(cx);
     }
 
@@ -276,7 +224,7 @@ impl Workspace {
         let id = match self.active_tab? {
             CenterTab::Terminal(id) => self.terminals.get(&id)?.read(cx).host_id(),
             CenterTab::Explorer(id) => self.explorers.get(&id)?.read(cx).host_id(),
-            CenterTab::LocalTerminal(_) | CenterTab::Settings => return None,
+            CenterTab::Settings => return None,
         };
         self.store.read(cx).saved_host(id).map(|host| host.id)
     }
@@ -297,40 +245,15 @@ impl Workspace {
             self.show_right_page(RightPage::Hosts, window, cx);
             return;
         }
-        if let Some(target) = self.sidebar_target(cx)
+        if let Some(target) = self.tool_terminal(cx)
             && self.offered_tools(cx).contains(&tool)
         {
-            self.remember_target_tool(&target, Some(tool), cx);
+            self.remember_host_tool(target.host, Some(tool), cx);
             self.count_tool(tool);
             self.tools
                 .update(cx, |tools, cx| tools.show(tool, window, cx));
         }
         self.show_right_page(RightPage::after_tool_pick(), window, cx);
-    }
-
-    /// The right sidebar's tool as the terminal in front had it last,
-    /// `None` while hidden: its host's, or every local terminal's.
-    fn target_tool(&self, target: &SidebarTarget, cx: &App) -> Option<ToolKind> {
-        match target {
-            SidebarTarget::Remote(terminal) => self.host_tool(terminal.host, cx),
-            SidebarTarget::Local(_) => self.settings().read(cx).settings().local_sidebar_tool,
-        }
-    }
-
-    /// Keep the right sidebar's tool for the terminal in front: for its
-    /// host, or for every local terminal.
-    fn remember_target_tool(
-        &mut self,
-        target: &SidebarTarget,
-        tool: Option<ToolKind>,
-        cx: &mut Context<Self>,
-    ) {
-        match target {
-            SidebarTarget::Remote(terminal) => self.remember_host_tool(terminal.host, tool, cx),
-            SidebarTarget::Local(_) => self.settings().update(cx, |settings, cx| {
-                settings.update(|settings| settings.local_sidebar_tool = tool, cx)
-            }),
-        }
     }
 
     /// The right sidebar's tool as the host's terminals last had it, `None`
@@ -426,7 +349,7 @@ impl Workspace {
     }
 
     /// A command ran in a terminal: 历史命令 keeps it in the 本机记录 of
-    /// `key`'s host, or of this computer's terminals for `local`.
+    /// `key`'s host.
     pub(super) fn record_history(&mut self, key: &str, command: &str, cx: &mut Context<Self>) {
         self.tools
             .update(cx, |tools, cx| tools.record_history(key, command, cx));
@@ -456,37 +379,25 @@ impl Workspace {
     }
 
     /// A command of 历史命令 or 命令片段 onto the input line of the
-    /// terminal the sidebar goes with, an SSH terminal or a local one, run
-    /// with `run`; the terminal takes the keyboard, to edit it or carry on.
-    /// Why not, when it cannot, is a notification.
+    /// terminal the sidebar goes with, run with `run`; the terminal takes
+    /// the keyboard, to edit it or carry on. Why not, when it cannot, is
+    /// a notification.
     ///
-    /// It takes the place of what is typed there, but on Windows, a host's
-    /// or this computer's, whose shells do not read Ctrl-E and Ctrl-U as
-    /// line editing.
+    /// It takes the place of what is typed there, but on a Windows host,
+    /// whose shells do not read Ctrl-E and Ctrl-U as line editing.
     pub(super) fn on_enter_command(
         &mut self,
         action: &EnterCommand,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (view, replace) = match self.tool_target(cx) {
-            Some(ToolTarget::Remote(_)) => {
-                let Some(terminal) = self.tool_terminal(cx) else {
-                    return;
-                };
-                let Some(view) = terminal.view.upgrade() else {
-                    return;
-                };
-                (view, terminal.os != Some(HostOs::Windows))
-            }
-            Some(ToolTarget::Local(id)) => {
-                let Some(panel) = self.local_terminals.get(&id) else {
-                    return;
-                };
-                (panel.read(cx).terminal().clone(), !cfg!(windows))
-            }
-            None => return,
+        let Some(terminal) = self.tool_terminal(cx) else {
+            return;
         };
+        let Some(view) = terminal.view.upgrade() else {
+            return;
+        };
+        let replace = terminal.os != Some(HostOs::Windows);
         let EnterCommand { command, run } = action;
         match view.update(cx, |view, cx| {
             view.enter_command(command, *run, replace, cx)
@@ -915,13 +826,10 @@ impl Workspace {
 
     /// The terminal whose files the left sidebar shows, and the current
     /// host under the host list is the same one's.
-    pub(super) fn file_target(&self, cx: &App) -> Result<FileTarget, FileEmpty> {
+    pub(super) fn file_target(&self, cx: &App) -> Result<RemoteTerminalId, FileEmpty> {
         let front = match self.active_tab {
             Some(CenterTab::Terminal(id)) if self.terminals.contains_key(&id) => {
                 FrontTab::Remote(id)
-            }
-            Some(CenterTab::LocalTerminal(id)) if self.local_terminals.contains_key(&id) => {
-                FrontTab::Local(id)
             }
             Some(CenterTab::Explorer(id)) => FrontTab::HostFiles(
                 self.explorers
@@ -930,24 +838,15 @@ impl Workspace {
             ),
             _ => FrontTab::Other,
         };
-        let last = self.tool_target_choice.and_then(|target| match target {
-            ToolTarget::Remote(id) => self
-                .terminals
-                .contains_key(&id)
-                .then_some(FileTarget::Remote(id)),
-            ToolTarget::Local(id) => self
-                .local_terminals
-                .contains_key(&id)
-                .then_some(FileTarget::Local(id)),
-        });
+        let last = self
+            .tool_target_choice
+            .filter(|id| self.terminals.contains_key(id));
         let visible = self
             .visible_center_tabs(cx)
             .iter()
-            .copied()
-            .find_map(ToolTarget::of)
-            .map(|target| match target {
-                ToolTarget::Remote(id) => FileTarget::Remote(id),
-                ToolTarget::Local(id) => FileTarget::Local(id),
+            .find_map(|tab| match tab {
+                CenterTab::Terminal(id) => Some(*id),
+                _ => None,
             });
         choose_file_target(front, last, visible)
     }
@@ -969,7 +868,7 @@ impl Workspace {
     /// its own not-connected state stay in sight.
     fn sync_file_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (files, empty, name, connected) = match self.file_target(cx) {
-            Ok(FileTarget::Remote(id)) => {
+            Ok(id) => {
                 let Some(panel) = self.terminals.get(&id).cloned() else {
                     return;
                 };
@@ -1002,16 +901,6 @@ impl Workspace {
                     }
                 }
             }
-            Ok(FileTarget::Local(id)) => {
-                let name = self
-                    .local_terminals
-                    .get(&id)
-                    .map(|panel| panel.read(cx).display_title(cx));
-                match self.ensure_local_file_sidebar(id, window, cx) {
-                    Some(files) => (Some(files), FileEmpty::NoSession, name, true),
-                    None => (None, FileEmpty::LocalUnavailable, name, false),
-                }
-            }
             Err(empty) => (None, empty, None, false),
         };
         self.left_files.update(cx, |sidebar, cx| {
@@ -1040,7 +929,7 @@ impl Workspace {
         self.host_panel
             .update(cx, |panel, cx| panel.set_connected_hosts(connected, cx));
         let session = match self.file_target(cx) {
-            Ok(FileTarget::Remote(id)) => self.terminals.get(&id).map(|panel| {
+            Ok(id) => self.terminals.get(&id).map(|panel| {
                 let panel = panel.read(cx);
                 let host = panel.host();
                 let state = panel.connection_state(cx);
@@ -1062,11 +951,6 @@ impl Workspace {
                         .get(&id)
                         .map(|since| connected_for(since.elapsed())),
                 }
-            }),
-            Ok(FileTarget::Local(id)) => self.local_terminals.get(&id).map(|panel| SessionInfo {
-                name: panel.read(cx).display_title(cx),
-                state: t!("workspace.title_bar.local_terminal"),
-                ..SessionInfo::default()
             }),
             // An SFTP tab in front with no terminal of its host: the tab
             // itself is the current host, without a latency or a
@@ -1091,19 +975,19 @@ impl Workspace {
     }
 
     /// Bring both sidebars in line with the tab in front: the left one's
-    /// files, the right one's tool (the one its host keeps, every local
-    /// terminal's for a local one, falling back to one that works there)
-    /// and width, and the current host. Both docks stay open; that is
+    /// files, the right one's tool (the one its host keeps, falling back
+    /// to one that works there) and width, and the current host. Both
+    /// docks stay open; that is
     /// the fixed layout. Also when the host turns out to run something
     /// else, and when a connection's state changes.
     pub(super) fn sync_tool_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_file_sidebar(window, cx);
         self.sync_session_info(cx);
-        let target = self.sidebar_target(cx);
+        let target = self.tool_terminal(cx);
         let offered = self.offered_tools(cx);
         let tool = target
             .as_ref()
-            .and_then(|target| self.target_tool(target, cx))
+            .and_then(|target| self.host_tool(target.host, cx))
             .filter(|tool| offered.contains(tool))
             .or_else(|| {
                 let current = self.tools.read(cx).tool();

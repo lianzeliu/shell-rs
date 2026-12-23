@@ -48,7 +48,6 @@ fn open_with(
                 Arc::new(FixedRemoteTerminalTransportProvider::new(terminals.clone())),
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                fake_local_terminals(),
                 sftp.clone(),
                 Arc::new(local.clone()),
                 Arc::new(FakeConnectionTester::default()),
@@ -1187,7 +1186,7 @@ fn dispatch(cx: &mut TestAppContext, fixture: &Fixture, action: Box<dyn gpui_kit
 /// tabs, asks about a save not on the server yet.
 #[gpui_kit::test]
 async fn files_open_remote_files_with_programs_as_sftp_tabs_do(cx: &mut TestAppContext) {
-    use shellrs::app::{CenterTab, CloseScope, CloseTabs, NewLocalTerminal};
+    use shellrs::app::{CenterTab, CloseScope, CloseTabs};
 
     let fixture = open(
         cx,
@@ -1249,11 +1248,15 @@ async fn files_open_remote_files_with_programs_as_sftp_tabs_do(cx: &mut TestAppC
     // Away in the program, another tab in front: someone changed the file
     // on the server, so the next save waits on a question, which the
     // system tells of, and a click comes back to the terminal.
-    dispatch(cx, &fixture, Box::new(NewLocalTerminal));
-    assert!(matches!(
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx)
+    });
+    assert_eq!(
         cx.update(|cx| fixture.workspace.read(cx).active_tab()),
-        Some(CenterTab::LocalTerminal(_))
-    ));
+        Some(CenterTab::Terminal(RemoteTerminalId(
+            INITIAL_STAGING_TERMINAL
+        )))
+    );
     gpui_kit::VisualTestContext::from_window(fixture.handle.into(), cx).deactivate_window();
     fixture.sftp.change_file(REMOTE_FILE, b"theirs\n");
     std::fs::write(&copy, b"text 3\n").unwrap();
@@ -1308,7 +1311,6 @@ async fn files_open_remote_files_with_programs_as_sftp_tabs_do(cx: &mut TestAppC
                 .remote_terminal(RemoteTerminalId(INITIAL_STAGING_TERMINAL))
                 .is_some()
         );
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_some());
     });
     assert!(copy.exists());
 

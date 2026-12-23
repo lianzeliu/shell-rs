@@ -1068,16 +1068,15 @@ fn batch_close_commands_take_the_tabs_around_the_clicked_one(cx: &mut TestAppCon
         })
     };
 
-    // [web-01, staging-api, web-01 · SFTP, local]
+    // [web-01, staging-api, web-01 · SFTP, settings]
     dispatch(cx, Box::new(OpenExplorer(HostId(WEB_01))));
-    dispatch(cx, Box::new(NewLocalTerminal));
+    dispatch(cx, Box::new(OpenSettings));
     cx.update(|cx| {
         let workspace = workspace.read(cx);
         assert!(workspace.explorer(ExplorerId(SFTP_TAB)).is_some());
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_some());
     });
 
-    // Right of staging-api: the SFTP and local tabs, whatever their kind.
+    // Right of staging-api: the SFTP and settings tabs, whatever their kind.
     dispatch(
         cx,
         close(terminal(INITIAL_STAGING_TERMINAL), CloseScope::Right),
@@ -1085,7 +1084,6 @@ fn batch_close_commands_take_the_tabs_around_the_clicked_one(cx: &mut TestAppCon
     cx.update(|cx| {
         let workspace = workspace.read(cx);
         assert!(workspace.explorer(ExplorerId(SFTP_TAB)).is_none());
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_none());
     });
     assert_eq!(
         open_terminals(cx),
@@ -1271,7 +1269,6 @@ fn a_problem_found_while_the_window_is_built_is_shown_once_it_is_open(cx: &mut T
                 remote,
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                fake_local_terminals(),
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
@@ -1427,39 +1424,14 @@ async fn the_tool_sidebar_goes_with_terminals_only(cx: &mut TestAppContext) {
         window.dispatch_action(Box::new(OpenSettings), cx)
     });
     assert_eq!(shown(cx), (false, false));
-    // A local terminal has the switch with 命令片段, 项目 and 文件, and no
-    // other tool; closed until opened.
+    // A terminal in front again: the switch and its sidebar return.
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
     });
-    assert_eq!(shown(cx), (true, false));
+    assert_eq!(shown(cx), (true, true));
     in_frame(cx, handle, |window, _| {
-        let projects = window.find("tool-projects").bounds();
-        let snippets = window.find("tool-snippets").bounds();
-        assert!(snippets.top() < projects.top());
-        assert!(window.try_find("tool-files").is_some());
-        assert!(window.try_find("tool-history").is_none());
-        assert!(window.try_find(("tool-sidebar-local", 1_u64)).is_none());
-    });
-    // The shortcut opens the tool shown last, 命令片段 as beside web-01;
-    // the switch, 项目.
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(ToggleToolSidebar), cx)
-    });
-    in_frame(cx, handle, |window, _| {
-        assert_eq!(
-            window.find(("tool-sidebar-local", 1_u64)).label(),
-            Some("命令片段")
-        );
-        assert_eq!(window.find("tool-snippets").checked(), Some(true));
-    });
-    in_frame(cx, handle, |window, cx| window.click("tool-projects", cx));
-    in_frame(cx, handle, |window, _| {
-        assert_eq!(
-            window.find(("tool-sidebar-local", 1_u64)).label(),
-            Some("项目")
-        );
-        assert_eq!(window.find("tool-projects").checked(), Some(true));
+        assert!(window.try_find("tool-projects").is_none());
+        assert!(window.try_find("tool-history").is_some());
     });
 
     // Its host's terminal brings it back as it was.

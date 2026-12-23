@@ -271,32 +271,49 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::time::Instant;
 
-    use portable_pty::{MasterPty, PtySize, native_pty_system};
-
     use super::*;
     use crate::host::SerialSettings;
 
     struct Line {
-        master: Box<dyn MasterPty + Send>,
+        master: std::fs::File,
         device: String,
     }
 
     fn line() -> Line {
-        let pair = native_pty_system()
-            .openpty(PtySize::default())
-            .expect("pty opens");
-        let device = pair
-            .master
-            .tty_name()
-            .expect("pty has a name")
+        use std::os::fd::{AsRawFd as _, FromRawFd as _};
+
+        let (mut master, mut slave) = (-1, -1);
+        // SAFETY: both descriptors are written by `openpty` before they
+        // are read.
+        let opened = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(opened, 0, "pty opens");
+        // SAFETY: `openpty` handed both descriptors to us.
+        let (master, slave) = unsafe {
+            (
+                std::fs::File::from_raw_fd(master),
+                std::fs::File::from_raw_fd(slave),
+            )
+        };
+        let mut name = [0 as libc::c_char; 128];
+        // SAFETY: the buffer is the call's to write, and its length is
+        // given with it.
+        let named = unsafe { libc::ttyname_r(master.as_raw_fd(), name.as_mut_ptr(), name.len()) };
+        assert_eq!(named, 0, "pty has a name");
+        // SAFETY: `ttyname_r` left a NUL-terminated name in the buffer.
+        let device = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) }
             .to_string_lossy()
             .into_owned();
         // Only the transport keeps the device open, as with a real port.
-        drop(pair.slave);
-        Line {
-            master: pair.master,
-            device,
-        }
+        drop(slave);
+        Line { master, device }
     }
 
     struct Running {
@@ -377,12 +394,12 @@ mod tests {
         let running = serve_line(&line.device);
         assert_eq!(next_event(&running), Some(TerminalTransportEvent::Started));
 
-        let mut writer = line.master.take_writer().unwrap();
+        let mut writer = line.master.try_clone().unwrap();
         writer.write_all(b"login: ").unwrap();
         writer.flush().unwrap();
         assert!(output_until(&running, "login: ").contains("login: "));
 
-        let mut reader = line.master.try_clone_reader().unwrap();
+        let mut reader = line.master.try_clone().unwrap();
         running
             .commands
             .send(TerminalTransportCommand::SendBreak)

@@ -1870,7 +1870,6 @@ fn open_workspace_recording(
                 remote.clone(),
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                fake_local_terminals(),
                 sftp.clone(),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),

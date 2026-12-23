@@ -1164,8 +1164,6 @@ mod tests {
                 TerminalTransportEvent::HostOsDetected(_)
                 | TerminalTransportEvent::Latency(_)
                 | TerminalTransportEvent::X11(_)
-                | TerminalTransportEvent::WorkingDirectory(_)
-                | TerminalTransportEvent::Replay(_)
                 | TerminalTransportEvent::Output(_) => {}
             }
         }
@@ -1281,9 +1279,7 @@ mod tests {
                 TerminalTransportEvent::Started => started = true,
                 TerminalTransportEvent::HostOsDetected(_)
                 | TerminalTransportEvent::Latency(_)
-                | TerminalTransportEvent::X11(_)
-                | TerminalTransportEvent::WorkingDirectory(_)
-                | TerminalTransportEvent::Replay(_) => {}
+                | TerminalTransportEvent::X11(_) => {}
                 TerminalTransportEvent::Output(bytes) => {
                     ready |= String::from_utf8_lossy(&bytes).contains("ready")
                 }

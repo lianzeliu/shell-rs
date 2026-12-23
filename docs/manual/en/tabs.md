@@ -15,9 +15,8 @@ Remote terminal and SFTP tabs start with the host list’s OS badge. A terminal 
 | Telnet terminal | “Send break” sends Telnet Break. “Copy IP” is available. SFTP and SSH connection logs are unavailable. |
 | Serial terminal | No “Open SFTP” or “Copy IP”. “Send break” holds the line in a break condition for about 0.3 seconds for Cisco password recovery or Linux SysRq. |
 | SFTP | Rename tab, open SFTP, copy IP or hostname, copy ID, show in host list, reconnect and view connection log. |
-| Local terminal | Rename tab and restart. |
 
-You can close the current tab, tabs to its left or right, other tabs or all tabs. “Rename tab…” lasts until you quit. Leave it blank to restore the host name, “host name · SFTP”, or for a terminal opened with ⌘T the title its shell sets. For a terminal in Projects, it renames it there, and the name stays.
+You can close the current tab, tabs to its left or right, other tabs or all tabs. “Rename tab…” lasts until you quit. Leave it blank to restore the host name, “host name · SFTP”.
 
 **Duplicating a session**
 
@@ -33,7 +32,7 @@ SSH round-trip latency updates every 5 seconds on running remote terminals and c
 
 ## Confirm before closing tabs
 
-When closing a local terminal, remote terminal or SFTP tab with ×, middle-click, ⌘W (Ctrl+Shift+W on Windows and Linux) or the tab menu, confirm “Close ‘web-01’?” with “Close”. Closing several tabs prompts once.
+When closing a remote terminal or SFTP tab with ×, middle-click, ⌘W (Ctrl+Shift+W on Windows and Linux) or the tab menu, confirm “Close ‘web-01’?” with “Close”. Closing several tabs prompts once.
 
 Disconnected tabs also prompt unless you press Space in a disconnected remote terminal. Settings and editor tabs are unaffected.
 
@@ -43,7 +42,7 @@ To skip the question, turn off “Confirm before closing tabs” under “Settin
 
 Press ⌘⇧E (Ctrl+Shift+E on Windows and Linux) or choose “Compose pane” from a terminal’s context menu. A single pane below the terminals spans the space between the sidebars. Drag its top edge to resize it.
 
-**Check the target in the title before sending**, for example “Compose · web-01”. The pane follows the active local or remote terminal, like the right sidebar and status bar. In a split, the last terminal you clicked or switched to receives the input. Commands append to existing input.
+**Check the target in the title before sending**, for example “Compose · web-01”. The pane follows the active terminal, like the right sidebar and status bar. In a split, the last terminal you clicked or switched to receives the input. Commands append to existing input.
 
 | Action | Result |
 | --- | --- |
@@ -62,7 +61,7 @@ Elsewhere, ↑ and ↓ move the cursor. Edits to recalled commands last until yo
 
 ## Broadcast input
 
-Broadcast commands to several local or remote terminals at once. **With “Sync keys” on, even passwords you type reach all checked terminals.** Check the targets and any existing input first.
+Broadcast commands to several remote terminals at once. **With “Sync keys” on, even passwords you type reach all checked terminals.** Check the targets and any existing input first.
 
 1. Click “Broadcast input” at the left of the tab bar. Unchecked boxes appear before terminal icons. Icons still show connection status.
 2. Check at least two connected terminals. They appear in selection order, two side by side or three to four in a two-by-two grid. Larger selections extend the grid.

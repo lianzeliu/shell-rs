@@ -16,9 +16,8 @@ use crate::secrets::{SecretRef, SharedSecretStore};
 use super::{
     ApplyError, BookmarkSide, CredentialDraft, CredentialId, ErrorMessage as _, GroupDraft,
     GroupId, GroupPlan, HostData, HostDatabase, HostDraft, HostEvent, HostId, HostNode, HostOs,
-    NodeDrop, SavedTerminalId, SavedTerminalTab, SecretJob, SecretWork, SecretsWritten,
-    SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId, SnippetNode,
-    SshLink, SyncExport, TerminalDrop, TerminalGroupId, TerminalNode,
+    NodeDrop, SecretJob, SecretWork, SecretsWritten, SnippetCategoryDraft, SnippetCategoryId,
+    SnippetDraft, SnippetDrop, SnippetId, SnippetNode, SshLink, SyncExport,
 };
 
 /// The single source of truth for hosts and everything kept with them (see
@@ -100,11 +99,6 @@ impl HostStore {
         Self::new(self.data.with_key_dir(dir))
     }
 
-    /// Keep the saved terminals' output in `dir`.
-    pub fn with_terminal_output_dir(self, dir: impl Into<PathBuf>) -> Self {
-        Self::new(self.data.with_terminal_output_dir(dir))
-    }
-
     /// See [`HostData::adopt_moved_keys`]; says what could not be saved.
     pub fn adopt_moved_keys(&mut self) -> Option<SharedString> {
         self.data
@@ -159,15 +153,6 @@ impl HostStore {
         fn set_host_history_file(id: HostId, file: Option<SharedString>) -> bool;
         fn allow_legacy_algorithms(id: HostId) -> bool;
         fn save_secret(secret: SecretRef, value: Option<String>);
-        fn insert_terminal_group(name: SharedString) -> TerminalGroupId;
-        fn rename_terminal_group(id: TerminalGroupId, name: SharedString) -> bool;
-        fn set_terminal_group_expanded(id: TerminalGroupId, expanded: bool) -> bool;
-        fn remove_terminal_group(id: TerminalGroupId) -> Vec<SavedTerminalId>;
-        fn set_saved_terminal_directory(id: SavedTerminalId, directory: String) -> bool;
-        fn set_saved_terminal_title(id: SavedTerminalId, title: SharedString) -> bool;
-        fn remove_saved_terminal(id: SavedTerminalId) -> bool;
-        fn move_terminal_node(source: TerminalNode, drop: TerminalDrop) -> bool;
-        fn set_saved_terminal_tabs(tabs: Vec<SavedTerminalTab>);
         fn insert_snippet(draft: SnippetDraft) -> SnippetId;
         fn update_snippet(id: SnippetId, draft: SnippetDraft) -> bool;
         fn remove_snippet(id: SnippetId) -> bool;
@@ -204,58 +189,6 @@ impl HostStore {
         let copy = self.data.duplicate(id, name);
         self.settle(cx);
         copy
-    }
-
-    /// Keep a new terminal in `group`, or at the top, named after the group
-    /// (`shellrs 2`, or `终端 2` at the top) and starting in `directory`.
-    /// `None` when the group is gone.
-    pub fn insert_saved_terminal(
-        &mut self,
-        group: Option<TerminalGroupId>,
-        directory: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> Option<SavedTerminalId> {
-        let id = self
-            .data
-            .insert_saved_terminal(group, directory, &t!("host.saved_terminal.name"));
-        self.settle(cx);
-        id
-    }
-
-    pub fn insert_saved_terminal_unnotified(
-        &mut self,
-        group: Option<TerminalGroupId>,
-        directory: Option<String>,
-    ) -> Option<SavedTerminalId> {
-        self.data.insert_saved_terminal_unnotified(
-            group,
-            directory,
-            &t!("host.saved_terminal.name"),
-        )
-    }
-
-    /// Name a terminal by hand, or with `None` give it a name of its group's
-    /// again (`shellrs 3`), which gives way to the titles of its tab.
-    pub fn rename_saved_terminal(
-        &mut self,
-        id: SavedTerminalId,
-        name: Option<SharedString>,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let renamed = self
-            .data
-            .rename_saved_terminal(id, name, &t!("host.saved_terminal.name"));
-        self.settle(cx);
-        renamed
-    }
-
-    pub fn rename_saved_terminal_unnotified(
-        &mut self,
-        id: SavedTerminalId,
-        name: Option<SharedString>,
-    ) -> bool {
-        self.data
-            .rename_saved_terminal_unnotified(id, name, &t!("host.saved_terminal.name"))
     }
 
     /// [`HostData::save_secret`], for a caller that has to know how it went:

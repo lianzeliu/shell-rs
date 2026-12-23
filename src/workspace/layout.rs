@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use crate::host::ConnectionState;
-use crate::terminal::{LocalTerminalId, RemoteTerminalId};
+use crate::terminal::RemoteTerminalId;
 
 /// A page of the right sidebar. 主机 is its fixed page; 工具 and 凭据
 /// come from the icon switch at the window's edge. Every other page
@@ -37,13 +37,6 @@ impl RightPage {
     }
 }
 
-/// The terminal the left file sidebar follows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FileTarget {
-    Remote(RemoteTerminalId),
-    Local(LocalTerminalId),
-}
-
 /// Why the left file sidebar has no files to show. Each reads as its own
 /// sentence in the sidebar; none of them is an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,8 +52,6 @@ pub(super) enum FileEmpty {
     /// An SFTP tab is in front and its host has no terminal: the files are
     /// the tab itself, in the center.
     SftpTab,
-    /// A local terminal whose files could not be made.
-    LocalUnavailable,
 }
 
 impl FileEmpty {
@@ -82,7 +73,6 @@ impl FileEmpty {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FrontTab {
     Remote(RemoteTerminalId),
-    Local(LocalTerminalId),
     /// An SFTP tab or a remote file's editor, and a terminal of the same
     /// host when one is open: the files follow that terminal, never
     /// another host's.
@@ -99,13 +89,12 @@ pub(super) enum FrontTab {
 /// such terminal, with one that shows in a split (`visible`).
 pub(super) fn choose_file_target(
     front: FrontTab,
-    last: Option<FileTarget>,
-    visible: Option<FileTarget>,
-) -> Result<FileTarget, FileEmpty> {
+    last: Option<RemoteTerminalId>,
+    visible: Option<RemoteTerminalId>,
+) -> Result<RemoteTerminalId, FileEmpty> {
     match front {
-        FrontTab::Remote(id) => Ok(FileTarget::Remote(id)),
-        FrontTab::Local(id) => Ok(FileTarget::Local(id)),
-        FrontTab::HostFiles(Some(id)) => Ok(FileTarget::Remote(id)),
+        FrontTab::Remote(id) => Ok(id),
+        FrontTab::HostFiles(Some(id)) => Ok(id),
         FrontTab::HostFiles(None) => Err(FileEmpty::SftpTab),
         FrontTab::Other => last.or(visible).ok_or(FileEmpty::NoSession),
     }
@@ -134,8 +123,8 @@ pub(super) fn connected_for(elapsed: Duration) -> (u64, u64, u64) {
 mod tests {
     use super::*;
 
-    fn remote(id: u64) -> FileTarget {
-        FileTarget::Remote(RemoteTerminalId(id))
+    fn remote(id: u64) -> RemoteTerminalId {
+        RemoteTerminalId(id)
     }
 
     #[test]
@@ -143,14 +132,6 @@ mod tests {
         assert_eq!(
             choose_file_target(FrontTab::Remote(RemoteTerminalId(2)), Some(remote(1)), None),
             Ok(remote(2))
-        );
-        assert_eq!(
-            choose_file_target(
-                FrontTab::Local(LocalTerminalId(3)),
-                Some(remote(1)),
-                Some(remote(2))
-            ),
-            Ok(FileTarget::Local(LocalTerminalId(3)))
         );
     }
 

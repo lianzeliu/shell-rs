@@ -1,152 +1,30 @@
-//! Terminals: local terminals, keys and input, selection, find, clearing,
-//! the font and the size, links, the mouse for programs and their copies.
-
-use std::path::PathBuf;
+//! Terminals: keys and input, selection, find, clearing, the font and
+//! the size, links, the mouse for programs and their copies.
 
 use crate::support::*;
 use gpui_kit::test::ClickOptions;
 use shellrs::app::{
-    CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RenameLocalTerminal,
-    RestartLocalTerminal, SelectAllTerminal, Shortcut, ShowConnectionLog, StopRecordingTerminal,
+    CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, SelectAllTerminal,
+    Shortcut, ShowConnectionLog, StopRecordingTerminal,
 };
 use shellrs::terminal::ClickAction;
 
+/// A workspace whose seeded terminals run on `factory`.
 fn open_workspace_with_factory(
     cx: &mut TestAppContext,
     factory: Arc<FakeTerminalFactory>,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
-    open_workspace_with_local_terminals(
-        cx,
-        Arc::new(FixedLocalTerminalTransportProvider::new(factory)),
-        size(px(1280.), px(800.)),
-    )
-}
-
-/// With `local` asked for each local terminal's start.
-fn open_workspace_with_local_terminals(
-    cx: &mut TestAppContext,
-    local: Arc<FixedLocalTerminalTransportProvider>,
-    window_size: gpui_kit::Size<gpui_kit::Pixels>,
-) -> (WindowHandle<Root>, Entity<Workspace>) {
-    init_app(cx);
-    // Dialogs still, as in every fixture: see `open_workspace_with_tester`.
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let mut workspace = None;
-    let handle = cx.open_window(window_size, |window, cx| {
-        let store = cx.new(|_| HostStore::seed());
-        let remote = Arc::new(FixedRemoteTerminalTransportProvider::new(Arc::new(
-            FakeTerminalFactory::default(),
-        )));
-        let view = cx.new(|cx| {
-            Workspace::new_with_services(
-                store,
-                cx.new(|_| settings_store()),
-                remote,
-                fake_telnet_terminals(),
-                fake_serial_terminals(),
-                local.clone(),
-                Arc::new(FakeSftpProvider::default()),
-                Arc::new(FakeLocalDirectory::default()),
-                Arc::new(FakeConnectionTester::default()),
-                window,
-                cx,
-            )
-        });
-        workspace = Some(view.clone());
-        Root::new(view, window, cx)
-    });
-    (handle, workspace.expect("workspace created"))
-}
-
-#[gpui_kit::test]
-async fn creates_independent_local_terminals_from_button_and_shortcut(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_workspace_with_factory(cx, factory.clone());
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .map(|element| element.label() == Some("运行中 本地终端"))
-            .unwrap_or(false)
-    })
-    .await;
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.find(("local-terminal", 1_u64)).visible());
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
-        // Elsewhere Ctrl+T is the shell's in a terminal.
-        #[cfg(target_os = "macos")]
-        window.press("cmd-t", cx);
-        #[cfg(not(target_os = "macos"))]
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .map(|element| element.label() == Some("运行中 本地终端"))
-            .unwrap_or(false)
-            && window.try_find(("local-terminal", 2_u64)).is_some()
-    })
-    .await;
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.find(("local-terminal", 2_u64)).visible());
-        assert_eq!(
-            window.find("status-connection").label(),
-            Some("运行中 本地终端")
-        );
-        window.click(("close-local-terminal", 2_u64), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find(("local-terminal", 2_u64)).is_none());
-        assert!(window.find(("local-terminal", 1_u64)).visible());
-    })
-    .unwrap();
-
-    cx.update(|cx| {
-        let workspace = workspace.read(cx);
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_some());
-        assert!(workspace.local_terminal(LocalTerminalId(2)).is_none());
-        assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
-    });
+    open_workspace_with_remote_factory(cx, HostStore::seed(), factory)
 }
 
 #[gpui_kit::test]
 async fn tab_keys_are_sent_to_the_focused_terminal(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_workspace_with_factory(cx, factory.clone());
+    let (handle, _) = open_running_terminal(cx, factory.clone()).await;
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("运行中 本地终端"))
-    })
-    .await;
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         window.press("tab", cx);
         window.press("shift-tab", cx);
     })
@@ -158,7 +36,7 @@ async fn tab_keys_are_sent_to_the_focused_terminal(cx: &mut TestAppContext) {
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
     })
     .unwrap();
 }
@@ -167,14 +45,14 @@ async fn tab_keys_are_sent_to_the_focused_terminal(cx: &mut TestAppContext) {
 async fn ctrl_with_a_letter_is_the_shells_in_a_terminal(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
     let (handle, workspace) = open_workspace_with_factory(cx, factory.clone());
-    // 新建本地终端 on Ctrl+T, its key on Windows and Linux before issue #163.
+    // 复制会话 on Ctrl+T, a plain Ctrl and a letter.
     cx.update(|cx| {
         let settings = workspace.read(cx).settings().clone();
         settings.update(cx, |store, cx| {
             store.update(
                 |settings| {
                     settings.shortcuts.set(
-                        Shortcut::find("new-local-terminal").unwrap(),
+                        Shortcut::find("duplicate-terminal").unwrap(),
                         "ctrl-t".into(),
                     )
                 },
@@ -182,22 +60,20 @@ async fn ctrl_with_a_letter_is_the_shells_in_a_terminal(cx: &mut TestAppContext)
             )
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
         window
             .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("运行中 本地终端"))
+            .is_some_and(|element| element.label() == Some("已连接 web-01"))
     })
     .await;
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", INITIAL_WEB_TERMINAL), cx);
+    });
 
     // In the terminal it goes to the shell, as tmux's Ctrl+B would.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         window.press("ctrl-t", cx);
     })
     .unwrap();
@@ -209,7 +85,7 @@ async fn ctrl_with_a_letter_is_the_shells_in_a_terminal(cx: &mut TestAppContext)
     assert!(cx.update(|cx| {
         workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(2))
+            .remote_terminal(RemoteTerminalId(FIRST_NEW_TERMINAL))
             .is_none()
     }));
 
@@ -229,32 +105,9 @@ async fn ctrl_with_a_letter_is_the_shells_in_a_terminal(cx: &mut TestAppContext)
     assert!(cx.update(|cx| {
         workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(2))
+            .remote_terminal(RemoteTerminalId(FIRST_NEW_TERMINAL))
             .is_some()
     }));
-}
-
-/// 新建本地终端's own key opens another from a terminal (issue #163): ⌘T,
-/// and Ctrl+Shift+T elsewhere, as Windows Terminal's new tab.
-#[gpui_kit::test]
-async fn a_local_terminal_opens_another_with_the_default_key(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
-    let keys = Shortcut::find("new-local-terminal").unwrap().default_keys();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
-        window.press(keys, cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(cx.update(|cx| {
-        workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(2))
-            .is_some()
-    }));
-    assert_eq!(factory.written_text(), "", "nothing reached the shell");
 }
 
 /// 快速连接's key opens it from a terminal too: ⌘P, and Ctrl+Shift+P
@@ -262,11 +115,11 @@ async fn a_local_terminal_opens_another_with_the_default_key(cx: &mut TestAppCon
 #[gpui_kit::test]
 async fn quick_connect_opens_from_a_terminal_with_its_default_key(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, _) = open_running_terminal(cx, factory.clone()).await;
     let keys = Shortcut::find("quick-connect").unwrap().default_keys();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         assert!(window.try_find("quick-connect").is_none());
         window.press(keys, cx);
     })
@@ -287,7 +140,7 @@ async fn quick_connect_opens_from_a_terminal_with_its_default_key(cx: &mut TestA
 #[gpui_kit::test]
 async fn function_keys_reach_the_program_unless_find_or_paste_take_them(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     // 查找下一个 as on Windows and Linux.
     cx.update(|cx| {
         let settings = workspace.read(cx).settings().clone();
@@ -305,7 +158,7 @@ async fn function_keys_reach_the_program_unless_find_or_paste_take_them(cx: &mut
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         window.press("shift-f5", cx);
         window.press("f3", cx);
         window.press("shift-insert", cx);
@@ -344,9 +197,9 @@ async fn function_keys_reach_the_program_unless_find_or_paste_take_them(cx: &mut
 #[gpui_kit::test]
 async fn a_paste_shows_its_character_count_briefly(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::printing("\x1b[?2004h$ "));
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        local_screen(&workspace, cx).contains('$')
+        terminal_screen(&workspace, cx).contains('$')
     })
     .await;
     cx.update(|cx| {
@@ -354,7 +207,7 @@ async fn a_paste_shows_its_character_count_briefly(cx: &mut TestAppContext) {
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         window.dispatch_action(Box::new(PasteTerminal), cx);
     })
     .unwrap();
@@ -375,64 +228,13 @@ async fn a_paste_shows_its_character_count_briefly(cx: &mut TestAppContext) {
     .await;
 }
 
-/// Files dropped on a local terminal paste their paths, as Terminal.app
-/// does (issue #181): each one word to the shell, with a space after each,
-/// as a paste, from which Claude Code reads an image. The terminal takes
-/// the focus, so typing goes on there.
-#[gpui_kit::test]
-async fn files_dropped_on_a_local_terminal_paste_their_paths(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::printing("\x1b[?2004h$ "));
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        local_screen(&workspace, cx).contains('$')
-    })
-    .await;
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click("host-search", cx);
-        assert_ne!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
-        let position = window.find(("local-terminal", 1_u64)).bounds().center();
-        let paths = gpui_kit::ExternalPaths(
-            vec![
-                PathBuf::from("/Users/me/截图 1.png"),
-                PathBuf::from("/tmp/notes.txt"),
-            ]
-            .into(),
-        );
-        window.dispatch_event(
-            gpui_kit::FileDropEvent::Entered { position, paths }.to_platform_input(),
-            cx,
-        );
-        window.dispatch_event(
-            gpui_kit::FileDropEvent::Submit { position }.to_platform_input(),
-            cx,
-        );
-    })
-    .unwrap();
-    let typed = if cfg!(windows) {
-        r#""/Users/me/截图 1.png" /tmp/notes.txt "#
-    } else {
-        r"/Users/me/截图\ 1.png /tmp/notes.txt "
-    };
-    let pasted = format!("\x1b[200~{typed}\x1b[201~");
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
-        factory.written_text() == pasted
-    })
-    .await;
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
-    })
-    .unwrap();
-}
-
 /// With only an image on the clipboard, 粘贴 presses Ctrl+V for the program
 /// (issue #181): Claude Code and Codex read the image from the clipboard
 /// themselves. Text still pastes as text.
 #[gpui_kit::test]
 async fn pasting_an_image_presses_ctrl_v_for_the_program(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, _) = open_running_terminal(cx, factory.clone()).await;
     let keys = Shortcut::find("terminal-paste").unwrap().default_keys();
     let paste = |cx: &mut TestAppContext, item: ClipboardItem| {
         cx.write_to_clipboard(item);
@@ -462,10 +264,10 @@ async fn pasting_an_image_presses_ctrl_v_for_the_program(cx: &mut TestAppContext
 #[gpui_kit::test]
 async fn ctrl_insert_copies_the_selection_or_reaches_the_program(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("会议纪要")
+        terminal_screen(&workspace, cx).contains("会议纪要")
     })
     .await;
     let clipboard = |cx: &mut TestAppContext| {
@@ -474,7 +276,7 @@ async fn ctrl_insert_copies_the_selection_or_reaches_the_program(cx: &mut TestAp
     let press = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+            assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
             window.press("ctrl-insert", cx);
         })
         .unwrap();
@@ -520,294 +322,6 @@ async fn ctrl_insert_copies_the_selection_or_reaches_the_program(cx: &mut TestAp
         clipboard(cx).as_deref(),
         Some("run:1$ alpha.txt 会议纪要.md")
     );
-}
-
-#[gpui_kit::test]
-async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext) {
-    let local = fake_local_terminals();
-    // Tall enough for the whole of 终端, whose groups the page's list
-    // draws only near the view.
-    let (handle, workspace) =
-        open_workspace_with_local_terminals(cx, local.clone(), size(px(1280.), px(2400.)));
-    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
-
-    // Until one is named, the system's default shell.
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
-    });
-    assert_eq!(local.shells(), [LocalShell::default()]);
-
-    // 终端 › 本地终端, the page's last group: the field is empty, and what
-    // is typed in it is the setting at once.
-    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-1", cx)
-    });
-    in_frame(cx, handle, |window, cx| {
-        // The field runs across the row under its title, 选择文件… at its
-        // end, inside the page.
-        let field = window.find("local-shell").bounds();
-        let choose = window.find("browse-local-shell").bounds();
-        let page = window.find("settings").bounds();
-        assert!(
-            field.size.width > page.size.width / 2.,
-            "{field:?} in {page:?}"
-        );
-        assert!(field.right() <= choose.left() && choose.right() <= page.right());
-        assert_eq!(window.find("local-shell").value(), Some(""));
-        window.click("local-shell", cx);
-        window.input("/bin/bash -l ", cx);
-    });
-    let shell =
-        |cx: &mut TestAppContext| cx.update(|cx| settings.read(cx).settings().local_terminal.shell);
-    assert_eq!(shell(cx).as_deref(), Some("/bin/bash -l"));
-    in_frame(cx, handle, |window, _| {
-        // The blank typed last stays in the field, ready for what follows.
-        assert_eq!(window.find("local-shell").value(), Some("/bin/bash -l "));
-    });
-
-    // The open terminal takes it when it restarts, a new one at once.
-    in_frame(cx, handle, |window, cx| {
-        window.click(("local-terminal-tab", 1_u64), cx)
-    });
-    // 重新启动, from the tab's menu.
-    dispatch_from_workspace(cx, handle, RestartLocalTerminal(LocalTerminalId(1)));
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
-    });
-    let bash = LocalShell::new("/bin/bash -l");
-    assert_eq!(
-        local.shells(),
-        [LocalShell::default(), bash.clone(), bash.clone()]
-    );
-
-    // Set back elsewhere (重置, the file read anew), the field follows.
-    settings.update(cx, |store, cx| {
-        store.update(|settings| settings.local_terminal.shell = None, cx)
-    });
-    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
-    in_frame(cx, handle, |window, _| {
-        assert_eq!(window.find("local-shell").value(), Some(""));
-    });
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
-    });
-    assert_eq!(local.shells().last(), Some(&LocalShell::default()));
-}
-
-#[gpui_kit::test]
-async fn exited_local_terminal_keeps_its_tab_and_restarts_fresh(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::exit_first());
-    let (handle, workspace) = open_workspace_with_factory(cx, factory.clone());
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find(("local-terminal-exit", 1_u64)).is_some()
-    })
-    .await;
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.find(("local-terminal", 1_u64)).visible());
-        assert!(window.find(("local-terminal-exit", 1_u64)).visible());
-        window.click(("local-terminal", 1_u64), cx);
-        window.press("enter", cx);
-        assert_eq!(
-            factory.starts(),
-            1,
-            "local shells do not opt into SSH reconnect"
-        );
-        assert!(!local_screen(&workspace, cx).contains("按 Enter 重新连接"));
-        cx.write_to_clipboard(ClipboardItem::new_string("退出后不可粘贴".into()));
-        #[cfg(target_os = "macos")]
-        window.press("cmd-v", cx);
-        #[cfg(not(target_os = "macos"))]
-        window.press("ctrl-shift-v", cx);
-        assert!(factory.written_text().is_empty());
-
-        let bounds = window.find(("local-terminal", 1_u64)).bounds();
-        window.drag(
-            point(bounds.left() + px(1.), bounds.top() + px(8.)),
-            point(bounds.right() - px(1.), bounds.top() + px(8.)),
-            cx,
-        );
-        #[cfg(target_os = "macos")]
-        window.press("cmd-c", cx);
-        #[cfg(not(target_os = "macos"))]
-        window.press("ctrl-shift-c", cx);
-        assert_eq!(
-            cx.read_from_clipboard().and_then(|item| item.text()),
-            Some("run:1$ alpha.txt 会议纪要.md".into())
-        );
-        window.click(("restart-local-terminal", 1_u64), cx);
-    })
-    .unwrap();
-
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find(("local-terminal-exit", 1_u64)).is_none()
-            && window
-                .try_find("status-connection")
-                .map(|element| element.label() == Some("运行中 本地终端"))
-                .unwrap_or(false)
-    })
-    .await;
-
-    cx.update(|cx| {
-        let panel = workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .unwrap()
-            .clone();
-        assert_eq!(
-            panel.read(cx).status(cx).lifecycle(),
-            &TerminalLifecycle::Running
-        );
-        assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
-    });
-}
-
-#[gpui_kit::test]
-async fn a_plain_local_terminal_tab_can_be_renamed_and_go_back(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_running_local_terminal(cx, factory).await;
-    let tab = ("local-terminal-tab", 1_u64);
-    let rename = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.click(("local-terminal", 1_u64), cx);
-            window.dispatch_action(Box::new(RenameLocalTerminal(LocalTerminalId(1))), cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-    };
-    let before = cx
-        .update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.find(tab).label().map(str::to_owned)
-        })
-        .unwrap();
-
-    rename(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("tab-name").value(), before.as_deref());
-        // The title comes focused and selected: typing replaces it.
-        window.input("构建", cx);
-        window.click("commit", cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find("commit").is_none()
-    })
-    .await;
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find(tab).label(), Some("构建"));
-    })
-    .unwrap();
-
-    // Clearing the field gives the tab back to the shell's title.
-    rename(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click("tab-name", cx);
-        window.press("secondary-a", cx);
-        window.press("backspace", cx);
-        window.click("commit", cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find("commit").is_none()
-    })
-    .await;
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find(tab).label().map(str::to_owned), before);
-    })
-    .unwrap();
-}
-
-/// Saved as it was, the title is still the shell's: the tab goes on
-/// following it.
-#[gpui_kit::test]
-async fn a_local_terminal_tab_saved_unchanged_still_follows_the_shell(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_running_local_terminal(cx, factory).await;
-    let wait_for_title = async |cx: &mut TestAppContext, title: &str| {
-        cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
-            window.render_frame(cx);
-            window.find(("local-terminal-tab", 1_u64)).label() == Some(title)
-        })
-        .await;
-    };
-    wait_for_title(cx, "测试终端 1").await;
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("local-terminal", 1_u64), cx);
-        window.dispatch_action(Box::new(RenameLocalTerminal(LocalTerminalId(1))), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("tab-name").value(), Some("测试终端 1"));
-        window.click("commit", cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find("commit").is_none()
-    })
-    .await;
-
-    // Started again, the shell titles itself anew.
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("local-terminal", 1_u64), cx);
-        window.dispatch_action(Box::new(RestartLocalTerminal(LocalTerminalId(1))), cx);
-    })
-    .unwrap();
-    wait_for_title(cx, "测试终端 2").await;
-}
-
-#[gpui_kit::test]
-async fn local_terminal_start_failure_is_kept_with_a_chinese_error(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::fail_first());
-    let (handle, workspace) = open_workspace_with_factory(cx, factory);
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window.try_find(("local-terminal-exit", 1_u64)).is_some()
-    })
-    .await;
-
-    cx.update(|cx| {
-        let panel = workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .unwrap()
-            .clone();
-        assert!(matches!(
-            panel.read(cx).status(cx).lifecycle(),
-            TerminalLifecycle::Failed(error) if error.contains("测试启动失败")
-        ));
-        assert!(
-            panel
-                .read(cx)
-                .terminal()
-                .read(cx)
-                .screen_text(cx)
-                .contains("终端错误：测试启动失败")
-        );
-    });
 }
 
 /// 启用 X11 转发 without an X server to reach: the user hears once a
@@ -966,24 +480,12 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
     cx: &mut TestAppContext,
 ) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_workspace_with_factory(cx, factory);
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("运行中 本地终端"))
-    })
-    .await;
+    let (handle, _) = open_running_terminal(cx, factory).await;
 
     cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("原剪贴板".into())));
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.right_click(("local-terminal", 1_u64), cx);
+        window.right_click(("terminal", 1_u64), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -1004,7 +506,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        let bounds = window.find(("local-terminal", 1_u64)).bounds();
+        let bounds = window.find(("terminal", 1_u64)).bounds();
         let from = point(bounds.left() + px(1.), bounds.top() + px(8.));
         let to = point(bounds.right() - px(1.), bounds.top() + px(8.));
         window.drag(from, to, cx);
@@ -1022,7 +524,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
             Some("run:1$ alpha.txt 会议纪要.md".into())
         );
 
-        window.right_click(("local-terminal", 1_u64), cx);
+        window.right_click(("terminal", 1_u64), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -1031,7 +533,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
         window.render_frame(cx);
         let mut popup = window.within("popup-menu");
         assert_eq!(popup.find(0_usize).label(), Some("复制"));
-        assert_eq!(popup.find(1_usize).label(), Some("粘贴"));
+        assert_eq!(popup.find(3_usize).label(), Some("粘贴"));
         popup.click(0_usize, cx);
     })
     .unwrap();
@@ -1039,7 +541,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        let bounds = window.find(("local-terminal", 1_u64)).bounds();
+        let bounds = window.find(("terminal", 1_u64)).bounds();
         let from = point(bounds.left() + px(100.), bounds.top() + px(8.));
         let outside = point(px(20.), bounds.top() + px(8.));
         let to = point(bounds.right() - px(1.), bounds.top() + px(8.));
@@ -1072,7 +574,7 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
             cx.read_from_clipboard().and_then(|item| item.text()),
             Some(selection_after_release)
         );
-        window.click(("close-local-terminal", 1_u64), cx);
+        window.click(("close-terminal", 1_u64), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -1081,11 +583,11 @@ async fn terminal_selection_copies_only_on_command_and_finishes_outside_view(
 #[gpui_kit::test]
 async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory).await;
+    let (handle, workspace) = open_running_terminal(cx, factory).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("会议纪要")
+        terminal_screen(&workspace, cx).contains("会议纪要")
     })
     .await;
 
@@ -1118,12 +620,12 @@ async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut Te
         )
     });
     in_frame(cx, handle, |window, cx| {
-        window.click(("local-terminal-tab", 1_u64), cx)
+        window.click(("terminal-tab", 1_u64), cx)
     });
 
     cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("原剪贴板".into())));
     in_frame(cx, handle, |window, cx| {
-        let bounds = window.find(("local-terminal", 1_u64)).bounds();
+        let bounds = window.find(("terminal", 1_u64)).bounds();
         let from = point(bounds.left() + px(1.), bounds.top() + px(8.));
         let to = point(bounds.right() - px(1.), bounds.top() + px(8.));
         // A click selects nothing, and the clipboard keeps what it had.
@@ -1182,7 +684,7 @@ async fn select_all_takes_the_scrollback_too(cx: &mut TestAppContext) {
     let printed: &'static str = Box::leak(format!("{}\r\n", lines.join("\r\n")).into_boxed_str());
     let (handle, workspace, _) = terminal_printing(cx, printed, "第 80 行").await;
     assert!(
-        !cx.update(|cx| local_screen(&workspace, cx))
+        !cx.update(|cx| terminal_screen(&workspace, cx))
             .contains("第 1 行")
     );
     let everything = format!("run:1$ alpha.txt 会议纪要.md\n{}", lines.join("\n"));
@@ -1291,7 +793,7 @@ async fn a_remote_terminal_tabs_menu_copies_the_host_id_after_the_address(cx: &m
 #[gpui_kit::test]
 async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
     let right_click = |cx: &mut TestAppContext, action: ClickAction, clipboard: &str| {
         cx.update(|cx| {
@@ -1304,7 +806,7 @@ async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext)
             cx.write_to_clipboard(ClipboardItem::new_string(clipboard.into()));
         });
         in_frame(cx, handle, |window, cx| {
-            window.right_click(("local-terminal", 1_u64), cx)
+            window.right_click(("terminal", 1_u64), cx)
         });
         in_frame(cx, handle, |window, _| {
             assert!(window.try_find("popup-menu").is_none())
@@ -1323,7 +825,7 @@ async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext)
 #[gpui_kit::test]
 async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
     let middle_click = |cx: &mut TestAppContext, action: ClickAction, clipboard: &str| {
         cx.update(|cx| {
@@ -1337,7 +839,7 @@ async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext
         });
         in_frame(cx, handle, |window, cx| {
             window.click_with_options(
-                ("local-terminal", 1_u64),
+                ("terminal", 1_u64),
                 ClickOptions::new().with_button(MouseButton::Middle),
                 cx,
             )
@@ -1359,19 +861,7 @@ async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext
 #[gpui_kit::test]
 async fn cjk_input_is_sent_once_and_resize_commands_are_deduplicated(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_workspace_with_factory(cx, factory.clone());
-
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
-        window
-            .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("运行中 本地终端"))
-    })
-    .await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -1386,8 +876,8 @@ async fn cjk_input_is_sent_once_and_resize_commands_are_deduplicated(cx: &mut Te
     cx.update(|cx| {
         let terminal = workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .expect("local terminal exists")
+            .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+            .expect("terminal exists")
             .read(cx)
             .terminal()
             .clone();
@@ -1403,23 +893,22 @@ async fn cjk_input_is_sent_once_and_resize_commands_are_deduplicated(cx: &mut Te
     assert!(resizes.windows(2).all(|sizes| sizes[0] != sizes[1]));
 }
 
-/// Open a local terminal on `factory` and wait for the fake shell's banner.
-async fn open_running_local_terminal(
+/// The seeded web-01 terminal on `factory`, in front and focused, its
+/// fake shell's banner up.
+async fn open_running_terminal(
     cx: &mut TestAppContext,
     factory: Arc<FakeTerminalFactory>,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
     let (handle, workspace) = open_workspace_with_factory(cx, factory);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
         window
             .try_find("status-connection")
-            .is_some_and(|element| element.label() == Some("运行中 本地终端"))
+            .is_some_and(|element| element.label() == Some("已连接 web-01"))
     })
     .await;
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", INITIAL_WEB_TERMINAL), cx);
+    });
     (handle, workspace)
 }
 
@@ -1438,7 +927,7 @@ fn last_cell_height(factory: &FakeTerminalFactory) -> Option<u16> {
 #[gpui_kit::test]
 async fn the_terminal_font_setting_reaches_open_terminals_and_the_preview(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
 
     // The defaults keep the 20 px rows terminals had before the setting.
@@ -1530,11 +1019,11 @@ async fn the_terminal_font_setting_reaches_open_terminals_and_the_preview(cx: &m
     .unwrap();
 }
 
-fn local_screen(workspace: &Entity<Workspace>, cx: &App) -> String {
+fn terminal_screen(workspace: &Entity<Workspace>, cx: &App) -> String {
     workspace
         .read(cx)
-        .local_terminal(LocalTerminalId(1))
-        .expect("local terminal exists")
+        .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+        .expect("terminal exists")
         .read(cx)
         .terminal()
         .read(cx)
@@ -1554,7 +1043,7 @@ async fn wait_for_find_count(cx: &mut TestAppContext, handle: WindowHandle<Root>
 #[gpui_kit::test]
 async fn find_highlights_matches_and_steps_between_them(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     // The banner holds one 「alpha」; the fake shell echoes two more.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -1562,7 +1051,7 @@ async fn find_highlights_matches_and_steps_between_them(cx: &mut TestAppContext)
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        local_screen(&workspace, cx).matches("alpha").count() == 3
+        terminal_screen(&workspace, cx).matches("alpha").count() == 3
     })
     .await;
 
@@ -1630,7 +1119,7 @@ async fn find_highlights_matches_and_steps_between_them(cx: &mut TestAppContext)
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("terminal-find").is_none());
-        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        assert_eq!(window.find(("terminal", 1_u64)).focused(), Some(true));
         window.input("!", cx);
     })
     .unwrap();
@@ -1645,7 +1134,7 @@ async fn find_highlights_matches_and_steps_between_them(cx: &mut TestAppContext)
 #[gpui_kit::test]
 async fn an_open_find_bar_follows_the_interface_language(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         window.dispatch_action(Box::new(FindInTerminal), cx);
@@ -1673,8 +1162,8 @@ async fn an_open_find_bar_follows_the_interface_language(cx: &mut TestAppContext
         window.render_frame(cx);
         assert_eq!(window.find("terminal-find").label(), Some("Find"));
         assert_eq!(
-            window.find(("local-terminal", 1_u64)).label(),
-            Some("Local terminal 1")
+            window.find(("terminal", 1_u64)).label(),
+            Some("Terminal on web-01")
         );
     })
     .unwrap();
@@ -1684,18 +1173,18 @@ async fn an_open_find_bar_follows_the_interface_language(cx: &mut TestAppContext
 #[gpui_kit::test]
 async fn clearing_a_terminal_keeps_only_the_prompt_line(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         window.input("root@localhost:~# ", cx);
     })
     .unwrap();
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        local_screen(&workspace, cx).contains("root@localhost:~#")
+        terminal_screen(&workspace, cx).contains("root@localhost:~#")
     })
     .await;
     assert!(
-        cx.update(|cx| local_screen(&workspace, cx))
+        cx.update(|cx| terminal_screen(&workspace, cx))
             .contains("alpha.txt")
     );
 
@@ -1707,7 +1196,7 @@ async fn clearing_a_terminal_keeps_only_the_prompt_line(cx: &mut TestAppContext)
     cx.run_until_parked();
 
     assert_eq!(
-        cx.update(|cx| local_screen(&workspace, cx)).trim_end(),
+        cx.update(|cx| terminal_screen(&workspace, cx)).trim_end(),
         "root@localhost:~#"
     );
     // Clearing happens on this side; the shell is not sent anything.
@@ -1776,15 +1265,18 @@ async fn the_status_bar_shows_the_size_of_the_terminal_in_front(cx: &mut TestApp
     in_frame(cx, handle, |window, cx| {
         assert!(window.find("status-connection").visible());
         assert!(window.try_find("status-terminal-size").is_none());
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
     });
 
-    // A local terminal shows its own.
+    // The terminal in front shows its own again.
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
-        let Some(local) = workspace.read(cx).local_terminal(LocalTerminalId(1)) else {
+        let Some(panel) = workspace
+            .read(cx)
+            .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+        else {
             return false;
         };
-        let status = local.read(cx).status(cx);
+        let status = panel.read(cx).status(cx);
         let size = format!("{}×{}", status.columns(), status.rows());
         // Laid out, so no longer the 80×24 it starts with.
         size != "80×24"
@@ -1796,7 +1288,7 @@ async fn the_status_bar_shows_the_size_of_the_terminal_in_front(cx: &mut TestApp
 }
 
 /// A forwarded window opens outside ShellRS, so the bar says the forwarding
-/// is up and how many programs it carries (PR #235). A local terminal
+/// is up and how many programs it carries (PR #235). An SFTP tab
 /// forwards nothing, and shows none.
 #[gpui_kit::test]
 async fn the_status_bar_shows_the_x11_forwarding_of_the_terminal_in_front(cx: &mut TestAppContext) {
@@ -1816,7 +1308,7 @@ async fn the_status_bar_shows_the_x11_forwarding_of_the_terminal_in_front(cx: &m
     })
     .await;
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
+        window.dispatch_action(Box::new(OpenExplorer(HostId(WEB_01))), cx);
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
@@ -1825,7 +1317,7 @@ async fn the_status_bar_shows_the_x11_forwarding_of_the_terminal_in_front(cx: &m
     .await;
 }
 
-/// Where the cell `(column, row)` of the first local terminal is, by the cell
+/// Where the cell `(column, row)` of the first terminal is, by the cell
 /// size the fake shell was told of.
 fn cell_center(
     window: &mut gpui_kit::Window,
@@ -1839,14 +1331,14 @@ fn cell_center(
         .unwrap_or_else(|error| error.into_inner())
         .last()
         .expect("the terminal has been laid out");
-    let bounds = window.find(("local-terminal", 1_u64)).bounds();
+    let bounds = window.find(("terminal", 1_u64)).bounds();
     point(
         bounds.left() + px(size.cell_width() as f32 * (column as f32 + 0.5)),
         bounds.top() + px(size.cell_height() as f32 * (row as f32 + 0.5)),
     )
 }
 
-/// A local terminal whose shell has printed `text`, which ends in `marker`,
+/// A terminal whose shell has printed `text`, which ends in `marker`,
 /// laid out.
 async fn terminal_printing(
     cx: &mut TestAppContext,
@@ -1858,10 +1350,10 @@ async fn terminal_printing(
     Arc<FakeTerminalFactory>,
 ) {
     let factory = Arc::new(FakeTerminalFactory::printing(text));
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains(marker) && last_cell_height(&factory).is_some()
+        terminal_screen(&workspace, cx).contains(marker) && last_cell_height(&factory).is_some()
     })
     .await;
     (handle, workspace, factory)
@@ -2091,7 +1583,7 @@ async fn shift_and_a_click_take_the_selection_on(cx: &mut TestAppContext) {
     };
     // The row of the view that says `text`.
     let row_of = |cx: &mut TestAppContext, text: &str| {
-        cx.read(|cx| local_screen(&workspace, cx))
+        cx.read(|cx| terminal_screen(&workspace, cx))
             .lines()
             .position(|line| line.trim_end() == text)
             .unwrap_or_else(|| panic!("no {text:?} in view"))
@@ -2330,7 +1822,7 @@ async fn turning_off_any_mouse_tracking_gives_the_mouse_back(cx: &mut TestAppCon
     )
     .await;
     in_frame(cx, handle, |window, cx| {
-        let bounds = window.find(("local-terminal", 1_u64)).bounds();
+        let bounds = window.find(("terminal", 1_u64)).bounds();
         let row = cell_center(window, &factory, 0, 1).y;
         let to = cell_center(window, &factory, 8, 1);
         window.dispatch_event(
@@ -2349,8 +1841,8 @@ async fn turning_off_any_mouse_tracking_gives_the_mouse_back(cx: &mut TestAppCon
     let terminal = cx.update(|cx| {
         workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .expect("local terminal exists")
+            .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+            .expect("terminal exists")
             .read(cx)
             .terminal()
             .clone()
@@ -2381,17 +1873,17 @@ fn recorded(path: &std::path::Path) -> String {
 #[gpui_kit::test]
 async fn a_recording_keeps_what_the_terminal_shows_until_it_stops(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let (handle, workspace) = open_running_terminal(cx, factory.clone()).await;
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("会议纪要")
+        terminal_screen(&workspace, cx).contains("会议纪要")
     })
     .await;
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("ShellRS-20261123-174322.log");
 
     in_frame(cx, handle, |window, cx| {
-        window.click(("local-terminal", 1_u64), cx);
+        window.click(("terminal", 1_u64), cx);
         window.dispatch_action(Box::new(RecordTerminal), cx);
     });
     cx.run_until_parked();
@@ -2414,7 +1906,7 @@ async fn a_recording_keeps_what_the_terminal_shows_until_it_stops(cx: &mut TestA
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("exit")
+        terminal_screen(&workspace, cx).contains("exit")
     })
     .await;
     in_frame(cx, handle, |window, cx| {
@@ -2438,7 +1930,7 @@ async fn a_recording_keeps_what_the_terminal_shows_until_it_stops(cx: &mut TestA
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("later")
+        terminal_screen(&workspace, cx).contains("later")
     })
     .await;
     cx.run_until_parked();
@@ -2462,11 +1954,11 @@ async fn a_recording_keeps_what_the_terminal_shows_until_it_stops(cx: &mut TestA
 #[gpui_kit::test]
 async fn closing_a_recorded_terminal_keeps_its_recording(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory).await;
+    let (handle, workspace) = open_running_terminal(cx, factory).await;
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("closed.log");
     in_frame(cx, handle, |window, cx| {
-        window.click(("local-terminal", 1_u64), cx);
+        window.click(("terminal", 1_u64), cx);
         window.dispatch_action(Box::new(RecordTerminal), cx);
     });
     cx.run_until_parked();
@@ -2478,11 +1970,11 @@ async fn closing_a_recorded_terminal_keeps_its_recording(cx: &mut TestAppContext
     in_frame(cx, handle, |window, cx| window.input("uptime", cx));
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
-        local_screen(&workspace, cx).contains("uptime")
+        terminal_screen(&workspace, cx).contains("uptime")
     })
     .await;
     in_frame(cx, handle, |window, cx| {
-        window.click(("close-local-terminal", 1_u64), cx)
+        window.click(("close-terminal", 1_u64), cx)
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
@@ -2496,10 +1988,10 @@ async fn closing_a_recorded_terminal_keeps_its_recording(cx: &mut TestAppContext
 #[gpui_kit::test]
 async fn a_recording_that_cannot_start_says_why(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, _) = open_running_local_terminal(cx, factory).await;
+    let (handle, _) = open_running_terminal(cx, factory).await;
     let folder = tempfile::tempdir().unwrap();
     in_frame(cx, handle, |window, cx| {
-        window.click(("local-terminal", 1_u64), cx);
+        window.click(("terminal", 1_u64), cx);
         window.dispatch_action(Box::new(RecordTerminal), cx);
     });
     cx.run_until_parked();
@@ -2516,13 +2008,13 @@ async fn a_recording_that_cannot_start_says_why(cx: &mut TestAppContext) {
 async fn the_scrollbar_scrolls_back_through_the_history(cx: &mut TestAppContext) {
     let text: String = (1..=200).map(|line| format!("line {line}\r\n")).collect();
     let (handle, workspace, _) = terminal_printing(cx, String::leak(text + "end"), "end").await;
-    let screen = |cx: &mut TestAppContext| cx.read(|cx| local_screen(&workspace, cx));
+    let screen = |cx: &mut TestAppContext| cx.read(|cx| terminal_screen(&workspace, cx));
     assert!(!screen(cx).lines().any(|line| line == "line 1"));
 
     // A click at the top of the scrollbar's track, in the margin beside the
     // text, goes to the oldest line.
     in_frame(cx, handle, |window, cx| {
-        let terminal = window.find(("local-terminal", 1_u64)).bounds();
+        let terminal = window.find(("terminal", 1_u64)).bounds();
         let top = point(terminal.right() + px(2.), terminal.top() + px(2.));
         click_at(window, top, gpui_kit::Modifiers::none(), cx);
     });
@@ -2538,7 +2030,7 @@ async fn shift_page_keys_page_through_the_history(cx: &mut TestAppContext) {
     let text: String = (1..=200).map(|line| format!("line {line}\r\n")).collect();
     let (handle, workspace, factory) =
         terminal_printing(cx, String::leak(text + "end"), "end").await;
-    let screen = |cx: &mut TestAppContext| cx.read(|cx| local_screen(&workspace, cx));
+    let screen = |cx: &mut TestAppContext| cx.read(|cx| terminal_screen(&workspace, cx));
     let number = |line: &str| {
         line.strip_prefix("line ")
             .and_then(|number| number.parse::<usize>().ok())
@@ -2582,7 +2074,7 @@ async fn a_selection_dragged_past_the_edge_scrolls_on(cx: &mut TestAppContext) {
 
     let text: String = (1..=200).map(|line| format!("line {line}\r\n")).collect();
     let (handle, workspace, _) = terminal_printing(cx, String::leak(text + "end"), "end").await;
-    let screen = |cx: &mut TestAppContext| cx.read(|cx| local_screen(&workspace, cx));
+    let screen = |cx: &mut TestAppContext| cx.read(|cx| terminal_screen(&workspace, cx));
     // The topmost numbered line on screen; the oldest line is the prompt.
     let first_line = |cx: &mut TestAppContext| {
         screen(cx).lines().find_map(|line| {
@@ -2594,7 +2086,7 @@ async fn a_selection_dragged_past_the_edge_scrolls_on(cx: &mut TestAppContext) {
     // To the oldest line, then press at the start of it.
     let terminal = cx
         .update_window(handle.into(), |_, window, _| {
-            window.find(("local-terminal", 1_u64)).bounds()
+            window.find(("terminal", 1_u64)).bounds()
         })
         .unwrap();
     in_frame(cx, handle, |window, cx| {
@@ -2695,14 +2187,14 @@ async fn a_program_copies_to_the_local_clipboard(cx: &mut TestAppContext) {
     .await;
 }
 
-/// Have local terminal `id` print `text`: the fake shell prints back what it
+/// Have terminal `id` print `text`: the fake shell prints back what it
 /// is sent, and a paste outside bracketed paste mode sends it as it is.
 fn print_into(cx: &mut TestAppContext, workspace: &Entity<Workspace>, id: u64, text: &str) {
     cx.update(|cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
         let terminal = workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(id))
+            .remote_terminal(RemoteTerminalId(id))
             .expect("the terminal is open")
             .read(cx)
             .terminal()
@@ -2739,7 +2231,7 @@ fn in_window(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> usize {
 #[gpui_kit::test]
 async fn terminals_notify_where_the_user_will_see_it(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory).await;
+    let (handle, workspace) = open_running_terminal(cx, factory).await;
     // Test windows start out not active.
     in_frame(cx, handle, |window, _| window.activate_window());
     assert!(cx.shown_system_notifications().is_empty());
@@ -2762,17 +2254,8 @@ async fn terminals_notify_where_the_user_will_see_it(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(in_window(cx, handle), 0);
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx);
     });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(2))
-            .is_some_and(|terminal| {
-                terminal.read(cx).status(cx).lifecycle() == &TerminalLifecycle::Running
-            })
-    })
-    .await;
     print_into(cx, &workspace, 1, "y/N\x07");
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.notifications(cx).len() == 1
@@ -2784,14 +2267,16 @@ async fn terminals_notify_where_the_user_will_see_it(cx: &mut TestAppContext) {
     cx.update(|cx| {
         assert_eq!(
             workspace.read(cx).active_tab(),
-            Some(shellrs::app::CenterTab::LocalTerminal(LocalTerminalId(2)))
+            Some(shellrs::app::CenterTab::Terminal(RemoteTerminalId(
+                INITIAL_STAGING_TERMINAL
+            )))
         );
     });
     gpui_kit::VisualTestContext::from_window(handle.into(), cx).deactivate_window();
     print_into(cx, &workspace, 1, "\x1b]9;部署完成\x07");
     let shown = system_notifications(cx, 1).await;
-    assert_eq!(shown[0].tag.as_ref(), "terminal:local:1");
-    assert_eq!(shown[0].title.as_ref(), "本地终端 1");
+    assert_eq!(shown[0].tag.as_ref(), "terminal:remote:1");
+    assert_eq!(shown[0].title.as_ref(), "web-01");
     assert_eq!(shown[0].body.as_ref(), "部署完成");
     cx.simulate_system_notification_response(gpui_kit::SystemNotificationResponse {
         tag: shown[0].tag.clone(),
@@ -2801,7 +2286,9 @@ async fn terminals_notify_where_the_user_will_see_it(cx: &mut TestAppContext) {
     cx.update(|cx| {
         assert_eq!(
             workspace.read(cx).active_tab(),
-            Some(shellrs::app::CenterTab::LocalTerminal(LocalTerminalId(1)))
+            Some(shellrs::app::CenterTab::Terminal(RemoteTerminalId(
+                INITIAL_WEB_TERMINAL
+            )))
         );
     });
 }
@@ -2812,26 +2299,17 @@ async fn a_terminal_in_a_split_beside_rings_without_a_reminder(cx: &mut TestAppC
     use gpui_kit::component::dock::{DockPlacement, InsertTarget, PanelId};
 
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory).await;
+    let (handle, workspace) = open_running_terminal(cx, factory).await;
     in_frame(cx, handle, |window, _| window.activate_window());
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx);
     });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(2))
-            .is_some_and(|terminal| {
-                terminal.read(cx).status(cx).lifecycle() == &TerminalLifecycle::Running
-            })
-    })
-    .await;
     // The second beside the first.
     cx.update_window(handle.into(), |_, window, cx| {
         let panel = PanelId::from(
             workspace
                 .read(cx)
-                .local_terminal(LocalTerminalId(2))
+                .remote_terminal(RemoteTerminalId(INITIAL_STAGING_TERMINAL))
                 .expect("the second terminal")
                 .entity_id(),
         );
@@ -2856,13 +2334,15 @@ async fn a_terminal_in_a_split_beside_rings_without_a_reminder(cx: &mut TestAppC
     .unwrap();
     cx.run_until_parked();
     in_frame(cx, handle, |window, _| {
-        assert!(window.find(("local-terminal", 1_u64)).visible());
-        assert!(window.find(("local-terminal", 2_u64)).visible());
+        assert!(window.find(("terminal", 1_u64)).visible());
+        assert!(window.find(("terminal", 2_u64)).visible());
     });
     cx.update(|cx| {
         assert_eq!(
             workspace.read(cx).active_tab(),
-            Some(shellrs::app::CenterTab::LocalTerminal(LocalTerminalId(1)))
+            Some(shellrs::app::CenterTab::Terminal(RemoteTerminalId(
+                INITIAL_WEB_TERMINAL
+            )))
         );
     });
     // In sight, though not the tab in front: the bell says nothing.
@@ -2898,7 +2378,7 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     use shellrs::terminal::HighlightRule;
 
     let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_running_local_terminal(cx, factory).await;
+    let (handle, workspace) = open_running_terminal(cx, factory).await;
     // WARN only colors; ERROR tells.
     set_highlight_rules(
         cx,
@@ -2920,20 +2400,11 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     // Behind a second terminal, a finished line that matches shows in the
     // window; neither the WARN line nor the line still being written does.
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx);
     });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(2))
-            .is_some_and(|terminal| {
-                terminal.read(cx).status(cx).lifecycle() == &TerminalLifecycle::Running
-            })
-    })
-    .await;
     print_into(cx, &workspace, 1, "12:01 WARN low disk\n12:02 ERR");
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        local_screen(&workspace, cx).contains("12:02 ERR")
+        terminal_screen(&workspace, cx).contains("12:02 ERR")
     })
     .await;
     print_into(cx, &workspace, 1, "OR boom\n");
@@ -2950,8 +2421,8 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     gpui_kit::VisualTestContext::from_window(handle.into(), cx).deactivate_window();
     print_into(cx, &workspace, 1, "12:03 ERROR again\n");
     let shown = system_notifications(cx, 1).await;
-    assert_eq!(shown[0].tag.as_ref(), "terminal:local:1");
-    assert_eq!(shown[0].title.as_ref(), "本地终端 1：ERROR");
+    assert_eq!(shown[0].tag.as_ref(), "terminal:remote:1");
+    assert_eq!(shown[0].title.as_ref(), "web-01：ERROR");
     assert_eq!(shown[0].body.as_ref(), "12:03 ERROR again");
 
     // In sight, a matching line says nothing: had it, the next one would
@@ -2967,7 +2438,9 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     cx.update(|cx| {
         assert_eq!(
             workspace.read(cx).active_tab(),
-            Some(shellrs::app::CenterTab::LocalTerminal(LocalTerminalId(1)))
+            Some(shellrs::app::CenterTab::Terminal(RemoteTerminalId(
+                INITIAL_WEB_TERMINAL
+            )))
         );
     });
     // The program's notice after it comes once the line has been weighed.
@@ -2980,37 +2453,6 @@ async fn a_matching_line_notifies_from_a_terminal_out_of_sight(cx: &mut TestAppC
     print_into(cx, &workspace, 1, "12:05 ERROR later\n");
     let shown = system_notifications(cx, 2).await;
     assert_eq!(shown[1].body.as_ref(), "12:05 ERROR later");
-}
-
-/// A local terminal where one ssh'd on to a machine that runs `rz`: the
-/// picker is asked for there too, and choosing nothing cancels it.
-#[gpui_kit::test]
-async fn rz_in_a_local_terminal_asks_for_files_too(cx: &mut TestAppContext) {
-    let factory = Arc::new(FakeTerminalFactory::printing(
-        "rz waiting to receive.**\x18B0100000023be50\r\n\x11",
-    ));
-    let (handle, _) = open_workspace_with_factory(cx, factory.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    for _ in 0..200 {
-        if cx.did_prompt_for_paths() {
-            break;
-        }
-        cx.executor().timer(Duration::from_millis(10)).await;
-        cx.run_until_parked();
-    }
-    cx.simulate_path_prompt_response(|options| {
-        assert!(options.files && options.multiple);
-        None
-    });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
-        factory.data().starts_with(&[0x18; 10])
-    })
-    .await;
 }
 
 /// The copied tab keeps its own connection and title, then restores the
@@ -3388,42 +2830,4 @@ async fn a_copy_restores_its_folder_after_the_login_commands(cx: &mut TestAppCon
     })
     .await;
     assert_eq!(writes_of(3), ["sudo -i\r", "cd -- '/srv/app'\r"]);
-}
-
-/// A folder opened with ShellRS, from Finder or the Dock icon, gets a local
-/// terminal there, in front; a file gets nothing (issue #146).
-#[gpui_kit::test]
-async fn a_folder_opened_with_shellrs_gets_a_local_terminal_there(cx: &mut TestAppContext) {
-    let local = Arc::new(FixedLocalTerminalTransportProvider::new(Arc::new(
-        FakeTerminalFactory::default(),
-    )));
-    let (handle, workspace) =
-        open_workspace_with_local_terminals(cx, local.clone(), size(px(1280.), px(800.)));
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("notes.txt");
-    std::fs::write(&file, "").unwrap();
-    shellrs::app::note_opened_urls(vec![
-        url::Url::from_file_path(&file).unwrap().to_string(),
-        url::Url::from_directory_path(dir.path())
-            .unwrap()
-            .to_string(),
-    ]);
-    cx.update_window(handle.into(), |_, window, cx| {
-        workspace.update(cx, |workspace, cx| {
-            workspace.open_requested_folders(window, cx)
-        });
-    })
-    .unwrap();
-    cx.run_until_parked();
-
-    cx.update(|cx| {
-        assert_eq!(
-            workspace.read(cx).active_tab(),
-            Some(shellrs::app::CenterTab::LocalTerminal(LocalTerminalId(1)))
-        );
-    });
-    let launches = local.launches();
-    assert_eq!(launches.len(), 1);
-    assert_eq!(launches[0].directory.as_deref(), Some(dir.path()));
-    assert!(shellrs::app::take_opened_folders().is_empty());
 }

@@ -107,11 +107,6 @@ impl Workspace {
                     panel.read(cx).zmodem_reply(reply, cx);
                 }
             }
-            CenterTab::LocalTerminal(id) => {
-                if let Some(panel) = self.local_terminals.get(&id) {
-                    panel.read(cx).zmodem_reply(reply, cx);
-                }
-            }
             _ => {}
         }
     }

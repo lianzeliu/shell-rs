@@ -10,18 +10,17 @@ use crate::explorer::ExplorerStatus;
 use crate::host::{ConnectionState, Host};
 use crate::i18n::{t, tn};
 use crate::settings::CompactMode;
-use crate::terminal::{TerminalLifecycle, TerminalStatus};
+use crate::terminal::TerminalStatus;
 
-/// What the active tab contributes to the status bar: the connection/process
+/// What the active tab contributes to the status bar: the connection
 /// state on the left and terminal facts on the right, ending in the size of
-/// the terminal in front, local or remote. With no terminal in front there is
+/// the terminal in front. With no terminal in front there is
 /// no size to show.
 pub enum WorkspaceStatus {
     /// The remote terminal in front: its host as it took it, its own
     /// connection, and its state and size. The start page and the
     /// settings have none.
     Host(Option<(Host, ConnectionState)>, Option<TerminalStatus>),
-    Local(TerminalStatus),
     /// An SFTP tab: its own connection and what went wrong in it.
     Explorer(Option<Host>, ExplorerStatus),
 }
@@ -151,34 +150,6 @@ impl RenderOnce for WorkspaceStatusBar {
                     }
                 };
                 (text, icon, host.map(|host| host.endpoint()), None)
-            }
-            WorkspaceStatus::Local(status) => {
-                let lifecycle = status.lifecycle();
-                let icon = match lifecycle {
-                    TerminalLifecycle::Running => {
-                        Icon::new(IconName::CircleCheck).text_color(cx.theme().success)
-                    }
-                    TerminalLifecycle::Starting => {
-                        Icon::new(IconName::LoaderCircle).text_color(cx.theme().warning)
-                    }
-                    TerminalLifecycle::Exited { .. }
-                    | TerminalLifecycle::Failed(_)
-                    | TerminalLifecycle::Closing => {
-                        Icon::new(CatalogIcon::Terminal).text_color(muted)
-                    }
-                };
-                (
-                    match lifecycle {
-                        TerminalLifecycle::Starting => t!("workspace.status.local_starting"),
-                        TerminalLifecycle::Running => t!("workspace.status.local_running"),
-                        TerminalLifecycle::Exited { .. } => t!("workspace.status.local_exited"),
-                        TerminalLifecycle::Failed(_) => t!("workspace.status.local_failed"),
-                        TerminalLifecycle::Closing => t!("workspace.status.local_closing"),
-                    },
-                    icon,
-                    None,
-                    Some(status),
-                )
             }
         };
 

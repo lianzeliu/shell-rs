@@ -43,8 +43,6 @@ pub(super) struct PaneMenuState {
     /// 查找文件 is offered: on an SFTP tab's remote side, not in the right
     /// sidebar's 文件.
     pub finds: bool,
-    /// The local terminal's 文件: nothing to transfer to, no bookmarks.
-    pub alone: bool,
     /// What the menus offer for a terminal.
     pub terminal: TerminalItems,
     /// The selected rows' full paths, as 复制路径 copies them.
@@ -67,10 +65,7 @@ pub(super) enum TerminalItems {
     /// A remote terminal's 文件, beside its terminal: 在终端中打开 (`cd`
     /// there) and 插入路径.
     Beside,
-    /// A local terminal's 文件: 插入路径 alone. The `cd` typed would have to
-    /// suit cmd and PowerShell as well as the Unix shells.
-    InsertOnly,
-    /// A Windows host's remote side: none.
+    /// A Windows host's remote side, or an SFTP tab's local side: none.
     Unavailable,
 }
 
@@ -79,7 +74,7 @@ impl TerminalItems {
         matches!(self, TerminalItems::NewTab | TerminalItems::Beside)
     }
     fn inserts(self) -> bool {
-        matches!(self, TerminalItems::Beside | TerminalItems::InsertOnly)
+        matches!(self, TerminalItems::Beside)
     }
     fn open_label(self) -> SharedString {
         if self == TerminalItems::NewTab {
@@ -113,9 +108,7 @@ pub(super) fn item_menu(
     // Upload first: on the remote side, picking files to upload here
     // (the sidebar has no local pane to upload from); on the local
     // side, uploading the selection. Then 下载 of the selection.
-    let menu = if state.alone {
-        menu
-    } else if remote {
+    let menu = if remote {
         menu.menu_with_icon_and_disabled(
             t!("explorer.toolbar.choose_files"),
             Icon::new(CatalogIcon::Upload),
@@ -265,7 +258,7 @@ pub(super) fn directory_menu(
     // Blank space still offers the operations: 上传… (remote side),
     // 新建 and 刷新 (in refresh_items) up top.
     let menu = refresh_items(menu, state, window, cx);
-    let menu = if state.remote && !state.alone {
+    let menu = if state.remote {
         menu.menu_with_icon_and_disabled(
             t!("explorer.toolbar.choose_files"),
             Icon::new(CatalogIcon::Upload),
@@ -417,9 +410,6 @@ fn refresh_items(
 }
 
 fn add_bookmark_item(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
-    if state.alone {
-        return menu;
-    }
     menu.menu_with_icon_and_disabled(
         t!("explorer.command.add_bookmark"),
         Icon::new(CatalogIcon::Bookmark),

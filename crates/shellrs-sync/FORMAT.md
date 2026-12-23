@@ -209,7 +209,7 @@ version keeps it as a field it does not know.
 Not synced, each device's own: serial hosts (their port is this computer's);
 a host's detected system, last connection and sidebar tool; a group's expanded
 state; a key credential's file path; a forward's automatic start; local SFTP
-bookmarks; 项目 (local terminals); the AI assistant's conversations and
+bookmarks; the AI assistant's conversations and
 which model each device uses by default; the app's settings; known
 hosts; the servers temporary connections were allowed old algorithms for.
 

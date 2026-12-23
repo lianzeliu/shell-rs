@@ -294,12 +294,6 @@ update.restart.sftp_tabs.other:
   zh-CN: "%{count} 个 SFTP 标签"
   en: "%{count} SFTP tabs"
   ja: "%{count} 個の SFTP タブ"
-update.restart.local_terminals.one:
-  en: 1 local terminal
-update.restart.local_terminals.other:
-  zh-CN: "%{count} 个本地终端"
-  en: "%{count} local terminals"
-  ja: "%{count} 個のローカルターミナル"
 update.restart.transfers.one:
   en: 1 transfer (its progress is kept)
 update.restart.transfers.other:

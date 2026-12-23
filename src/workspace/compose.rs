@@ -8,9 +8,11 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 
 use super::Workspace;
+use super::broadcast::Recipient;
 use super::compose_pane::ComposeTarget;
-use super::terminal_groups::Recipient;
-use crate::app::{SendCompose, SendComposeInterrupt, SendComposeSnippet, ToggleComposePane};
+use crate::app::{
+    CenterTab, SendCompose, SendComposeInterrupt, SendComposeSnippet, ToggleComposePane,
+};
 use crate::i18n::{join_list, t};
 use crate::terminal::{ComposePaneShown, TerminalInput};
 
@@ -27,7 +29,7 @@ impl Workspace {
             return self.broadcast_recipients(cx);
         }
         self.tool_target(cx)
-            .and_then(|target| self.recipient(target.tab(), cx))
+            .and_then(|target| self.recipient(CenterTab::Terminal(target), cx))
             .into_iter()
             .collect()
     }
@@ -39,7 +41,7 @@ impl Workspace {
             return Some(ComposeTarget::Broadcast(self.broadcast.count()));
         }
         let target = self.tool_target(cx)?;
-        let recipient = self.recipient(target.tab(), cx)?;
+        let recipient = self.recipient(CenterTab::Terminal(target), cx)?;
         Some(ComposeTarget::Terminal(recipient.name))
     }
 

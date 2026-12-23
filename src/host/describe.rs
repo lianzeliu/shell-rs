@@ -220,30 +220,6 @@ fn not_saved(change: Change, error: &str) -> SharedString {
         Change::NewAiProvider => t!("host.store.not_saved.new_ai_provider", error = error),
         Change::SaveAiProvider => t!("host.store.not_saved.save_ai_provider", error = error),
         Change::DeleteAiProvider => t!("host.store.not_saved.delete_ai_provider", error = error),
-        Change::NewTerminalGroup => {
-            t!("host.store.not_saved.new_terminal_group", error = error)
-        }
-        Change::SaveTerminalGroup => {
-            t!("host.store.not_saved.save_terminal_group", error = error)
-        }
-        Change::DeleteTerminalGroup => {
-            t!("host.store.not_saved.delete_terminal_group", error = error)
-        }
-        Change::NewSavedTerminal => {
-            t!("host.store.not_saved.new_saved_terminal", error = error)
-        }
-        Change::SaveSavedTerminal => {
-            t!("host.store.not_saved.save_saved_terminal", error = error)
-        }
-        Change::DeleteSavedTerminal => {
-            t!("host.store.not_saved.delete_saved_terminal", error = error)
-        }
-        Change::MoveTerminalNode => {
-            t!("host.store.not_saved.move_terminal_node", error = error)
-        }
-        Change::SavedTerminalTabs => {
-            t!("host.store.not_saved.saved_terminal_tabs", error = error)
-        }
         Change::Batch => t!("host.store.not_saved.batch", error = error),
     }
 }

@@ -51,7 +51,7 @@ The interface is in English, Simplified Chinese and Japanese.
 
 **Terminal**
 
-- Tabbed remote and local terminals (built on `alacritty_terminal`); full-screen programs like vim and htop work as expected.
+- Tabbed remote terminals (built on `alacritty_terminal`); full-screen programs like vim and htop work as expected.
 - Each tab shows the SSH round-trip latency live.
 - Find (smart case) and local clear; configurable font, size and line height.
 - ZMODEM: `rz` and `sz` upload and download files right in the terminal, over SSH, Telnet or a serial line; drop files on a terminal to upload them. XMODEM and YMODEM from the terminal’s menu, for boot loaders such as U-Boot.
@@ -152,7 +152,7 @@ Once installed, ShellRS keeps itself up to date: it checks, downloads and verifi
 2. Double-click a host to open a terminal. On the first connection you're asked to confirm the host key.
 3. Right-click a host or a terminal tab and choose "Open SFTP" (in a terminal, ⌘⇧S, or Ctrl+Shift+S on Windows and Linux). Drag files between the two panes to transfer them.
 4. The three icons after "ShellRS" in the title bar switch the sidebar between hosts, port forwards and credentials; click the one showing again to hide the sidebar.
-5. ⌘T (Ctrl+Shift+T) opens a local terminal. Drag a tab to the top, bottom, left or right edge of the tab area to split it.
+5. Drag a tab to the top, bottom, left or right edge of the tab area to split it.
 
 ## Building from source
 
@@ -202,8 +202,7 @@ If ShellRS is useful to you, consider [sponsoring its development on GitHub](htt
 
 - [GPUI](https://github.com/zed-industries/zed) (Zed) and [gpui-kit](https://gpui-kit.com): the UI framework
 - [russh](https://github.com/Eugeny/russh) and [russh-sftp](https://github.com/AspectUnk/russh-sftp): SSH and SFTP
-- [alacritty_terminal](https://crates.io/crates/alacritty_terminal) and [portable-pty](https://crates.io/crates/portable-pty): terminal emulation and local PTYs
-- [ConPTY](https://github.com/microsoft/terminal) (Windows Terminal): the console host local terminals run on in Windows, `conpty.dll` and `OpenConsole.exe` beside `shellrs.exe` (MIT)
+- [alacritty_terminal](https://crates.io/crates/alacritty_terminal): terminal emulation
 - [keyring](https://crates.io/crates/keyring): the system keychain
 - [Lucide](https://lucide.dev): the interface icons (ISC)
 - [Simple Icons](https://simpleicons.org): the OS logos on host badges and the Docker logo in the right sidebar (CC0)

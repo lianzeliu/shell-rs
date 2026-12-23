@@ -51,7 +51,7 @@ ShellRS は、Xshell 風のホスト管理とタブ式のターミナル、WinSC
 
 **ターミナル**
 
-- タブ式のリモートターミナルとローカルターミナル（`alacritty_terminal` ベース）。vim や htop などの全画面プログラムもそのまま動きます。
+- タブ式のリモートターミナル（`alacritty_terminal` ベース）。vim や htop などの全画面プログラムもそのまま動きます。
 - タブバーに、その SSH 接続の往復遅延をリアルタイムで表示します。
 - 検索（スマートケース）とローカルでの画面クリアに対応し、フォント、フォントサイズ、行の高さを設定できます。
 - ZMODEM：ターミナルで `rz`、`sz` を使ってファイルをアップロード・ダウンロードできます。SSH、Telnet、シリアルのどれでも使え、ファイルをターミナルにドラッグするとアップロードします。U-Boot などのブートローダー向けに、ターミナルの右クリックメニューから XMODEM と YMODEM も使えます。
@@ -154,7 +154,7 @@ ShellRS は、Xshell 風のホスト管理とタブ式のターミナル、WinSC
 2. ホストをダブルクリックするとターミナルが開きます。初めて接続するときは、ホスト鍵の確認を求められます。
 3. ホストかターミナルのタブを右クリックして「SFTP を開く」を選びます（ターミナルでは ⌘⇧S、Windows と Linux では Ctrl+Shift+S）。2 つのペインの間でファイルをドラッグすると、アップロード・ダウンロードできます。
 4. タイトルバーの「ShellRS」の後ろにある 3 つのアイコンで、サイドバーを「ホスト」「ポートフォワーディング」「認証情報」に切り替えます。表示中のアイコンをもう一度クリックすると、サイドバーを閉じます。
-5. ⌘T（Ctrl+Shift+T）でローカルターミナルを開きます。タブを中央エリアの上下左右の端にドラッグすると、分割表示になります。
+5. タブを中央エリアの上下左右の端にドラッグすると、分割表示になります。
 
 ## ソースからビルド
 
@@ -204,8 +204,7 @@ ShellRS が役に立ったら、[GitHub Sponsors で開発を支援](https://git
 
 - [GPUI](https://github.com/zed-industries/zed)（Zed）と [gpui-kit](https://gpui-kit.com)：UI フレームワーク
 - [russh](https://github.com/Eugeny/russh) と [russh-sftp](https://github.com/AspectUnk/russh-sftp)：SSH と SFTP
-- [alacritty_terminal](https://crates.io/crates/alacritty_terminal) と [portable-pty](https://crates.io/crates/portable-pty)：ターミナルエミュレーションとローカル PTY
-- [ConPTY](https://github.com/microsoft/terminal)（Windows Terminal）：Windows でローカルターミナルが使うコンソールホスト。`shellrs.exe` の隣の `conpty.dll` と `OpenConsole.exe`（MIT）
+- [alacritty_terminal](https://crates.io/crates/alacritty_terminal)：ターミナルエミュレーション
 - [keyring](https://crates.io/crates/keyring)：システムのキーチェーン
 - [Lucide](https://lucide.dev)：UI のアイコン（ISC）
 - [Simple Icons](https://simpleicons.org)：OS バッジと右サイドバーの Docker ツールのロゴ（CC0）

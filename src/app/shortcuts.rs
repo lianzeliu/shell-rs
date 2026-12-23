@@ -88,7 +88,7 @@ macro_rules! shortcut {
 /// Where macOS has ⌘, Windows and Linux have Ctrl+Shift, as Windows
 /// Terminal, GNOME Terminal and Konsole do: Ctrl with a letter alone is a
 /// control character, the shell's in a terminal, and Alt is its Meta.
-pub static SHORTCUTS: [Shortcut; 37] = [
+pub static SHORTCUTS: [Shortcut; 36] = [
     shortcut!(
         "new-host",
         "app.shortcut.new_host",
@@ -239,18 +239,6 @@ pub static SHORTCUTS: [Shortcut; 37] = [
         "cmd-q",
         "ctrl-shift-q",
         Quit
-    ),
-    // Ctrl+Shift+T elsewhere, as Windows Terminal, GNOME Terminal and
-    // Konsole open a tab: Ctrl+T is the shell's in a terminal (readline,
-    // vim's indent), so it opened none from one (issue #163).
-    shortcut!(
-        "new-local-terminal",
-        "app.shortcut.new_local_terminal",
-        Tabs,
-        &[],
-        "cmd-t",
-        "ctrl-shift-t",
-        NewLocalTerminal
     ),
     // As Windows Terminal duplicates a tab (issue #137).
     shortcut!(
@@ -1402,7 +1390,7 @@ mod tests {
     #[gpui_kit::test]
     fn ctrl_with_a_letter_stays_the_shells_in_a_terminal(cx: &mut TestAppContext) {
         let mut overrides = ShortcutOverrides::default();
-        overrides.set(shortcut("new-local-terminal"), "ctrl-t".into());
+        overrides.set(shortcut("duplicate-terminal"), "ctrl-t".into());
         overrides.set(shortcut("toggle-sidebar"), "ctrl-shift-b".into());
         overrides.set(shortcut("terminal-copy"), "ctrl-c".into());
         let bindings = described(&key_bindings(&overrides, cx));
@@ -1475,7 +1463,7 @@ mod tests {
     fn tabs_open_and_close_from_a_terminal_with_the_default_keys_everywhere(
         cx: &mut TestAppContext,
     ) {
-        for id in ["close-tab", "new-local-terminal"] {
+        for id in ["close-tab", "duplicate-terminal"] {
             let tab = shortcut(id);
             for keys in [tab.mac, tab.other] {
                 let binding = KeyBinding::new(keys, CloseActiveTab, None);
@@ -1568,10 +1556,10 @@ mod tests {
         assert_eq!(check(paste, "insert"), Err(Refusal::NeedsModifier));
         assert_eq!(check(paste, "shift-up"), Err(Refusal::NeedsModifier));
         // Taken by another shortcut working anywhere.
-        let terminal = shortcut("new-local-terminal");
+        let terminal = shortcut("duplicate-terminal");
         assert_eq!(
             check(new_host, terminal.default_keys()),
-            Err(Refusal::UsedBy("new-local-terminal"))
+            Err(Refusal::UsedBy("duplicate-terminal"))
         );
         // A text field's key.
         assert_eq!(check(new_host, &primary("z")), Err(Refusal::Reserved));

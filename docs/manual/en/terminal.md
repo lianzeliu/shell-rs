@@ -16,7 +16,7 @@ A different fingerprint can mean a reinstall, a key change or an impersonator. C
 | Situation | Action or result |
 | --- | --- |
 | Failed connection, exit, disconnect or canceled login | At “Press Enter to reconnect or Space to close the tab”, focus the terminal. Press Enter alone to reuse the original settings or Space to close without confirmation. Held keys, pasted input, search fields and authentication fields do not trigger either. |
-| Reconnect now | Choose “Reconnect” or press ⌘⇧R (Ctrl+Shift+R on Windows and Linux). This disconnects an active terminal first, for example to reload a server profile. Local terminals use Restart. |
+| Reconnect now | Choose “Reconnect” or press ⌘⇧R (Ctrl+Shift+R on Windows and Linux). This disconnects an active terminal first, for example to reload a server profile. |
 | Unexpected disconnect | When the connection drops while the shell runs, the terminal says “Connection lost” and why (such as “The server stopped responding”), with no exit code. Through a short network outage (a VPN or Wi-Fi hiccup), a connection waits about two minutes for the server before giving up, on Windows too, where the system on its own gives up after about 20 seconds. |
 | Disconnect only this tab | Choose “Disconnect” to leave the tab open for reconnection. Other terminals and SFTP tabs for this host stay connected. Closing a tab tells the server first. The server records `ShellRS closed the terminal`. |
 
@@ -63,7 +63,7 @@ Full-screen programs such as vim, less and top have no scrollback or scrollbar. 
 
 ## Recording
 
-**Recordings are plain text and include echoed input, prompts and commands.** They omit unechoed passwords, color and control codes and full-screen programs such as vim or top. Local and remote terminals each record on their own.
+**Recordings are plain text and include echoed input, prompts and commands.** They omit unechoed passwords, color and control codes and full-screen programs such as vim or top. Each terminal records on its own.
 
 1. Right-click a terminal and select “Start recording…”.
 2. Choose a destination. Names default to a timestamp such as `ShellRS-20261123-174322.log`. The dialog starts in Downloads, then remembers your last folder.
@@ -98,8 +98,6 @@ Use a rectangle to copy a column such as container IDs from `docker ps`, one pan
 
 When mouse reporting stops, ShellRS turns off modes 1000, 1002 and 1003 together, like xterm. Older tmux (2.4–3.1, including Ubuntu 20.04’s 3.0a) may turn off only two when detaching from Claude Code or other programs tracking every movement. You can still select text at the shell.
 
-Windows local terminals use the bundled ConPTY (`conpty.dll` and `OpenConsole.exe` beside `shellrs.exe`, from Microsoft’s Windows Terminal). This avoids older console hosts converting wheel movements to arrow keys in full-screen tools such as Pi.
-
 **Function keys**
 
 ShellRS sends F1–F12, Insert, Delete, PageUp and PageDown with Shift, Ctrl or Alt in xterm format. In mc, Shift+F5 copies and Shift+F6 renames. In vim, Ctrl+PageUp switches tabs. Shift+PageUp and Shift+PageDown scroll history except in full-screen applications.
@@ -126,13 +124,7 @@ The title identifies the tab. When ShellRS is in the background, it sends a syst
 
 | Drop target | Result |
 | --- | --- |
-| Local terminal | Pastes full paths at the cursor, separated and followed by a space. Focus moves to the terminal without pressing Enter. |
 | Remote terminal | Uploads files using [ZMODEM](#zmodem-transfers), skipping folders. |
-| ShellRS Dock icon on macOS | Opens a local terminal in the dropped folder and brings it forward. Files are ignored. |
-
-Local paths escape spaces and special characters with backslashes. Windows wraps such paths in double quotes. Tools such as Claude Code recognize a pasted image path, so dropping an image attaches it (shown as `[Image #1]`), and other files come in as paths.
-
-On macOS, choose “Open with ShellRS” in the Finder context menu extension or run `open -a ShellRS folder`. As with ⌘T, the new terminal stays outside Projects. ShellRS starts if needed. If the app is locked, the terminal opens after you unlock it. Only folders are supported. Double-clicking a folder still opens it in Finder.
 
 ## Keyword highlighting
 
@@ -178,17 +170,11 @@ With only an image on the clipboard, Paste or ⌘V (Ctrl+Shift+V on Windows and 
 
 **Multiline input**
 
-Tools like Claude Code use the kitty keyboard protocol to distinguish keys. Shift+Enter and Option+Enter (Alt+Enter on Windows and Linux) insert a line break locally or remotely in supported tools. In a plain shell, Shift+Enter is still Enter.
-
-## Local terminal tab names
-
-Manually named terminals in Projects keep that name. Otherwise ShellRS uses the shell or program title, such as “✳ Claude Code”. Until it sets one, a terminal kept in Projects shows its last title or its name there, and others a name such as “Local terminal 1”.
-
-For a local zsh or bash title like “user@host:folder” longer than 30 characters, the tab shows only the folder name, such as `go-dock`. A shorter title, or one from another machine you ssh to from it, shows as it is. A tab name that’s too long ends in “…”.
+Tools like Claude Code use the kitty keyboard protocol to distinguish keys. Shift+Enter and Option+Enter (Alt+Enter on Windows and Linux) insert a line break in supported tools. In a plain shell, Shift+Enter is still Enter.
 
 ## ZMODEM transfers
 
-The remote host needs lrzsz, for example via `apt install lrzsz` or `yum install lrzsz`. ShellRS automatically detects `rz` and `sz`. It works in SSH, Telnet and serial terminals, on a bastion host that gives you only a shell, and in a local terminal where you ssh on to another machine.
+The remote host needs lrzsz, for example via `apt install lrzsz` or `yum install lrzsz`. ShellRS automatically detects `rz` and `sz`. It works in SSH, Telnet and serial terminals, on a bastion host that gives you only a shell.
 
 **The maximum file size is 4 GB.** It doesn’t work inside tmux or screen, which change the data on its way. Over Telnet, the server has to handle carriage returns the way Telnet says (most do). Use [SFTP](sftp.md#uploading-and-downloading) for folders.
 
@@ -206,7 +192,7 @@ When you run `rz` over a nested SSH connection, ShellRS escapes line feeds to pr
 
 ## XMODEM and YMODEM transfers
 
-Use XMODEM or YMODEM with U-Boot (`loadx`, `loady`), microcontroller boot loaders and lrzsz’s `sx`, `rx`, `sb` or `rb`. SSH, Telnet, serial and local terminals support both protocols.
+Use XMODEM or YMODEM with U-Boot (`loadx`, `loady`), microcontroller boot loaders and lrzsz’s `sx`, `rx`, `sb` or `rb`. SSH, Telnet and serial terminals support both protocols.
 
 **Neither protocol escapes control characters.** XON/XOFF serial flow control and programs like tmux, screen and telnet clients can prevent transfers. Turn off software flow control, leave the interfering program or use ZMODEM where supported.
 

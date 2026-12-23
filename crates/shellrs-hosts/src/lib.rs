@@ -1,5 +1,5 @@
-//! ShellRS's hosts core: the saved hosts and groups, credentials,
-//! command snippets and the local terminals of 项目;
+//! ShellRS's hosts core: the saved hosts and groups, credentials and
+//! command snippets;
 //! the SQLite database they are written through to; the secrets' place in
 //! the keychain; and sync between devices.
 //!
@@ -20,7 +20,6 @@ mod model;
 mod node;
 mod private_key;
 mod protocol;
-mod saved_terminal;
 pub mod secrets;
 mod serial_settings;
 mod snippet;
@@ -47,7 +46,6 @@ pub use private_key::{
     GeneratedKey, KeyAlgorithm, PastedKey, PastedKeyError, read_public_key, read_small,
 };
 pub use protocol::{Protocol, ProtocolKind, TelnetSettings};
-pub use saved_terminal::*;
 pub use serial_settings::*;
 /// What a host's `history_file` may be: see [`Host::history_file`].
 pub use shellrs_sync::is_history_file;

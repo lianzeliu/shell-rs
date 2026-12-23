@@ -31,11 +31,6 @@ tools.kind.monitor:
   zh-CN: 系统监控
   en: Monitor
   ja: システム監視
-tools.kind.projects:
-  zh-CN: 项目
-  en: Projects
-  ja: プロジェクト
-
 # Shared by the tools.
 tools.refresh:
   zh-CN: 刷新

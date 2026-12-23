@@ -36,9 +36,9 @@ fn open_start_page(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Works
     open_workspace_with_store(cx, HostStore::empty())
 }
 
-fn open_local_terminal(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
+fn open_a_tab(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.dispatch_action(Box::new(OpenSettings), cx)
     });
 }
 
@@ -46,31 +46,6 @@ fn open_local_terminal(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 async fn the_start_page_alone_quits_without_asking(cx: &mut TestAppContext) {
     let (handle, _) = open_start_page(cx);
     quit(cx);
-    assert_eq!(confirmation(cx, handle), None);
-}
-
-#[gpui_kit::test]
-async fn a_local_terminal_asks_before_quitting(cx: &mut TestAppContext) {
-    let (handle, workspace) = open_start_page(cx);
-    open_local_terminal(cx, handle);
-    quit(cx);
-    assert_eq!(confirmation(cx, handle).as_deref(), Some("退出"));
-    in_frame(cx, handle, |window, cx| window.click("cancel", cx));
-    wait_for_dialog_to_close(cx, handle).await;
-    cx.update(|cx| {
-        assert!(
-            workspace
-                .read(cx)
-                .local_terminal(LocalTerminalId(1))
-                .is_some(),
-            "still open"
-        );
-    });
-
-    // Confirmed, it goes: the test platform's quit does nothing more.
-    quit(cx);
-    in_frame(cx, handle, |window, cx| window.click("ok", cx));
-    wait_for_dialog_to_close(cx, handle).await;
     assert_eq!(confirmation(cx, handle), None);
 }
 
@@ -107,7 +82,7 @@ async fn any_tab_asks_before_quitting(cx: &mut TestAppContext) {
 async fn quitting_asks_nothing_once_turned_off(cx: &mut TestAppContext) {
     let (handle, workspace) = open_start_page(cx);
     set_confirm_quit(&workspace, false, cx);
-    open_local_terminal(cx, handle);
+    open_a_tab(cx, handle);
     quit(cx);
     assert_eq!(confirmation(cx, handle), None);
 }
@@ -141,7 +116,7 @@ async fn closing_the_window_keeps_its_place_and_asks_as_quitting_does(cx: &mut T
     assert_eq!(confirmation(cx, handle), None);
 
     // A tab open: kept again, and asked about; the window stays.
-    open_local_terminal(cx, handle);
+    open_a_tab(cx, handle);
     assert!(!close(cx));
     assert_eq!(KEPT.load(Ordering::SeqCst), 2);
     assert_eq!(confirmation(cx, handle).as_deref(), Some("退出"));

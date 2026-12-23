@@ -50,7 +50,7 @@ impl Workspace {
         let open = match tab {
             CenterTab::Terminal(id) => self.terminals.contains_key(&id),
             CenterTab::Explorer(id) => self.explorers.contains_key(&id),
-            CenterTab::LocalTerminal(_) | CenterTab::Settings => true,
+            CenterTab::Settings => true,
         };
         if !open {
             return;

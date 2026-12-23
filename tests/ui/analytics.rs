@@ -69,14 +69,6 @@ async fn the_features_used_are_counted(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace_with_store(cx, store);
     let signals = report(cx, handle, &workspace);
 
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
-    });
-    assert_eq!(
-        counted(&signals.try_iter().collect::<Vec<_>>()),
-        [Counter::LocalTerminal]
-    );
-
     // An SSH terminal is counted once connected, and by how.
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(ConnectHost(host)), cx)
@@ -207,7 +199,7 @@ fn turned_off_in_the_settings_nothing_is_reported(cx: &mut TestAppContext) {
     assert!(received.contains(&Signal::Enabled(false)), "{received:?}");
 
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.dispatch_action(Box::new(ConnectHost(HostId(WEB_01))), cx)
     });
     bring_forward(cx, handle);
     let received: Vec<Signal> = signals.try_iter().collect();

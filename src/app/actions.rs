@@ -14,15 +14,15 @@ use crate::{
     editor::EditorId,
     explorer::{ExplorerId, FileSizeFormat, PaneSide},
     host::{
-        CredentialId, GroupId, HostId, HostNode, NodeDrop, SavedTerminalId, SnippetCategoryId,
-        SnippetDrop, SnippetId, SnippetNode, TerminalDrop, TerminalGroupId, TerminalNode,
+        CredentialId, GroupId, HostId, HostNode, NodeDrop, SnippetCategoryId, SnippetDrop,
+        SnippetId, SnippetNode,
     },
     kubernetes::KubernetesCommand,
     monitor::MonitorDetail,
     network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
-    terminal::{LocalTerminalId, RemoteTerminalId},
+    terminal::RemoteTerminalId,
 };
 
 gpui_kit::actions!(
@@ -53,8 +53,6 @@ gpui_kit::actions!(
         ImportElecterm,
         /// Save every saved SSH host as an OpenSSH config file.
         ExportSshConfig,
-        /// Open a new local login-shell terminal.
-        NewLocalTerminal,
         /// Start 命令广播, which turns terminal tab marks into checkboxes,
         /// or end it.
         ToggleTerminalBroadcast,
@@ -184,8 +182,6 @@ gpui_kit::actions!(
         /// Open the new-category dialog of 命令片段, for a category at the
         /// top.
         NewSnippetCategory,
-        /// Open the new-group dialog of 项目.
-        NewTerminalGroup,
         /// Show the host list in the left dock, or hide the dock when the
         /// host list is what it shows (issue #170).
         ToggleHostList,
@@ -392,14 +388,6 @@ id_actions! {
     /// newer (issue #4), and connect the terminal again.
     AllowLegacyAlgorithms(RemoteTerminalId);
 
-    /// Close a local terminal tab and terminate its child process.
-    CloseLocalTerminal(LocalTerminalId);
-    /// Restart a local terminal with a fresh emulator and PTY.
-    RestartLocalTerminal(LocalTerminalId);
-    /// Rename a local terminal tab: a terminal of 项目 by its name there,
-    /// a plain one by a title of its own for as long as the tab is open.
-    RenameLocalTerminal(LocalTerminalId);
-
     /// Close one SFTP tab.
     CloseExplorer(ExplorerId);
     /// 打开 SFTP from an SFTP tab: another one for its host, which logs in
@@ -500,27 +488,6 @@ id_actions! {
     /// Fold a category of 命令片段 away, or unfold it.
     ToggleSnippetCategory(SnippetCategoryId);
 
-    /// Keep a new local terminal in 项目, in a group or at the top, and
-    /// open it.
-    NewSavedTerminal(Option<TerminalGroupId>);
-    /// Hide a group's terminals in 项目, or show them again.
-    ToggleTerminalGroup(TerminalGroupId);
-    /// Open the rename dialog of a group of 项目.
-    RenameTerminalGroup(TerminalGroupId);
-    /// Ask for confirmation, then delete a group of 项目 with its
-    /// terminals; their open tabs stay.
-    DeleteTerminalGroup(TerminalGroupId);
-    /// Bring a saved terminal's tab to the front, or open it in the folder
-    /// it was last in.
-    OpenSavedTerminal(SavedTerminalId);
-    /// Close a saved terminal's tab; it stays in 项目.
-    CloseSavedTerminal(SavedTerminalId);
-    /// Open the rename dialog of a saved terminal.
-    RenameSavedTerminal(SavedTerminalId);
-    /// Ask for confirmation, then delete a saved terminal; its open tab
-    /// stays.
-    DeleteSavedTerminal(SavedTerminalId);
-
     /// Open the edit-credential dialog.
     EditCredential(CredentialId);
     /// Copy the public half of a key credential's key, for a server's
@@ -553,15 +520,6 @@ pub struct MoveHostNode {
 pub struct MoveSnippetNode {
     pub source: SnippetNode,
     pub destination: SnippetDrop,
-}
-
-/// A row of 项目 dropped where it goes: a group among the groups, a
-/// terminal among a group's terminals.
-#[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = shellrs, no_json)]
-pub struct MoveTerminalNode {
-    pub source: TerminalNode,
-    pub destination: TerminalDrop,
 }
 
 /// Ask for confirmation, then end a process of the host of the SSH terminal
@@ -618,7 +576,7 @@ pub struct RemoveDockerObject {
 }
 
 /// Put a command on the input line of the terminal the right sidebar goes
-/// with, an SSH terminal or a local one, in place of what is typed there,
+/// with, in place of what is typed there,
 /// and with `run` run it.
 #[derive(Action, Clone, PartialEq, Eq)]
 #[action(namespace = shellrs, no_json)]
@@ -632,7 +590,6 @@ pub struct EnterCommand {
 pub enum CenterTab {
     Terminal(RemoteTerminalId),
     Explorer(ExplorerId),
-    LocalTerminal(LocalTerminalId),
     /// There is at most one settings tab.
     Settings,
 }
@@ -674,12 +631,10 @@ pub enum ToolKind {
     Connections,
     Monitor,
     Gpu,
-    /// 项目, the one tool of local terminals.
-    Projects,
 }
 
 impl ToolKind {
-    pub const ALL: [ToolKind; 12] = [
+    pub const ALL: [ToolKind; 11] = [
         ToolKind::Snippets,
         ToolKind::History,
         ToolKind::Files,
@@ -691,7 +646,6 @@ impl ToolKind {
         ToolKind::Connections,
         ToolKind::Monitor,
         ToolKind::Gpu,
-        ToolKind::Projects,
     ];
 
     /// What `settings.json` calls the tool in 侧栏功能, and the database
@@ -710,7 +664,6 @@ impl ToolKind {
             ToolKind::Connections => "connections",
             ToolKind::Monitor => "monitor",
             ToolKind::Gpu => "gpu",
-            ToolKind::Projects => "projects",
         }
     }
 
@@ -739,7 +692,6 @@ impl ToolKind {
             ToolKind::Connections => t!("tools.kind.connections"),
             ToolKind::Monitor => t!("tools.kind.monitor"),
             ToolKind::Gpu => "GPU/NPU".into(),
-            ToolKind::Projects => t!("tools.kind.projects"),
         }
     }
 
@@ -764,7 +716,6 @@ impl ToolKind {
             ToolKind::Connections => CatalogIcon::Network,
             ToolKind::Monitor => CatalogIcon::Activity,
             ToolKind::Gpu => CatalogIcon::Gpu,
-            ToolKind::Projects => CatalogIcon::FolderCode,
         }
         .path()
     }

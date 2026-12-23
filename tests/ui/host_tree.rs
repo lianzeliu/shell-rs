@@ -1102,9 +1102,9 @@ fn the_host_tree_selection_follows_the_active_tab(cx: &mut TestAppContext) {
         assert!(!selected(window, STAGING_API));
     });
 
-    // A local terminal belongs to no saved host, so the host selection clears.
+    // A non-host tab belongs to no saved host, so the host selection clears.
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx);
+        window.dispatch_action(Box::new(OpenSettings), cx);
     });
     in_frame(cx, handle, |window, _| {
         for id in [WEB_01, WEB_02, DB_01, STAGING_API, DEV_BOX] {

@@ -1049,14 +1049,6 @@ impl From<Change> for ChangeKind {
             | Change::SaveSnippetCategory
             | Change::DeleteSnippetCategory
             | Change::MoveSnippetNode
-            | Change::NewTerminalGroup
-            | Change::SaveTerminalGroup
-            | Change::DeleteTerminalGroup
-            | Change::NewSavedTerminal
-            | Change::SaveSavedTerminal
-            | Change::DeleteSavedTerminal
-            | Change::MoveTerminalNode
-            | Change::SavedTerminalTabs
             | Change::NewAiProvider
             | Change::SaveAiProvider
             | Change::DeleteAiProvider

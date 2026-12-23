@@ -152,18 +152,6 @@ impl Workspace {
                     panel.connection_state() == ConnectionState::Connected && !panel.is_sidebar()
                 })
                 .count(),
-            local_terminals: self
-                .local_terminals
-                .values()
-                .filter(|panel| {
-                    panel
-                        .read(cx)
-                        .terminal()
-                        .read(cx)
-                        .lifecycle(cx)
-                        .accepts_input()
-                })
-                .count(),
             transfers: self
                 .explorers
                 .values()

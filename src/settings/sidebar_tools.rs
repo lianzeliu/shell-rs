@@ -4,9 +4,8 @@
 //! after another icon lines the tools up the way the sidebar beside a
 //! remote terminal shows them. While a drag is on, a line in the gap beside
 //! a tile shows where a drop would place the tool; it is drawn over the
-//! gap, so the tiles stay where they are under the pointer. The three
-//! beside a local terminal keep their own order. Pointing at an icon says
-//! what the tool does.
+//! gap, so the tiles stay where they are under the pointer. Pointing at
+//! an icon says what the tool does.
 
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _,
@@ -324,16 +323,12 @@ fn tile(
                     .gap_1()
                     .child(div().font_weight(FontWeight::MEDIUM).child(tool.label()))
                     .child(div().text_sm().child(description(tool)))
-                    // 项目's place in the order changes nothing: the three
-                    // beside a local terminal keep theirs.
-                    .when(tool != ToolKind::Projects, |tip| {
-                        tip.child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(t!("settings.sidebar_tools.drag")),
-                        )
-                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t!("settings.sidebar_tools.drag")),
+                    )
                     .child(
                         div()
                             .text_xs()
@@ -432,6 +427,5 @@ pub(super) fn description(tool: ToolKind) -> SharedString {
         ToolKind::Connections => t!("settings.sidebar_tools.connections"),
         ToolKind::Monitor => t!("settings.sidebar_tools.monitor"),
         ToolKind::Gpu => t!("settings.sidebar_tools.gpu"),
-        ToolKind::Projects => t!("settings.sidebar_tools.projects"),
     }
 }

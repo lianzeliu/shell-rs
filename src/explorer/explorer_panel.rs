@@ -15,10 +15,7 @@ use crate::{
         ExplorerCommand, OpenSftpFromExplorer, RenameExplorer, RevealHost, ShowConnectionLog,
     },
     connection::{ConnectionPrompt, ConnectionPromptReply, Latency, LogEvent, RememberedSecrets},
-    host::{
-        AuthKind, BookmarkSide, ConnectionState, Host, HostDraft, HostId, HostLogin, HostOs,
-        HostStore,
-    },
+    host::{BookmarkSide, ConnectionState, Host, HostId, HostLogin, HostOs, HostStore},
     i18n::t,
     sftp::{
         DownloadRequest, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport,
@@ -58,8 +55,6 @@ enum Kind {
     /// A remote terminal's 文件: the remote pane, on the terminal's
     /// connection.
     RemoteFiles,
-    /// A local terminal's 文件: the local pane, no connection.
-    LocalFiles,
 }
 /// What a remote terminal's 文件 does with the connection once its queue
 /// has nothing left to run, the terminal's shell having ended while a batch
@@ -168,9 +163,6 @@ pub struct ExplorerPanel {
     /// connection: the remote pane alone, with no tab of its own. The local
     /// pane is never shown, nor listed; it only holds where downloads go.
     sidebar: bool,
-    /// The local terminal's 文件, a sidebar too: this computer's pane alone,
-    /// with no host and no connection.
-    local_only: bool,
     /// The sidebar's 目录跟随: it goes where the terminal's shell reports
     /// it is, as `follow_directory` hears of it.
     follow: bool,
@@ -233,45 +225,12 @@ impl ExplorerPanel {
             Some(transport),
             kind,
             local_provider,
-            None,
             dispatch,
             window,
             cx,
         );
         panel.remembered = remembered;
         panel
-    }
-
-    /// A local terminal's 文件: this computer's folders alone, starting in
-    /// `folder` (the terminal's, else home). No host and no connection.
-    pub fn new_local_files(
-        id: ExplorerId,
-        store: Entity<HostStore>,
-        local_provider: SharedLocalDirectoryProvider,
-        folder: Option<std::path::PathBuf>,
-        dispatch: FocusHandle,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        // No host has id 0: the store's start at 1. Nothing of a host is
-        // shown, and its bookmarks, being none, are not offered.
-        let host = Host::new(
-            HostId(0),
-            HostDraft::new("", "localhost", 22, "", AuthKind::NoPassword, None),
-        );
-        Self::build(
-            id,
-            host,
-            String::new(),
-            store,
-            None,
-            Kind::LocalFiles,
-            local_provider,
-            folder,
-            dispatch,
-            window,
-            cx,
-        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -283,14 +242,12 @@ impl ExplorerPanel {
         transport: Option<Box<dyn SftpTransport>>,
         kind: Kind,
         local_provider: SharedLocalDirectoryProvider,
-        folder: Option<std::path::PathBuf>,
         dispatch: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let host_id = host.id;
         let sidebar = kind != Kind::Tab;
-        let local_only = kind == Kind::LocalFiles;
         let home = if kind == Kind::RemoteFiles {
             local_provider.downloads()
         } else {
@@ -329,19 +286,6 @@ impl ExplorerPanel {
             // Listing a folder such as Downloads makes macOS ask for access,
             // which a pane nobody sees has no business doing.
             Kind::RemoteFiles => remote.update(cx, |pane, cx| pane.set_compact(cx)),
-            Kind::LocalFiles => {
-                let folder = folder.map_or(home, |folder| folder.to_string_lossy().into_owned());
-                local.update(cx, |pane, cx| {
-                    pane.set_alone(cx);
-                    pane.load_local(
-                        folder,
-                        LoadIntent::Reload,
-                        local_provider.clone(),
-                        window,
-                        cx,
-                    );
-                });
-            }
             Kind::Tab => {
                 for pane in [&local, &remote] {
                     pane.update(cx, |pane, cx| pane.set_sync_browsing(sync_browsing, cx));
@@ -489,11 +433,7 @@ impl ExplorerPanel {
             find: None,
             find_mask: String::new(),
             commands,
-            state: if local_only {
-                ConnectionState::Disconnected
-            } else {
-                ConnectionState::Connecting
-            },
+            state: ConnectionState::Connecting,
             latency: None,
             queue: TransferQueue::default(),
             engine_busy: false,
@@ -508,7 +448,6 @@ impl ExplorerPanel {
             connection_log: cx.new(|_| ConnectionLog::default()),
             last_remote: true,
             sidebar,
-            local_only,
             follow: false,
             follow_target: None,
             panes_split: cx.new(|_| ResizableState::default()),
@@ -578,18 +517,9 @@ impl ExplorerPanel {
     pub fn is_sidebar(&self) -> bool {
         self.sidebar
     }
-    /// A local terminal's 文件, which has this computer's pane alone.
-    pub fn is_local_files(&self) -> bool {
-        self.local_only
-    }
-    /// The one pane a sidebar shows: the remote one beside a remote
-    /// terminal, the local one beside a local terminal.
+    /// The one pane a sidebar shows: the remote one beside its terminal.
     fn sidebar_pane(&self) -> &Entity<FilePane> {
-        if self.local_only {
-            &self.local
-        } else {
-            &self.remote
-        }
+        &self.remote
     }
     /// 目录跟随 is on.
     pub fn follows(&self) -> bool {
@@ -616,11 +546,7 @@ impl ExplorerPanel {
         if !self.follow {
             return;
         }
-        if self.local_only {
-            if self.local.read(cx).path() != path {
-                self.navigate(false, path, LoadIntent::Visit, window, cx);
-            }
-        } else if self.state != ConnectionState::Connected {
+        if self.state != ConnectionState::Connected {
             self.follow_target = Some(path);
         } else if self.remote.read(cx).path() != path {
             self.navigate(true, path, LoadIntent::Visit, window, cx);
@@ -1079,7 +1005,7 @@ impl ExplorerPanel {
             return None;
         }
         // A remote terminal's 文件 has its local pane only to download to.
-        if !remote && self.sidebar && !self.local_only {
+        if !remote && self.sidebar {
             return None;
         }
         self.leading[usize::from(remote)] = false;
@@ -1122,10 +1048,6 @@ impl ExplorerPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A local terminal's 文件 has no remote side to ask anything of.
-        if self.local_only && needs_connection(command) {
-            return;
-        }
         // Disconnected, a command for the remote side says why nothing
         // happens and offers to reconnect, rather than doing nothing.
         if self.state == ConnectionState::Disconnected && needs_connection(command) {
