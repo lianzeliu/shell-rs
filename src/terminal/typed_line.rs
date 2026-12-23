@@ -194,20 +194,17 @@ impl TypedLine {
             self.pending.clear();
             return None;
         }
-        if unfinished(&line) {
-            if !self.pending.is_empty() {
-                self.pending.push('\n');
-            }
-            self.pending.push_str(&line);
+        let command = if self.pending.is_empty() {
+            line
+        } else {
+            format!("{}\n{line}", self.pending)
+        };
+        if unfinished(&command) {
+            self.pending = command;
             return None;
         }
-        if self.pending.is_empty() {
-            Some(line)
-        } else {
-            let command = format!("{}\n{line}", self.pending);
-            self.pending.clear();
-            Some(command)
-        }
+        self.pending.clear();
+        Some(command)
     }
 }
 
@@ -273,9 +270,9 @@ pub fn asks_secret(line: &str) -> bool {
         "verification code",
         "one-time code",
         "otp",
-        "密码",
-        "口令",
-        "验证码",
+        "\u{5bc6}\u{7801}",         // 密码
+        "\u{53e3}\u{4ee4}",         // 口令
+        "\u{9a8c}\u{8bc1}\u{7801}", // 验证码
     ]
     .iter()
     .any(|word| line.contains(word))
