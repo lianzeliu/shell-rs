@@ -1986,7 +1986,7 @@ fn right_sidebar_tools_open_from_the_switch(cx: &mut TestAppContext) {
             assert!(window.try_find(id).is_none(), "{id}");
         }
         let credentials = window.find("show-credentials");
-        assert_eq!(credentials.label(), Some("凭证"));
+        assert_eq!(credentials.label(), Some("凭据"));
         assert_eq!(credentials.checked(), Some(false));
         assert_eq!(
             credentials.bounds().size,
