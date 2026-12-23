@@ -58,7 +58,6 @@ fn open_locked_workspace_with_settings(
                             ))),
                             fake_telnet_terminals(),
                             fake_serial_terminals(),
-                            fake_local_terminals(),
                             Arc::new(FakeSftpProvider::default()),
                             Arc::new(FakeLocalDirectory::default()),
                             Arc::new(FakeConnectionTester::default()),

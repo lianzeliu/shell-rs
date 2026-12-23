@@ -39,9 +39,6 @@ jobs:
           export SHELLRS_BUILD_DATE=$(date -u +%Y-%m-%d)
           export SHELLRS_COMMIT=$GITHUB_SHA
           cargo build --release --locked --bins
-      - name: ConPTY
-        shell: pwsh
-        run: ./scripts/windows-conpty.ps1 target/release
       - name: Runtime
         shell: pwsh
         run: ./scripts/windows-runtime.ps1 target/release
@@ -53,14 +50,14 @@ jobs:
           $short = $env:GITHUB_SHA.Substring(0, 7)
           $name = "ShellRS-$version-fork-$date-$short-windows-x86_64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          # Portable zip: the program and ConPTY beside an empty data
-          # folder, which is what makes a copy portable.
+          # Portable zip: the program beside an empty data folder, which
+          # is what makes a copy portable.
           $folder = Join-Path $env:RUNNER_TEMP "portable"
           New-Item -ItemType Directory -Force -Path (Join-Path $folder "data") | Out-Null
-          $files = "shellrs.exe", "conpty.dll", "OpenConsole.exe"
+          $files = "shellrs.exe"
           Copy-Item ($files | ForEach-Object { "target\release\$_" }) $folder
           Push-Location $folder
-          7z a -tzip -mx=9 "$env:GITHUB_WORKSPACE\dist\$name-portable.zip" shellrs.exe conpty.dll OpenConsole.exe data
+          7z a -tzip -mx=9 "$env:GITHUB_WORKSPACE\dist\$name-portable.zip" shellrs.exe data
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           # Installer, as upstream packages it.

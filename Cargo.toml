@@ -88,8 +88,7 @@ dirs = "6"
 # Canonical local paths without the `\\?\` prefix std adds on Windows.
 dunce = "1"
 futures = "0.3"
-portable-pty = "0.9"
-# Serial ports, for serial hosts: portable-pty already builds it.
+# Serial ports, for serial hosts.
 serial2 = "0.2"
 # The sync setup code as a QR code, for a phone to scan.
 qrcodegen = "1.8"

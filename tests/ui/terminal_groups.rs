@@ -27,7 +27,7 @@ struct Fixture {
     workspace: Entity<Workspace>,
     web: Arc<FakeTerminalFactory>,
     staging: Arc<FakeTerminalFactory>,
-    local: Arc<FakeTerminalFactory>,
+    blocked: Arc<FakeTerminalFactory>,
 }
 
 async fn open(cx: &mut TestAppContext) -> Fixture {
@@ -38,8 +38,8 @@ async fn open(cx: &mut TestAppContext) -> Fixture {
         "\x1b[?1h\x1b[?2004hready-web",
     ));
     let staging = Arc::new(FakeTerminalFactory::printing("ready-staging"));
-    // The local shell runs a full-screen program, which takes no command.
-    let local = Arc::new(FakeTerminalFactory::printing("\x1b[?1049hready-local"));
+    // db-01 runs a full-screen program, which takes no command.
+    let blocked = Arc::new(FakeTerminalFactory::printing("\x1b[?1049hready-blocked"));
     let mut workspace = None;
     let handle = cx.open_window(size(px(1440.), px(900.)), |window, cx| {
         let mut seed = HostStore::seed();
@@ -56,6 +56,10 @@ async fn open(cx: &mut TestAppContext) -> Fixture {
                 seed.host(HostId(STAGING_API)).unwrap().address.to_string(),
                 staging.clone(),
             ),
+            (
+                seed.host(HostId(DB_01)).unwrap().address.to_string(),
+                blocked.clone(),
+            ),
         ])));
         let view = cx.new(|cx| {
             Workspace::new_with_services(
@@ -64,7 +68,6 @@ async fn open(cx: &mut TestAppContext) -> Fixture {
                 remote,
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                Arc::new(FixedLocalTerminalTransportProvider::new(local.clone())),
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
@@ -95,7 +98,7 @@ async fn open(cx: &mut TestAppContext) -> Fixture {
         workspace,
         web,
         staging,
-        local,
+        blocked,
     }
 }
 
@@ -118,16 +121,16 @@ fn select_pair(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
     });
 }
 
-/// Open a local terminal, LocalTerminalId(1), and wait for its shell.
-async fn open_local(cx: &mut TestAppContext, fixture: &Fixture) {
+/// Open db-01's terminal and wait for its shell.
+async fn open_blocked(cx: &mut TestAppContext, fixture: &Fixture) {
     in_frame(cx, fixture.handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.dispatch_action(Box::new(ConnectHost(HostId(DB_01))), cx)
     });
     cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, cx| {
         fixture
             .workspace
             .read(cx)
-            .local_terminal(LocalTerminalId(1))
+            .remote_terminal(RemoteTerminalId(FIRST_NEW_TERMINAL))
             .is_some_and(|panel| {
                 panel
                     .read(cx)
@@ -296,13 +299,13 @@ async fn checking_two_terminals_splits_them_above_the_compose_pane(cx: &mut Test
 async fn a_terminal_that_cannot_take_the_command_says_so(cx: &mut TestAppContext) {
     let fixture = open(cx).await;
     let handle = fixture.handle;
-    open_local(cx, &fixture).await;
+    open_blocked(cx, &fixture).await;
     in_frame(cx, handle, |window, cx| {
         window.click("toggle-terminal-broadcast", cx)
     });
     for target in [
         ElementId::from(("broadcast-remote", INITIAL_WEB_TERMINAL)),
-        ElementId::from(("broadcast-local", 1_u64)),
+        ElementId::from(("broadcast-remote", FIRST_NEW_TERMINAL)),
     ] {
         in_frame(cx, handle, |window, cx| window.click(target.clone(), cx));
     }
@@ -316,7 +319,7 @@ async fn a_terminal_that_cannot_take_the_command_says_so(cx: &mut TestAppContext
     })
     .await;
     // The full-screen program got nothing.
-    assert_eq!(fixture.local.written_text(), "");
+    assert_eq!(fixture.blocked.written_text(), "");
 }
 
 #[gpui_kit::test]
@@ -407,10 +410,12 @@ async fn unchecking_leaves_the_broadcast_and_new_tabs_are_not_checked(cx: &mut T
     .await;
     assert_eq!(fixture.staging.written_text(), "");
     // A terminal opened meanwhile is not checked by itself.
-    open_local(cx, &fixture).await;
+    open_blocked(cx, &fixture).await;
     in_frame(cx, handle, |window, _| {
         assert_eq!(
-            window.find(("broadcast-local", 1_u64)).checked(),
+            window
+                .find(("broadcast-remote", FIRST_NEW_TERMINAL))
+                .checked(),
             Some(false)
         )
     });

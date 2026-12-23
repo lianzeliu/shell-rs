@@ -1,5 +1,5 @@
 //! Own the startup boundary: no workspace (and no automatic connections,
-//! sync or saved terminals) is created until the password is accepted.
+//! or sync) is created until the password is accepted.
 use crate::app_lock::{AppLock, UnlockScreen};
 use crate::instance::{InstanceServer, OpenLink};
 use gpui_kit::*;

@@ -51,7 +51,7 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 
 **终端**
 
-- 多标签的远程终端和本地终端（基于 `alacritty_terminal`），vim、htop 等全屏程序正常显示。
+- 多标签的远程终端（基于 `alacritty_terminal`），vim、htop 等全屏程序正常显示。
 - 标签栏实时显示这条 SSH 连接的往返延迟。
 - 支持查找（智能大小写）和本地清屏，字体、字号、行高都可以设置。
 - ZMODEM：在终端里用 `rz`、`sz` 上传下载文件，SSH、Telnet、串口都能用；把文件拖到终端上就能上传。终端右键菜单里还有 XMODEM 和 YMODEM，给 U-Boot 这类引导程序用。
@@ -152,7 +152,7 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 2. 双击主机打开终端。第一次连接时会请你确认主机密钥。
 3. 右键主机或终端标签选「打开 SFTP」（在终端里 ⌘⇧S，Windows / Linux 上 Ctrl+Shift+S），在两栏之间拖动文件即可上传、下载。
 4. 标题栏「ShellRS」后面的三个图标切换侧栏：主机、端口转发、凭据；再点一次正在显示的那个就收起侧栏。
-5. ⌘T（Ctrl+Shift+T）打开本地终端。把标签拖到中间区域的上、下、左、右边缘，就能分栏。
+5. 把标签拖到中间区域的上、下、左、右边缘，就能分栏。
 
 ## 从源码构建
 
@@ -200,8 +200,7 @@ cargo test
 
 - [GPUI](https://github.com/zed-industries/zed)（Zed）和 [gpui-kit](https://gpui-kit.com)：界面框架
 - [russh](https://github.com/Eugeny/russh) 和 [russh-sftp](https://github.com/AspectUnk/russh-sftp)：SSH 与 SFTP 协议
-- [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 和 [portable-pty](https://crates.io/crates/portable-pty)：终端模拟与本地 PTY
-- [ConPTY](https://github.com/microsoft/terminal)（Windows Terminal）：Windows 上本地终端用的控制台主机，即 `shellrs.exe` 旁边的 `conpty.dll` 和 `OpenConsole.exe`（MIT）
+- [alacritty_terminal](https://crates.io/crates/alacritty_terminal)：终端模拟
 - [keyring](https://crates.io/crates/keyring)：系统钥匙串
 - [Lucide](https://lucide.dev)：界面图标（ISC）
 - [Simple Icons](https://simpleicons.org)：系统徽章和右侧栏 Docker 工具使用的 logo（CC0）

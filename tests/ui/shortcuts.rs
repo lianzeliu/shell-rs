@@ -359,8 +359,8 @@ async fn a_remote_terminals_commands_have_keys(cx: &mut TestAppContext) {
 }
 
 /// 重新连接 has a key too (issue #151): the remote terminal in front
-/// connects again, connected or not, and the key is not typed into it. A
-/// local terminal in front has nothing to reconnect.
+/// connects again, connected or not, and the key is not typed into it.
+/// With no terminal in front there is nothing to reconnect.
 #[gpui_kit::test]
 async fn the_remote_terminal_in_front_reconnects_from_the_keyboard(cx: &mut TestAppContext) {
     let (store, host) = one_host_store(AuthKind::Password);
@@ -391,13 +391,13 @@ async fn the_remote_terminal_in_front_reconnects_from_the_keyboard(cx: &mut Test
     assert_eq!(active_tab(&workspace, cx), terminal(id.0));
     assert_eq!(factory.written_text(), "", "the key is not the shell's");
 
-    // A local terminal in front: nothing connects again.
+    // No terminal in front: nothing connects again.
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.dispatch_action(Box::new(OpenSettings), cx)
     });
     assert!(matches!(
         active_tab(&workspace, cx),
-        Some(CenterTab::LocalTerminal(_))
+        Some(CenterTab::Settings)
     ));
     in_frame(cx, handle, |window, cx| window.press(keys, cx));
     cx.run_until_parked();

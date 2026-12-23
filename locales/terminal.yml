@@ -54,20 +54,6 @@ terminal.remote.send_break:
   en: Send break
   ja: Break を送信
 
-# Local terminal tab
-terminal.local.title:
-  zh-CN: 本地终端 %{number}
-  en: Local terminal %{number}
-  ja: ローカルターミナル %{number}
-terminal.local.restart:
-  zh-CN: 重新启动
-  en: Restart
-  ja: 再起動
-terminal.local.rename:
-  zh-CN: 重命名标签…
-  en: Rename tab…
-  ja: タブの名前を変更…
-
 # Notes written into the terminal itself
 terminal.notice.disconnected:
   zh-CN: 已断开连接
@@ -316,59 +302,6 @@ terminal.highlight.invalid:
   zh-CN: 正则表达式写法有误
   en: Not a valid regular expression
   ja: 正規表現が正しくありません
-
-# cmd.exe, as Windows names it.
-terminal.shell.command_prompt:
-  zh-CN: 命令提示符
-  en: Command Prompt
-  ja: コマンドプロンプト
-
-# Local shell
-terminal.pty.open_failed:
-  zh-CN: 无法创建本地 PTY
-  en: Couldn’t create a local PTY
-  ja: ローカル PTY を作成できませんでした
-terminal.pty.shell_failed:
-  zh-CN: 无法启动系统默认 shell
-  en: Couldn’t start the default shell
-  ja: システムの既定のシェルを起動できませんでした
-# The program 设置 › 终端 › 本地终端 names, as written there, and why.
-terminal.pty.command_failed:
-  zh-CN: 无法启动 %{command}：%{error}
-  en: "Couldn’t start %{command}: %{error}"
-  ja: "%{command} を起動できませんでした：%{error}"
-terminal.pty.unmatched_quote:
-  zh-CN: 设置 → 终端 → 本地终端里的 Shell 有引号没有配对：%{command}
-  en: "The shell in Settings → Terminal → Local terminal has an unmatched quote: %{command}"
-  ja: 「設定 → ターミナル → ローカルターミナル」のシェルに対になっていない引用符があります：%{command}
-terminal.pty.reader_failed:
-  zh-CN: 无法读取本地 PTY
-  en: Couldn’t read from the local PTY
-  ja: ローカル PTY から読み取れませんでした
-terminal.pty.writer_failed:
-  zh-CN: 无法写入本地 PTY
-  en: Couldn’t write to the local PTY
-  ja: ローカル PTY に書き込めませんでした
-terminal.pty.reader_thread:
-  zh-CN: 无法启动 PTY 读取线程
-  en: Couldn’t start the PTY reader thread
-  ja: PTY の読み取りスレッドを開始できませんでした
-terminal.pty.read_error:
-  zh-CN: 读取 PTY 失败：%{error}
-  en: "Couldn’t read from the PTY: %{error}"
-  ja: PTY から読み取れませんでした：%{error}
-terminal.pty.write_error:
-  zh-CN: 写入 PTY 失败：%{error}
-  en: "Couldn’t write to the PTY: %{error}"
-  ja: PTY に書き込めませんでした：%{error}
-terminal.pty.resize_error:
-  zh-CN: 调整 PTY 尺寸失败：%{error}
-  en: "Couldn’t resize the PTY: %{error}"
-  ja: PTY のサイズを変更できませんでした：%{error}
-terminal.pty.exit_status:
-  zh-CN: 无法读取 shell 退出状态
-  en: Couldn’t read the shell’s exit status
-  ja: シェルの終了ステータスを読み取れませんでした
 
 terminal.notice.reconnect_or_close:
   zh-CN: 按 Enter 重新连接，按 Space 关闭标签页

@@ -44,10 +44,10 @@ The first three events also include the following fixed choices and ranges.
 | Category | Actions counted |
 | --- | --- |
 | SSH and SFTP | Successful SSH terminal connections, with separate counts for jumps, proxies, proxy commands, credentials, no password, quick and external connections. Successful SFTP connections, also counted by quick and external connections. |
-| Other terminals and forwards | Local terminals opened, successful serial and Telnet connections, local, remote and dynamic forwards started. |
+| Other terminals and forwards | Successful serial and Telnet connections, local, remote and dynamic forwards started. |
 | Files | Opening SFTP file search, upload and download batches, terminal uploads and downloads via ZMODEM, XMODEM or YMODEM. |
 | Editing and preview | Local and remote files opened in the editor, image and Markdown previews, opening in the default app or an external editor. |
-| Right sidebar | Opening the 12 tools, local terminals created in Projects. |
+| Right sidebar | Opening the 11 tools. |
 | Terminal | Sending snippets or history entries, finding text and notifications from programs, bells and keywords. |
 | Settings | Enabling or disabling keyword highlighting. |
 | Import and export | Imports from `~/.ssh/config`, `~/.ssh/known_hosts`, Tabby, Xshell, MobaXterm, SecureCRT and electerm. Exports to SSH config. Each operation counts once regardless of host count. |

@@ -12,8 +12,9 @@ use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
 
-/// How many lines are kept.
-pub const KEPT_LINES: usize = 1000;
+/// How many lines a kept output held, for the tests below.
+#[cfg(test)]
+const KEPT_LINES: usize = 1000;
 
 /// What a cell's look depends on, of its flags.
 const STYLE: Flags = Flags::BOLD

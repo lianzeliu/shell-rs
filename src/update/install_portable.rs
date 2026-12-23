@@ -1,6 +1,6 @@
 //! A portable copy, on Windows or Linux: a folder holding the program and
 //! the `data` folder, updated from the release's portable package. On
-//! Windows that is a zip of `shellrs.exe` and ConPTY;
+//! Windows that is a zip of `shellrs.exe`;
 //! on Linux a tar.gz of `shellrs` in a `ShellRS` folder, the folder a
 //! person gets by unpacking it.
 //!

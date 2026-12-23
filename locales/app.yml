@@ -118,10 +118,6 @@ app.shortcut.quit:
   zh-CN: 退出
   en: Quit
   ja: 終了
-app.shortcut.new_local_terminal:
-  zh-CN: 新建本地终端
-  en: New local terminal
-  ja: 新しいローカルターミナル
 app.shortcut.duplicate_terminal:
   zh-CN: 复制会话
   en: Duplicate session

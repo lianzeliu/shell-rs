@@ -17,10 +17,9 @@ use super::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Charset, Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl,
     GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId, HostOs, IdleKeepalive, LoginRule,
-    Parity, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
-    SavedTerminal, SavedTerminalId, SavedTerminalTab, SendDelay, SerialSettings, Snippet,
-    SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits,
-    TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
+    Parity, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, SendDelay,
+    SerialSettings, Snippet, SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId,
+    SnippetScope, StopBits, TelnetSettings, TotpSettings,
 };
 
 /// SQLite's only integer type is `i64`, so the `u64` ids cross the boundary
@@ -142,16 +141,10 @@ const SCHEMA_VERSION: i64 = 39;
 ///   for every host, which every snippet is for now; one kept to a group or
 ///   a host will go with it. `run_on_click` runs it on a click rather than
 ///   only typing it.
-/// - **terminal_groups** are 项目's groups, which do not nest, and take
-///   their **saved_terminals** with them; a terminal of no group is at the
-///   top. `expanded` is as a host group's. A terminal `renamed` by hand
-///   keeps its name over the titles its shell gives it; `title` is the
-///   last of those, `NULL` before one. A saved terminal's `directory` is
-///   the folder of this computer its shell was last in, `NULL` before it
-///   said.
-/// - **saved_terminal_tabs** lists the saved terminals open when ShellRS
-///   last had them, in tab order, rewritten whole: the next launch opens
-///   them again. They go with their terminal; one at most is `front`.
+/// - **terminal_groups**, **saved_terminals** and **saved_terminal_tabs**
+///   are leftovers of the local terminals this fork removed: kept, with
+///   their rows, so a file an older version wrote still loads; never read
+///   or written.
 /// - For sync, every record it carries has a global id and `edited_ms`, the
 ///   time of the user's last edit (0 for one sync created). A host's id is
 ///   its `public_id`, a credential's its `keychain_id`, a bookmark's is made
@@ -1066,12 +1059,6 @@ pub struct StoredData {
     pub snippet_categories: Vec<SnippetCategory>,
     /// Snippets in id order.
     pub snippets: Vec<Snippet>,
-    /// 项目's groups in id order.
-    pub terminal_groups: Vec<TerminalGroup>,
-    /// Saved local terminals in id order.
-    pub saved_terminals: Vec<SavedTerminal>,
-    /// The saved terminals open when ShellRS last had them, in tab order.
-    pub saved_terminal_tabs: Vec<SavedTerminalTab>,
     /// When each secret was last edited, by its sync record's kind and id.
     pub secret_edits: HashMap<(String, String), u64>,
     /// The secrets a round brought and that are not written yet, likewise.
@@ -1470,53 +1457,6 @@ impl HostDatabase {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
-        let terminal_groups = self
-            .connection
-            .prepare("SELECT id, name, sort_order, expanded FROM terminal_groups ORDER BY id")?
-            .query_map([], |row| {
-                let name: String = row.get(1)?;
-                Ok(TerminalGroup {
-                    id: TerminalGroupId(from_sql(row.get(0)?)),
-                    name: name.into(),
-                    sort_order: row.get(2)?,
-                    expanded: row.get(3)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-
-        let saved_terminals = self
-            .connection
-            .prepare(
-                "SELECT id, group_id, name, renamed, title, directory, sort_order \
-                 FROM saved_terminals ORDER BY id",
-            )?
-            .query_map([], |row| {
-                let name: String = row.get(2)?;
-                Ok(SavedTerminal {
-                    id: SavedTerminalId(from_sql(row.get(0)?)),
-                    group: row
-                        .get::<_, Option<i64>>(1)?
-                        .map(|id| TerminalGroupId(from_sql(id))),
-                    name: name.into(),
-                    renamed: row.get(3)?,
-                    title: row.get::<_, Option<String>>(4)?.map(Into::into),
-                    directory: row.get(5)?,
-                    sort_order: row.get(6)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-
-        let saved_terminal_tabs = self
-            .connection
-            .prepare("SELECT terminal_id, front FROM saved_terminal_tabs ORDER BY position")?
-            .query_map([], |row| {
-                Ok(SavedTerminalTab {
-                    terminal: SavedTerminalId(from_sql(row.get(0)?)),
-                    front: row.get(1)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-
         let secret_edits = self
             .connection
             .prepare("SELECT kind, id, edited_ms FROM secret_edits")?
@@ -1578,9 +1518,6 @@ impl HostDatabase {
             credentials,
             snippet_categories,
             snippets,
-            terminal_groups,
-            saved_terminals,
-            saved_terminal_tabs,
             secret_edits,
             sync_pending,
             ai_providers,
@@ -2261,129 +2198,6 @@ impl HostDatabase {
         self.connection
             .execute("DELETE FROM snippets WHERE id = ?1", params![to_sql(id.0)])?;
         Ok(())
-    }
-
-    pub fn insert_terminal_group(&self, group: &TerminalGroup) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "INSERT INTO terminal_groups (id, name, sort_order, expanded) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                to_sql(group.id.0),
-                group.name.as_ref(),
-                group.sort_order,
-                group.expanded
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn update_terminal_group(&self, group: &TerminalGroup) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "UPDATE terminal_groups SET name = ?2, sort_order = ?3, expanded = ?4 WHERE id = ?1",
-            params![
-                to_sql(group.id.0),
-                group.name.as_ref(),
-                group.sort_order,
-                group.expanded
-            ],
-        )?;
-        Ok(())
-    }
-
-    /// Delete a group with its terminals and their tabs: the foreign keys
-    /// cascade.
-    pub fn remove_terminal_group(&self, id: TerminalGroupId) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "DELETE FROM terminal_groups WHERE id = ?1",
-            params![to_sql(id.0)],
-        )?;
-        Ok(())
-    }
-
-    pub fn insert_saved_terminal(&self, terminal: &SavedTerminal) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "INSERT INTO saved_terminals \
-             (id, group_id, name, renamed, title, directory, sort_order) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                to_sql(terminal.id.0),
-                terminal.group.map(|group| to_sql(group.0)),
-                terminal.name.as_ref(),
-                terminal.renamed,
-                terminal.title.as_deref(),
-                terminal.directory,
-                terminal.sort_order,
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn update_saved_terminal(&self, terminal: &SavedTerminal) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "UPDATE saved_terminals \
-             SET group_id = ?2, name = ?3, renamed = ?4, title = ?5, directory = ?6, \
-                 sort_order = ?7 \
-             WHERE id = ?1",
-            params![
-                to_sql(terminal.id.0),
-                terminal.group.map(|group| to_sql(group.0)),
-                terminal.name.as_ref(),
-                terminal.renamed,
-                terminal.title.as_deref(),
-                terminal.directory,
-                terminal.sort_order,
-            ],
-        )?;
-        Ok(())
-    }
-
-    /// Save where every group and saved terminal of 项目 is, after a drag.
-    pub fn save_terminal_order(
-        &self,
-        groups: &[TerminalGroup],
-        terminals: &[SavedTerminal],
-    ) -> rusqlite::Result<()> {
-        self.atomically(|connection| {
-            let mut update_group =
-                connection.prepare("UPDATE terminal_groups SET sort_order = ?2 WHERE id = ?1")?;
-            for group in groups {
-                update_group.execute(params![to_sql(group.id.0), group.sort_order])?;
-            }
-            let mut update_terminal = connection.prepare(
-                "UPDATE saved_terminals SET group_id = ?2, sort_order = ?3 WHERE id = ?1",
-            )?;
-            for terminal in terminals {
-                update_terminal.execute(params![
-                    to_sql(terminal.id.0),
-                    terminal.group.map(|group| to_sql(group.0)),
-                    terminal.sort_order,
-                ])?;
-            }
-            Ok(())
-        })
-    }
-
-    /// Delete a saved terminal with its tab: the foreign key cascades.
-    pub fn remove_saved_terminal(&self, id: SavedTerminalId) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "DELETE FROM saved_terminals WHERE id = ?1",
-            params![to_sql(id.0)],
-        )?;
-        Ok(())
-    }
-
-    /// Replace the saved terminals' tabs with `tabs`, in their order.
-    pub fn replace_saved_terminal_tabs(&self, tabs: &[SavedTerminalTab]) -> rusqlite::Result<()> {
-        self.atomically(|connection| {
-            connection.execute("DELETE FROM saved_terminal_tabs", [])?;
-            let mut insert = connection.prepare(
-                "INSERT INTO saved_terminal_tabs (position, terminal_id, front) \
-                 VALUES (?1, ?2, ?3)",
-            )?;
-            for (position, tab) in tabs.iter().enumerate() {
-                insert.execute(params![position as i64, to_sql(tab.terminal.0), tab.front])?;
-            }
-            Ok(())
-        })
     }
 
     /// Record the operating system a probe found on the host. `None` clears
@@ -3396,7 +3210,7 @@ INSERT INTO snippets (id, category_id, name, command, scope_host_id)
     }
 
     #[test]
-    fn a_version_17_file_gets_the_saved_terminals_and_keeps_its_hosts() {
+    fn a_version_17_file_migrates_and_keeps_its_hosts() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -3432,12 +3246,10 @@ INSERT INTO snippets (id, category_id, name, command, scope_host_id)
         let data = db.load().unwrap();
         assert_eq!(data.hosts.len(), 1);
         assert_eq!(data.hosts[0].sidebar_tool.as_deref(), Some("files"));
-        assert!(data.saved_terminals.is_empty());
-        assert!(data.saved_terminal_tabs.is_empty());
     }
 
     #[test]
-    fn a_version_18_file_gets_the_title_column_and_keeps_its_terminals() {
+    fn a_version_18_file_gets_the_title_column_and_keeps_its_leftover_rows() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -3472,9 +3284,14 @@ INSERT INTO saved_terminals (id, group_id, name, directory) \
         assert!(dir.path().join("shellrs.db.v18.bak").exists());
         let fresh = HostDatabase::in_memory().unwrap();
         assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
-        let mut first = terminal(1, 1, "shellrs 1");
-        first.directory = Some("/code/shellrs".into());
-        assert_eq!(db.load().unwrap().saved_terminals, [first]);
+        // The leftover rows are neither read nor dropped: the load
+        // succeeds around them and they stay in the file.
+        assert!(db.load().unwrap().hosts.is_empty());
+        let kept: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM saved_terminals", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, 1);
     }
 
     #[test]
@@ -4845,124 +4662,31 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         ));
     }
 
-    fn terminal(id: u64, group: u64, name: &str) -> SavedTerminal {
-        SavedTerminal {
-            id: SavedTerminalId(id),
-            group: Some(TerminalGroupId(group)),
-            name: name.into(),
-            renamed: false,
-            title: None,
-            directory: None,
-            sort_order: 0,
-        }
-    }
-
-    fn terminal_group(id: u64, name: &str) -> TerminalGroup {
-        TerminalGroup {
-            id: TerminalGroupId(id),
-            name: name.into(),
-            sort_order: 0,
-            expanded: true,
-        }
-    }
-
-    fn saved_tab(terminal: u64, front: bool) -> SavedTerminalTab {
-        SavedTerminalTab {
-            terminal: SavedTerminalId(terminal),
-            front,
-        }
-    }
-
+    /// A database an older version wrote, with 项目's rows in it, opens
+    /// and loads as ever; the rows are left where they are.
     #[test]
-    fn saved_terminals_round_trip_and_go_with_their_group() {
+    fn leftover_saved_terminal_rows_load_around_and_stay() {
         let db = HostDatabase::in_memory().unwrap();
-        for (id, name) in [(1, "shellrs"), (2, "blog")] {
-            db.insert_terminal_group(&terminal_group(id, name)).unwrap();
+        db.connection
+            .execute_batch(
+                "INSERT INTO terminal_groups (id, name) VALUES (1, 'shellrs');
+                 INSERT INTO saved_terminals (id, group_id, name, directory) \
+                     VALUES (1, 1, 'shellrs 1', '/code/shellrs');
+                 INSERT INTO saved_terminal_tabs (position, terminal_id, front) \
+                     VALUES (0, 1, 1);",
+            )
+            .unwrap();
+        let data = db.load().unwrap();
+        assert!(data.hosts.is_empty());
+        for table in ["terminal_groups", "saved_terminals", "saved_terminal_tabs"] {
+            let kept: i64 = db
+                .connection
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(kept, 1, "{table}");
         }
-        let mut claude = terminal(1, 1, "claude");
-        claude.directory = Some("/code/shellrs".into());
-        claude.sort_order = 4;
-        db.insert_saved_terminal(&claude).unwrap();
-        db.insert_saved_terminal(&terminal(2, 1, "shellrs 2"))
-            .unwrap();
-        db.insert_saved_terminal(&terminal(3, 2, "blog 1")).unwrap();
-        db.replace_saved_terminal_tabs(&[saved_tab(1, false), saved_tab(3, true)])
-            .unwrap();
-
-        let data = db.load().unwrap();
-        assert_eq!(data.terminal_groups.len(), 2);
-        assert_eq!(data.saved_terminals[0], claude);
-        assert_eq!(
-            data.saved_terminal_tabs,
-            [saved_tab(1, false), saved_tab(3, true)]
-        );
-
-        claude.name = "cargo run".into();
-        claude.renamed = true;
-        claude.title = Some("✳ Claude Code".into());
-        claude.directory = Some("/code/shellrs/src".into());
-        db.update_saved_terminal(&claude).unwrap();
-        let mut site = terminal_group(2, "site");
-        site.expanded = false;
-        db.update_terminal_group(&site).unwrap();
-        // A drag's order.
-        let mut groups = [terminal_group(1, "shellrs"), terminal_group(2, "site")];
-        groups[1].sort_order = -1;
-        let mut moved = terminal(2, 1, "shellrs 2");
-        moved.sort_order = 7;
-        db.save_terminal_order(&groups, std::slice::from_ref(&moved))
-            .unwrap();
-        let data = db.load().unwrap();
-        assert_eq!(data.terminal_groups[1].sort_order, -1);
-        // A drag's order leaves it folded.
-        assert!(data.terminal_groups[0].expanded);
-        assert!(!data.terminal_groups[1].expanded);
-        assert_eq!(data.saved_terminals[1], moved);
-        // A group takes its terminals and their tabs.
-        db.remove_terminal_group(TerminalGroupId(2)).unwrap();
-        let data = db.load().unwrap();
-        assert_eq!(data.saved_terminals, [claude, moved]);
-        assert_eq!(data.saved_terminal_tabs, [saved_tab(1, false)]);
-        assert!(
-            data.terminal_groups
-                .iter()
-                .all(|group| group.name != "site")
-        );
-        db.remove_saved_terminal(SavedTerminalId(1)).unwrap();
-        assert!(db.load().unwrap().saved_terminal_tabs.is_empty());
-    }
-
-    #[test]
-    fn a_saved_terminal_has_one_tab_and_one_is_in_front() {
-        let db = HostDatabase::in_memory().unwrap();
-        db.insert_terminal_group(&terminal_group(1, "shellrs"))
-            .unwrap();
-        db.insert_saved_terminal(&terminal(1, 1, "a")).unwrap();
-        db.insert_saved_terminal(&terminal(2, 1, "b")).unwrap();
-        assert!(
-            db.replace_saved_terminal_tabs(&[saved_tab(1, true), saved_tab(2, true)])
-                .is_err()
-        );
-        assert!(
-            db.replace_saved_terminal_tabs(&[saved_tab(1, false), saved_tab(1, false)])
-                .is_err()
-        );
-        // A failed write leaves the list as it was.
-        db.replace_saved_terminal_tabs(&[saved_tab(1, true)])
-            .unwrap();
-        assert!(
-            db.replace_saved_terminal_tabs(&[saved_tab(9, false)])
-                .is_err()
-        );
-        assert_eq!(db.load().unwrap().saved_terminal_tabs, [saved_tab(1, true)]);
-        // A terminal is in a group that is there, or at the top.
-        assert!(db.insert_saved_terminal(&terminal(3, 7, "c")).is_err());
-        let top = SavedTerminal {
-            group: None,
-            ..terminal(4, 0, "终端 1")
-        };
-        db.insert_saved_terminal(&top).unwrap();
-        assert_eq!(db.load().unwrap().saved_terminals.last(), Some(&top));
     }
 
     #[test]

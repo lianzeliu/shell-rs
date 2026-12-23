@@ -1,8 +1,8 @@
 //! 本机记录: the commands run in ShellRS's own terminals, kept on this
-//! computer, the newest twenty of each host (and of the local terminals
-//! together). A host whose shell keeps no history of its own, or keeps it
-//! only as it exits (a router's ash, cut off with the connection), still
-//! has its last commands here after a restart.
+//! computer, the newest twenty of each host. A host whose shell keeps no
+//! history of its own, or keeps it only as it exits (a router's ash, cut
+//! off with the connection), still has its last commands here after a
+//! restart.
 //!
 //! Kept in `command-history.json` beside the settings, as 撰写窗格's
 //! history is in its own file. The commands are the user's own, typed at
@@ -25,8 +25,7 @@ pub struct LocalEntry {
 }
 
 /// Every host's commands, by the key the workspace gives the host (its
-/// public id, a temporary connection's endpoint, `local` for this
-/// computer's terminals), newest first in each.
+/// public id or a temporary connection's endpoint), newest first in each.
 #[derive(Default)]
 pub struct LocalHistory {
     hosts: HashMap<String, Vec<LocalEntry>>,
@@ -50,6 +49,9 @@ impl LocalHistory {
             .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
             .map(|saved| saved.hosts)
             .unwrap_or_default();
+        // Records of the removed local terminals, under `local`, go with
+        // them; a remote host's own records stay.
+        hosts.remove("local");
         for entries in hosts.values_mut() {
             entries.retain(|entry| !entry.command.trim().is_empty());
             entries.truncate(LIMIT);
@@ -174,10 +176,10 @@ mod tests {
     fn hosts_keep_their_own_and_empty_commands_are_not_kept() {
         let mut history = LocalHistory::default();
         history.record("router", "ls", 1);
-        history.record("local", "pwd", 2);
+        history.record("switch", "pwd", 2);
         history.record("router", "  ", 3);
         assert_eq!(commands(&history, "router"), ["ls"]);
-        assert_eq!(commands(&history, "local"), ["pwd"]);
+        assert_eq!(commands(&history, "switch"), ["pwd"]);
         assert!(commands(&history, "elsewhere").is_empty());
     }
 
@@ -186,12 +188,26 @@ mod tests {
         let mut history = LocalHistory::default();
         history.record("router", "ls", 1);
         history.record("router", "uptime", 2);
-        history.record("local", "pwd", 3);
+        history.record("switch", "pwd", 3);
         history.remove("router", "ls");
         assert_eq!(commands(&history, "router"), ["uptime"]);
         history.clear("router");
         assert!(commands(&history, "router").is_empty());
-        assert_eq!(commands(&history, "local"), ["pwd"]);
+        assert_eq!(commands(&history, "switch"), ["pwd"]);
+    }
+
+    #[test]
+    fn records_of_the_removed_local_terminals_are_dropped_on_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("command-history.json");
+        std::fs::write(
+            &path,
+            r#"{"hosts":{"local":[{"command":"ls","at":1}],"router":[{"command":"uptime","at":2}]}}"#,
+        )
+        .unwrap();
+        let history = LocalHistory::load(path);
+        assert!(commands(&history, "local").is_empty());
+        assert_eq!(commands(&history, "router"), ["uptime"]);
     }
 
     #[test]
@@ -200,11 +216,11 @@ mod tests {
         let path = dir.path().join("data").join("command-history.json");
         let mut history = LocalHistory::load(path.clone());
         history.record("router", "ls", 1);
-        history.record("local", "pwd", 2);
+        history.record("switch", "pwd", 2);
         drop(history);
         let history = LocalHistory::load(path.clone());
         assert_eq!(commands(&history, "router"), ["ls"]);
-        assert_eq!(commands(&history, "local"), ["pwd"]);
+        assert_eq!(commands(&history, "switch"), ["pwd"]);
         // Unreadable, it starts empty, and is written anew.
         std::fs::write(&path, "not json").unwrap();
         let mut history = LocalHistory::load(path.clone());

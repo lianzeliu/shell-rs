@@ -7,7 +7,6 @@ mod charset;
 mod directory;
 mod directory_setup;
 mod engine;
-mod environment;
 mod exec;
 mod font;
 mod held_keys;
@@ -16,9 +15,6 @@ mod idle;
 mod input;
 mod kept_output;
 mod links;
-mod local_pty;
-mod local_shell;
-mod local_terminal_panel;
 mod login_commands;
 mod model;
 mod mouse;
@@ -33,6 +29,7 @@ mod terminal_view;
 mod theme;
 mod transport;
 mod typed_line;
+mod words;
 mod xmodem;
 mod zmodem;
 
@@ -48,7 +45,6 @@ pub use directory_setup::{
 pub use engine::{
     GutterLine, TerminalCell, TerminalEngine, TerminalEvent, TerminalSnapshot, X11Trouble,
 };
-pub(crate) use environment::strip_launcher_vars;
 pub use exec::{ExecTarget, exec_answer, exec_output};
 pub use font::{
     DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalFont,
@@ -60,17 +56,10 @@ pub use highlight::{
 };
 pub use idle::{IdleInput, keeping_alive};
 pub use input::{TerminalInput, TerminalInputEvent, character_count};
-pub use kept_output::KEPT_LINES;
-pub use local_pty::LocalPtyTransportProvider;
-pub use local_shell::{
-    InstalledShell, LocalLaunch, LocalShell, ShellName, command_words, default_shell_name,
-    installed_shells, quote_word, typed_paths,
-};
-pub use local_terminal_panel::{LocalTerminalPanel, LocalTerminalPanelEvent, SavedName};
 pub use login_commands::typing_on_login;
 pub use model::{
-    ClickAction, LocalTerminalId, RemoteTerminalId, TerminalCursorStyle, TerminalInteraction,
-    TerminalLifecycle, TerminalSize, TerminalStatus, X11Status,
+    ClickAction, RemoteTerminalId, TerminalCursorStyle, TerminalInteraction, TerminalLifecycle,
+    TerminalSize, TerminalStatus, X11Status,
 };
 pub use notices::TerminalNotice;
 pub use recording::{RecordingOutcome, recording_file_name};
@@ -85,15 +74,14 @@ pub use terminal_view::{
 pub use theme::{TerminalColors, TerminalTheme};
 pub(crate) use transport::send_event;
 pub use transport::{
-    ChannelStream, ExecOutput, ExecRequest, ExecResult, FixedLocalTerminalTransportProvider,
-    FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
-    FixedTelnetTerminalTransportProvider, HostTerminalTransports, LocalTerminalTransportProvider,
-    RemoteTerminalTransportProvider, SerialTerminalTransportProvider, SftpChannel,
-    SftpChannelRequest, SharedLocalTerminalTransportProvider,
-    SharedRemoteTerminalTransportProvider, SharedSerialTerminalTransportProvider,
-    SharedTelnetTerminalTransportProvider, SharedTerminalTransportFactory,
-    TelnetTerminalTransportProvider, TerminalChannels, TerminalTransport, TerminalTransportCommand,
-    TerminalTransportEvent, TerminalTransportFactory,
+    ChannelStream, ExecOutput, ExecRequest, ExecResult, FixedRemoteTerminalTransportProvider,
+    FixedSerialTerminalTransportProvider, FixedTelnetTerminalTransportProvider,
+    HostTerminalTransports, RemoteTerminalTransportProvider, SerialTerminalTransportProvider,
+    SftpChannel, SftpChannelRequest, SharedRemoteTerminalTransportProvider,
+    SharedSerialTerminalTransportProvider, SharedTelnetTerminalTransportProvider,
+    SharedTerminalTransportFactory, TelnetTerminalTransportProvider, TerminalChannels,
+    TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
 };
+pub use words::{command_words, quote_word, typed_paths};
 pub use xmodem::ModemTransfer;
 pub use zmodem::{TransferDirection, ZmodemReply};

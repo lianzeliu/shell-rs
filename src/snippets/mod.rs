@@ -1,6 +1,6 @@
 //! 命令片段: the right sidebar's tool that keeps commands for every host,
 //! in categories that nest as host groups do, and puts them on the input
-//! line of the terminal in front, an SSH terminal or a local one. The
+//! line of the terminal in front. The
 //! snippets themselves are in the host store (`host::Snippet`); this is
 //! their list and their dialogs.
 

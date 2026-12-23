@@ -6,10 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::i18n::t;
 
-/// Stable identity for one local-terminal tab.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct LocalTerminalId(pub u64);
-
 /// Stable identity for one remote-terminal connection and its Dock tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RemoteTerminalId(pub u64);

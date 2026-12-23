@@ -1,4 +1,4 @@
-//! 关闭标签前确认 (issue #205): closing a terminal, local or remote, or an
+//! 关闭标签前确认 (issue #205): closing a terminal or an
 //! SFTP tab asks first, so a stray click on × ends no session. A close that
 //! asks something else anyway (a running transfer, changes not saved yet, a
 //! deletion) asks only that.
@@ -11,7 +11,6 @@ use crate::app::{CenterTab, CloseSettings};
 use crate::host::ConnectionState;
 use crate::i18n::t;
 use crate::shared::{RenamableTab as _, confirm_danger};
-use crate::terminal::TerminalLifecycle;
 
 use super::workspace_view::Workspace;
 
@@ -40,22 +39,19 @@ impl Workspace {
         match tab {
             CenterTab::Terminal(id) => self.close_terminal(id, ask, window, cx),
             CenterTab::Explorer(id) => self.close_explorer(id, ask, window, cx),
-            CenterTab::LocalTerminal(id) => self.close_local_terminal(id, ask, window, cx),
             CenterTab::Settings => self.on_close_settings(&CloseSettings, window, cx),
         }
     }
 
     /// Whether closing `tab` asks for being a terminal or an SFTP tab.
     pub(super) fn confirms_closing(&self, tab: CenterTab, cx: &App) -> bool {
-        matches!(
-            tab,
-            CenterTab::Terminal(_) | CenterTab::LocalTerminal(_) | CenterTab::Explorer(_)
-        ) && self
-            .settings()
-            .read(cx)
-            .settings()
-            .terminal_interaction
-            .confirm_close
+        matches!(tab, CenterTab::Terminal(_) | CenterTab::Explorer(_))
+            && self
+                .settings()
+                .read(cx)
+                .settings()
+                .terminal_interaction
+                .confirm_close
     }
 
     /// Ask before closing a terminal or an SFTP tab, if that is still to be
@@ -99,15 +95,12 @@ impl Workspace {
         match tab {
             CenterTab::Terminal(id) => Some(self.terminals.get(&id)?.read(cx).tab_title(cx)),
             CenterTab::Explorer(id) => Some(self.explorers.get(&id)?.read(cx).tab_title(cx)),
-            CenterTab::LocalTerminal(id) => {
-                Some(self.local_terminals.get(&id)?.read(cx).display_title(cx))
-            }
             CenterTab::Settings => None,
         }
     }
 
     /// Whether closing `tab` ends something: a connection, up or on its
-    /// way, or a local shell.
+    /// way.
     pub(super) fn has_session(&self, tab: CenterTab, cx: &App) -> bool {
         match tab {
             CenterTab::Terminal(id) => self.terminals.get(&id).is_some_and(|panel| {
@@ -115,12 +108,6 @@ impl Workspace {
             }),
             CenterTab::Explorer(id) => self.explorers.get(&id).is_some_and(|panel| {
                 panel.read(cx).connection_state() != ConnectionState::Disconnected
-            }),
-            CenterTab::LocalTerminal(id) => self.local_terminals.get(&id).is_some_and(|panel| {
-                matches!(
-                    panel.read(cx).status(cx).lifecycle(),
-                    TerminalLifecycle::Starting | TerminalLifecycle::Running
-                )
             }),
             CenterTab::Settings => false,
         }

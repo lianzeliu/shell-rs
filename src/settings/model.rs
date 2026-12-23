@@ -46,11 +46,6 @@ pub struct AppSettings {
     /// How wide the two sidebars were dragged, for the next launch to open
     /// them so; 应用 → 窗口 → 侧栏宽度 puts them back.
     pub sidebar_widths: SidebarWidths,
-    /// The right sidebar beside local terminals, switched from its tool
-    /// buttons: the tool it shows, `None` while hidden. One for every local
-    /// terminal, as a host keeps its own for its terminals.
-    #[serde(with = "tool_by_key")]
-    pub local_sidebar_tool: Option<ToolKind>,
     /// 撰写窗格 below the terminals, switched from its shortcut and the
     /// terminal's context menu: shown while true. 命令广播 shows it anyway.
     pub compose_pane: bool,
@@ -58,8 +53,6 @@ pub struct AppSettings {
     /// true the host tree shows each host's address and notes under its
     /// name.
     pub host_details: bool,
-    /// 终端 → 本地终端.
-    pub local_terminal: LocalTerminalSettings,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,
@@ -294,8 +287,8 @@ impl TitleBarButtons {
 /// first to last, kept only while it differs from the usual order, so an
 /// unchanged page writes none and a file from before the feature reads the
 /// same as always. 文件 is the left sidebar's and not among them: a file
-/// that still names it (or the AI assistant, which is gone) reads without
-/// it, and the next save leaves it out.
+/// that still names it (or the AI assistant or 项目, which are gone) reads
+/// without it, and the next save leaves it out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SidebarTools {
     tools: BTreeMap<String, bool>,
@@ -328,9 +321,9 @@ impl<'de> Deserialize<'de> for SidebarTools {
                     .into_iter()
                     .flatten()
                     .filter_map(|tool| tool.as_str().map(str::to_owned))
-                    .filter(|key| !matches!(key.as_str(), "files" | "assistant"))
+                    .filter(|key| !matches!(key.as_str(), "files" | "assistant" | "projects"))
                     .collect();
-            } else if matches!(key.as_str(), "files" | "assistant") {
+            } else if matches!(key.as_str(), "files" | "assistant" | "projects") {
                 // Not the right sidebar's to offer any more.
             } else if let Some(shown) = value.as_bool() {
                 this.tools.insert(key, shown);
@@ -363,8 +356,7 @@ impl SidebarTools {
     /// The tools in the order the right sidebar beside a remote terminal
     /// offers them, first to last: the one the user dragged them into in
     /// 侧栏功能, or the usual order while they have not. 文件 is not among
-    /// them: it is the left sidebar's, always there. The tools beside a
-    /// local terminal keep their own order. A key the order names twice or
+    /// them: it is the left sidebar's, always there. A key the order names twice or
     /// never costs nothing, and a tool it misses comes after the ones it
     /// names, in its usual place, so one added later still shows up.
     pub fn order(&self) -> Vec<ToolKind> {
@@ -442,29 +434,6 @@ impl SidebarTools {
             self.tools.remove(tool.key());
         }
         self.order.clear();
-    }
-}
-
-/// A tool by its `ToolKind::key`. A key this version does not know, or a
-/// value that is not a key, reads as no tool: one stray value must not
-/// cost the rest of the file.
-mod tool_by_key {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    use crate::app::ToolKind;
-
-    pub fn serialize<S: Serializer>(
-        tool: &Option<ToolKind>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        tool.map(ToolKind::key).serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<ToolKind>, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        Ok(value.as_str().and_then(ToolKind::from_key))
     }
 }
 
@@ -724,28 +693,6 @@ fn readable_rules<'de, D: Deserializer<'de>>(
         .collect())
 }
 
-/// 终端 → 本地终端.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct LocalTerminalSettings {
-    /// The program new and restarted local terminals run, a path or a
-    /// command with any arguments, as typed. `None` is the system's default
-    /// shell, found anew each time.
-    pub shell: Option<String>,
-    /// 保留终端内容: a 项目 terminal's last lines of output, kept when it
-    /// closes and drawn again when it opens. On until the user turns it off.
-    pub keep_output: bool,
-}
-
-impl Default for LocalTerminalSettings {
-    fn default() -> Self {
-        Self {
-            shell: None,
-            keep_output: true,
-        }
-    }
-}
-
 /// 终端 → 通知: what a terminal may tell the user about while they look
 /// elsewhere. Both on until the user turns them off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -927,11 +874,6 @@ impl AppSettings {
             *PARALLEL_TRANSFERS_RANGE.start(),
             *PARALLEL_TRANSFERS_RANGE.end(),
         );
-        self.local_terminal.shell = self
-            .local_terminal
-            .shell
-            .map(|shell| shell.trim().to_string())
-            .filter(|shell| !shell.is_empty());
         self.external_editor = self.external_editor.normalized();
         self.local_folders = self.local_folders.normalized();
         self.queue_heights = self.queue_heights.normalized();
@@ -1393,7 +1335,7 @@ mod tests {
         assert_eq!(tools.order()[2], ToolKind::Gpu);
         assert_eq!(
             tools.order().last(),
-            Some(&ToolKind::Projects),
+            Some(&ToolKind::Monitor),
             "in its usual place"
         );
 
@@ -1401,13 +1343,16 @@ mod tests {
         assert_eq!(tools, SidebarTools::default());
 
         // A file from before 文件 left the right sidebar and the AI
-        // assistant went: both keys are dropped, the rest reads as ever.
+        // assistant and the local terminals went: their keys are dropped,
+        // the rest reads as ever.
         let settings: AppSettings = serde_json::from_str(
             r#"{"sidebar_collapsed":true,"external_cli":{"enabled":true},
                 "app_lock_allow_cli":true,"assistant":{"enabled":true},
                 "sidebar_widths":{"left":300,"assistant":420},
-                "sidebar_tools":{"files":false,"assistant":false,"gpu":true,
-                "order":["assistant","files","gpu","snippets"]}}"#,
+                "local_terminal":{"shell":"/bin/zsh","keep_output":false},
+                "local_sidebar_tool":"projects",
+                "sidebar_tools":{"files":false,"assistant":false,"projects":false,"gpu":true,
+                "order":["assistant","files","projects","gpu","snippets"]}}"#,
         )
         .unwrap();
         assert_eq!(settings.sidebar_widths.left, Some(300.));
@@ -1420,48 +1365,15 @@ mod tests {
             "external_cli",
             "app_lock_allow_cli",
             "assistant",
+            "local_terminal",
+            "local_sidebar_tool",
         ] {
             assert!(json.get(gone).is_none(), "{gone} is written back");
         }
         assert!(json["sidebar_widths"].get("assistant").is_none());
         assert!(json["sidebar_tools"].get("files").is_none());
         assert!(json["sidebar_tools"].get("assistant").is_none());
-    }
-
-    /// The sidebar beside local terminals: hidden until opened, by key in
-    /// the file, and hidden again for a value it does not know.
-    #[test]
-    fn the_local_sidebar_keeps_its_tool_by_key() {
-        assert_eq!(AppSettings::default().local_sidebar_tool, None);
-        assert!(ToolKind::Projects.shown_by_default());
-        let settings = AppSettings {
-            local_sidebar_tool: Some(ToolKind::Projects),
-            ..AppSettings::default()
-        };
-        let json = serde_json::to_value(&settings).unwrap();
-        assert_eq!(json["local_sidebar_tool"], "projects");
-        let read: AppSettings = serde_json::from_value(json).unwrap();
-        assert_eq!(read, settings);
-        for stray in [r#""notes""#, "3", "{}", "null"] {
-            let read: AppSettings = serde_json::from_str(&format!(
-                r#"{{"local_sidebar_tool":{stray},"sidebar_tools":{{"gpu":true}}}}"#
-            ))
-            .unwrap();
-            assert_eq!(read.local_sidebar_tool, None, "{stray}");
-            assert!(read.sidebar_tools.shows(ToolKind::Gpu));
-        }
-    }
-
-    /// 保留终端内容 is on in a file from before it, as in a new one.
-    #[test]
-    fn terminal_output_is_kept_unless_turned_off() {
-        assert!(AppSettings::default().local_terminal.keep_output);
-        let read: AppSettings =
-            serde_json::from_str(r#"{"local_terminal":{"shell":"/bin/zsh"}}"#).unwrap();
-        assert!(read.local_terminal.keep_output);
-        let read: AppSettings =
-            serde_json::from_str(r#"{"local_terminal":{"keep_output":false}}"#).unwrap();
-        assert!(!read.local_terminal.keep_output);
+        assert!(json["sidebar_tools"].get("projects").is_none());
     }
 
     /// 界面字号: gpui-kit's 16 (14 on Windows) until changed, whole pixels
@@ -1531,26 +1443,6 @@ mod tests {
             };
             assert_eq!(settings.normalized().transfers.parallel, kept);
         }
-    }
-
-    #[test]
-    fn local_terminals_run_the_default_shell_unless_the_file_names_one() {
-        let settings: AppSettings = serde_json::from_str("{}").unwrap();
-        assert_eq!(settings.local_terminal.shell, None);
-        let settings: AppSettings =
-            serde_json::from_str(r#"{"local_terminal":{"shell":" /bin/zsh -l "}}"#).unwrap();
-        assert_eq!(
-            settings.normalized().local_terminal.shell.as_deref(),
-            Some("/bin/zsh -l")
-        );
-        let blank = AppSettings {
-            local_terminal: LocalTerminalSettings {
-                shell: Some("  ".into()),
-                ..LocalTerminalSettings::default()
-            },
-            ..AppSettings::default()
-        };
-        assert_eq!(blank.normalized(), AppSettings::default());
     }
 
     #[test]

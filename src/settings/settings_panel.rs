@@ -37,7 +37,6 @@ use super::background_images::{BackgroundImagesEditor, background_group};
 use super::external_editor_editor::{ExternalEditorEditor, external_editor_field};
 use super::highlight_rules::HighlightRulesEditor;
 use super::local_folder_editor::{LocalFolder, LocalFolderEditor, local_folder_field};
-use super::local_shell_editor::{LocalShellEditor, local_shell_field};
 use super::shortcuts_editor::{ShortcutsEditor, shortcut_groups};
 use super::sidebar_tools::{DragLanding, sidebar_tools_group};
 use super::terminal_themes::{app_follows_item, terminal_theme_item};
@@ -70,8 +69,6 @@ pub struct SettingsPanel {
     background_images: Entity<BackgroundImagesEditor>,
     /// 键盘快捷键, which knows which shortcut is taking new keys.
     shortcuts: Entity<ShortcutsEditor>,
-    /// 终端 › 本地终端's field, with the shells installed here.
-    local_shell: Entity<LocalShellEditor>,
     /// SFTP › 打开文件's field.
     external_editor: Entity<ExternalEditorEditor>,
     /// SFTP › 本地目录's field.
@@ -89,7 +86,7 @@ pub struct SettingsPanel {
     /// id `Settings` keeps its choice under.
     restarts: u64,
     focus_handle: FocusHandle,
-    _subscriptions: [Subscription; 10],
+    _subscriptions: [Subscription; 9],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
 }
@@ -105,7 +102,6 @@ impl SettingsPanel {
         let highlight_rules = cx.new(|cx| HighlightRulesEditor::new(store.clone(), window, cx));
         let background_images = cx.new(|cx| BackgroundImagesEditor::new(store.clone(), window, cx));
         let shortcuts = cx.new(|cx| ShortcutsEditor::new(store.clone(), window, cx));
-        let local_shell = cx.new(|cx| LocalShellEditor::new(store.clone(), window, cx));
         let external_editor = cx.new(|cx| ExternalEditorEditor::new(store.clone(), window, cx));
         let local_folder =
             cx.new(|cx| LocalFolderEditor::new(LocalFolder::Start, store.clone(), window, cx));
@@ -117,7 +113,6 @@ impl SettingsPanel {
             cx.observe(&drag_landing, |_, _, cx| cx.notify()),
             cx.observe(&background_images, |_, _, cx| cx.notify()),
             cx.observe(&shortcuts, |_, _, cx| cx.notify()),
-            cx.observe(&local_shell, |_, _, cx| cx.notify()),
             cx.observe(&external_editor, |_, _, cx| cx.notify()),
             cx.observe(&local_folder, |_, _, cx| cx.notify()),
             cx.observe(&temporary_folder, |_, _, cx| cx.notify()),
@@ -154,7 +149,6 @@ impl SettingsPanel {
             drag_landing,
             background_images,
             shortcuts,
-            local_shell,
             external_editor,
             local_folder,
             temporary_folder,
@@ -467,48 +461,7 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
         gutter_group(store),
         sidebar_tools_group(&panel.drag_landing, store),
         notification_group(store),
-        local_terminal_group(panel),
     ]
-}
-
-/// 终端 → 本地终端: the program a local terminal runs, and whether 项目's
-/// terminals keep their output. The shell's row stacks, so a path with its
-/// arguments has the page's width.
-fn local_terminal_group(panel: &SettingsPanel) -> SettingGroup {
-    let (editor, reset) = (panel.local_shell.clone(), panel.local_shell.clone());
-    let store = panel.store.clone();
-    let (reader, writer) = (panel.store.clone(), panel.store.clone());
-    SettingGroup::new()
-        .title(t!("settings.local_terminal.title"))
-        .items([
-            SettingItem::new(
-                t!("settings.local_terminal.shell"),
-                SettingField::render(move |options, _, cx| local_shell_field(&editor, options, cx))
-                    .on_reset(
-                        move |cx| store.read(cx).settings().local_terminal.shell.is_some(),
-                        move |window, cx| {
-                            reset.update(cx, |editor, cx| editor.choose(None, window, cx));
-                        },
-                    ),
-            )
-            .description(t!("settings.local_terminal.shell_description"))
-            .layout(Axis::Vertical)
-            .keywords(keywords(t!("settings.local_terminal.keywords"))),
-            SettingItem::new(
-                t!("settings.local_terminal.keep_output"),
-                SettingField::switch(
-                    move |cx| reader.read(cx).settings().local_terminal.keep_output,
-                    move |on, cx| {
-                        writer.update(cx, |store, cx| {
-                            store.update(|settings| settings.local_terminal.keep_output = on, cx)
-                        });
-                    },
-                )
-                .default_value(true),
-            )
-            .description(t!("settings.local_terminal.keep_output_description"))
-            .keywords(keywords(t!("settings.local_terminal.keep_output_keywords"))),
-        ])
 }
 
 /// 终端 → 终端交互: mouse behavior, the default cursor, and whether closing

@@ -1189,9 +1189,6 @@ impl TerminalEngine {
             }
             TerminalUiEventKind::Latency(latency) => self.latency = Some(latency),
             TerminalUiEventKind::X11(x11) => self.x11 = Some(x11),
-            TerminalUiEventKind::WorkingDirectory(folder) => {
-                return Some(TerminalEvent::WorkingDirectory(folder));
-            }
             TerminalUiEventKind::Prompt(prompt) => {
                 return Some(TerminalEvent::PromptRequested(prompt));
             }
@@ -1566,12 +1563,6 @@ impl TerminalEngine {
         self.runtime.term.lock().selection_to_string()
     }
 
-    /// The last lines of output, to draw again when the terminal next
-    /// opens; `None` while a full-screen program has the screen.
-    pub fn kept_output(&self) -> Option<Vec<u8>> {
-        super::kept_output::kept_output(&self.runtime.term.lock(), super::KEPT_LINES)
-    }
-
     /// Whether there is a selection to take on from, be it only where the
     /// last click was, with nothing in it yet.
     pub fn selection_started(&self) -> bool {
@@ -1936,9 +1927,6 @@ pub enum TerminalEvent {
     Notice(TerminalNotice),
     /// The shell reported another folder than the last one.
     DirectoryChanged(ReportedDirectory),
-    /// A local shell is in another folder than the last one, as this
-    /// computer tells.
-    WorkingDirectory(PathBuf),
     /// `rz` or `sz` started on the other end: the user chooses the files
     /// to upload or the folder to download into, and the answer goes to
     /// [`TerminalEngine::zmodem_reply`].
@@ -2196,23 +2184,6 @@ impl TerminalRuntime {
                         }
                         TerminalTransportEvent::X11(x11) => {
                             parser.proxy.send(TerminalUiEventKind::X11(x11));
-                        }
-                        TerminalTransportEvent::WorkingDirectory(folder) => {
-                            parser
-                                .proxy
-                                .send(TerminalUiEventKind::WorkingDirectory(folder));
-                        }
-                        TerminalTransportEvent::Replay(bytes) => {
-                            // Kept output drawn again, as at the start:
-                            // born without a stamp.
-                            let mut term = parser.term.lock();
-                            let mut gutter = lock_gutter(&parser.gutter);
-                            let before = gutter.before(&term, &bytes);
-                            parser.processor.advance(&mut *term, &bytes);
-                            gutter.after(&term, before, "", true);
-                            drop(gutter);
-                            drop(term);
-                            parser.proxy.wakeup();
                         }
                         TerminalTransportEvent::Prompt(prompt) => {
                             parser.proxy.send(TerminalUiEventKind::Prompt(prompt));
@@ -2526,8 +2497,6 @@ enum TerminalUiEventKind {
     Notice(ProgramNotice),
     /// The folder the shell reported, by OSC 7 or 1337.
     Directory(ReportedDirectory),
-    /// The folder a local shell is in, as this computer tells.
-    WorkingDirectory(PathBuf),
     Bell,
     /// A finished line that a 关键字高亮 rule tells of.
     Keyword(KeywordHit),
@@ -3754,7 +3723,7 @@ mod tests {
             })
         };
         let runtime = run_script(vec![
-            TerminalTransportEvent::Replay(b"$ exit".to_vec()),
+            TerminalTransportEvent::Output(b"$ exit".to_vec()),
             banner("# An additional check.\n# Visit: https://x.test/a"),
             TerminalTransportEvent::Started,
             TerminalTransportEvent::Output(b"$ ".to_vec()),
@@ -3764,17 +3733,6 @@ mod tests {
             screen.starts_with("$ exit\n# An additional check.\n# Visit: https://x.test/a\n$"),
             "{screen}"
         );
-    }
-
-    #[test]
-    fn what_a_terminal_kept_is_drawn_above_its_shell() {
-        let runtime = run_script(vec![
-            TerminalTransportEvent::Replay(b"$ ls\r\nsrc\r\n".to_vec()),
-            TerminalTransportEvent::Started,
-            TerminalTransportEvent::Output(b"$ ".to_vec()),
-        ]);
-        let screen = screen_once_it_shows(&runtime, "src\n$");
-        assert!(screen.starts_with("$ ls\nsrc\n$"), "{screen}");
     }
 
     /// What a terminal connected again in its tab showed (issue #162) is

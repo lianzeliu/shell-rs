@@ -49,7 +49,7 @@ Check About for the reason. Use “Open download page” when an update is avail
 
 ## Windows portable
 
-Download `ShellRS-<version>-windows-x86_64-portable.zip`. It includes `shellrs.exe`, `conpty.dll` and `OpenConsole.exe` for local terminals, plus an empty `data` folder.
+Download `ShellRS-<version>-windows-x86_64-portable.zip`. It includes `shellrs.exe` plus an empty `data` folder.
 
 **Extract the entire archive first.** Running `shellrs.exe` inside the zip hides the adjacent `data` folder from ShellRS. It writes to `%APPDATA%\shellrs` instead.
 

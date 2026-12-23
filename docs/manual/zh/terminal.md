@@ -16,7 +16,7 @@ sidebar:
 | 情况 | 操作或结果 |
 | --- | --- |
 | 连接失败、退出、手动断开或取消认证 | 看到「按 Enter 重新连接，按 Space 关闭标签页」后，点击终端。单按 Enter 按打开标签时的配置重连，单按 Space 直接关闭，不再确认。长按、粘贴、查找或在认证框输入不会触发 |
-| 需要立即重连 | 选择标签菜单的「重新连接」或按 ⌘⇧R（其他平台 Ctrl+Shift+R）。如果当前远程终端已连接，会先断开再登录，例如让修改后的服务器 profile 生效。本地终端使用「重新启动」 |
+| 需要立即重连 | 选择标签菜单的「重新连接」或按 ⌘⇧R（其他平台 Ctrl+Shift+R）。如果当前远程终端已连接，会先断开再登录，例如让修改后的服务器 profile 生效 |
 | 连接意外中断 | 终端显示「连接已断开」和具体原因，例如「服务器长时间没有响应」，不显示退出码。VPN 或 Wi-Fi 短暂中断时，最多等待约 2 分钟，Windows 也一样（系统默认约 20 秒） |
 | 只断开当前标签 | 选择「断开连接」。标签保留，其他终端和 SFTP 不受影响。关闭标签时会先通知服务器，服务器日志记为 `ShellRS closed the terminal` |
 
@@ -63,7 +63,7 @@ vim、less、top 等全屏程序没有回滚历史和滚动条，翻页键直接
 
 ## 录制
 
-**录制文件为纯文本，包含屏幕上回显的输入、命令和提示符。** 不回显的密码、颜色、控制字符和 vim、top 等全屏画面不会写入文件。本地和远程终端均可独立录制。
+**录制文件为纯文本，包含屏幕上回显的输入、命令和提示符。** 不回显的密码、颜色、控制字符和 vim、top 等全屏画面不会写入文件。各终端均可独立录制。
 
 1. 右键点击终端，选择「录制当前终端…」。
 2. 选择保存位置。默认文件名类似 `ShellRS-20261123-174322.log`。首次打开「下载」文件夹，以后使用上次选择的文件夹。
@@ -98,8 +98,6 @@ vim（`:set mouse=a`）、htop、tmux（`set -g mouse on`）、mc 等程序接�
 
 程序关闭鼠标时，ShellRS 与 xterm 一样同时关闭 1000、1002 和 1003 三种鼠标上报模式。旧版 tmux（2.4 至 3.1，如 Ubuntu 20.04 的 3.0a）从 Claude Code 等跟踪全部鼠标移动的程序分离时可能只关闭其中两种。回到 shell 后仍可正常选择文字。
 
-Windows 本地终端使用随 ShellRS 分发的 ConPTY（`shellrs.exe` 旁的 `conpty.dll` 和 `OpenConsole.exe`，来自微软 Windows Terminal）。这样可以避免旧版系统控制台主机在 Pi 等全屏程序中将滚轮转换为方向键。
-
 **功能键**
 
 F1 至 F12、Insert、Delete、PageUp、PageDown 和 Shift、Ctrl、Alt 组合使用时，ShellRS 按 xterm 的格式发送修饰键。例如 mc 用 Shift+F5 复制、Shift+F6 重命名，vim 用 Ctrl+PageUp 切换标签。Shift+PageUp 和 Shift+PageDown 仅在全屏程序中发送给程序，其他时候用于翻页。
@@ -126,13 +124,7 @@ Windows 和 Linux 还有两组快捷键。
 
 | 目标 | 拖放结果 |
 | --- | --- |
-| 本地终端 | 将文件或文件夹的完整路径粘贴到光标位置，终端获得焦点。多个路径用空格分隔，末尾追加一个空格，不自动回车 |
 | 远程终端 | 使用 [ZMODEM](#zmodem-传文件) 上传文件，跳过文件夹 |
-| macOS 程序坞的 ShellRS 图标 | 在拖入的文件夹中新建本地终端并将窗口移到前台。只接受文件夹，忽略文件 |
-
-本地终端会在空格和特殊字符前添加反斜杠。Windows 上包含空格或特殊字符的路径用双引号包围。Claude Code 等工具可将图片路径识别为附件，例如显示 `[Image #1]`。其他文件仍以路径输入。
-
-在 macOS 上，也可以使用访达右键增强工具添加的「用 ShellRS 打开」，或运行 `open -a ShellRS 文件夹`。新终端与 ⌘T 打开的终端相同，不加入「项目」。应用未运行时会先启动，已锁定时需解锁后再打开。双击文件夹仍由访达打开。
 
 ## 关键字高亮
 
@@ -178,17 +170,11 @@ Windows 和 Linux 还有两组快捷键。
 
 **输入多行内容**
 
-Claude Code 等工具通过 kitty 键盘协议查询终端的按键识别能力。ShellRS 在本地和远程终端都支持该协议，可用 Shift+Enter 或 Option+Enter（其他平台 Alt+Enter）换行。普通 shell 中，Shift+Enter 仍相当于回车。
-
-## 本地终端的标签名
-
-「项目」中手动命名的终端始终显示指定名称。其他终端优先显示 shell 或运行中的程序设置的标题，例如「✳ Claude Code」。如果没有设置标题，项目终端使用上一次标题或项目中的名称，其他终端使用「本地终端 1」等默认名称。
-
-zsh 和 bash 常用「用户@主机:目录」作为标题。本机标题超过 30 个字符时只显示目录名，例如 `go-dock`。较短的标题和通过 ssh 登录其他机器后的标题保持原样。标签空间不足时，末尾显示省略号。
+Claude Code 等工具通过 kitty 键盘协议查询终端的按键识别能力。ShellRS 支持该协议，可用 Shift+Enter 或 Option+Enter（其他平台 Alt+Enter）换行。普通 shell 中，Shift+Enter 仍相当于回车。
 
 ## ZMODEM 传文件
 
-远程主机需安装 lrzsz，例如使用 `apt install lrzsz` 或 `yum install lrzsz`。SSH、Telnet、串口、只提供一个 shell 的堡垒机，以及在本地终端通过 ssh 登录的远端都可以使用。
+远程主机需安装 lrzsz，例如使用 `apt install lrzsz` 或 `yum install lrzsz`。SSH、Telnet、串口和只提供一个 shell 的堡垒机都可以使用。
 
 **单个文件最大为 4 GB。** tmux 和 screen 会改动传输数据，无法使用 ZMODEM。Telnet 服务器需按协议处理回车。上传文件夹请使用 [SFTP](sftp.md#上传与下载)。
 
@@ -206,7 +192,7 @@ zsh 和 bash 常用「用户@主机:目录」作为标题。本机标题超过 3
 
 ## XMODEM 和 YMODEM 传文件
 
-U-Boot（`loadx`、`loady`）和单片机引导程序等设备不支持 ZMODEM 时，可使用 XMODEM 或 YMODEM。也兼容 lrzsz 的 `sx`、`rx`、`sb` 和 `rb`。SSH、Telnet、串口和本地终端都可用。
+U-Boot（`loadx`、`loady`）和单片机引导程序等设备不支持 ZMODEM 时，可使用 XMODEM 或 YMODEM。也兼容 lrzsz 的 `sx`、`rx`、`sb` 和 `rb`。SSH、Telnet 和串口终端都可用。
 
 **两种协议均不转义控制字符。** 开启 XON/XOFF 软件流控，或经过 tmux、screen、telnet 客户端等可能丢弃控制字符的程序时，传输会失败。请先关闭流控、退出中间程序或改用合适的传输方式。
 

@@ -55,11 +55,8 @@ on:
       - "src/credential/credential_dialog.rs"
       - "src/settings/model.rs"
       - "src/settings/settings_panel.rs"
-      - "src/terminal/local_shell.rs"
-      - "src/terminal/local_pty.rs"
-      - "src/project/project_panel.rs"
+      - "src/terminal/words.rs"
       - "src/workspace/tools.rs"
-      - "tests/ui/projects.rs"
       - "src/terminal/zmodem.rs"
       - "src/terminal/recording.rs"
       - "src/serial/**"
@@ -72,7 +69,6 @@ on:
       - "build.rs"
       - ".cargo/config.toml"
       - "scripts/windows-runtime.ps1"
-      - "scripts/windows-conpty.ps1"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -95,23 +91,15 @@ jobs:
       - uses: ilammy/setup-nasm@v1
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      # The ConPTY the release puts beside shellrs.exe (issue #189), beside
-      # the test programs: the local terminals below start on it too.
-      - run: ./scripts/windows-conpty.ps1 target/debug/deps
-        shell: pwsh
       - run: "cargo test --locked --lib ssh::"
       - run: "cargo test --locked -p shellrs-ssh -- --skip sftp::"
       - run: "cargo test --locked --test ui connection::"
       - run: "cargo test --locked --test ui settings::closing_to_the_tray"
       - run: "cargo test --locked --test ui editor::quitting_with_unsaved_changes"
-      # A snippet goes after what is typed in a local terminal there.
-      - run: "cargo test --locked --test ui projects::a_snippet_beside_a_local_terminal"
       - run: "cargo test --locked --lib settings::"
-      # Ctrl+Shift+W and Ctrl+Shift+T, the defaults there, close a tab and
-      # open a local terminal from a terminal (issue #163).
+      # Ctrl+Shift+W, the default there, closes a tab (issue #163).
       - run: "cargo test --locked --lib app::shortcuts::"
       - run: "cargo test --locked --test ui workspace::close_shortcut"
-      - run: "cargo test --locked --test ui terminal::a_local_terminal_opens_another"
       # Ctrl+Shift+P opens 快速连接 there, from a terminal too.
       - run: "cargo test --locked --test ui terminal::quick_connect_opens_from_a_terminal"
       # Shift+Insert pastes there, and F3 reaches the program (issue #145).
@@ -128,7 +116,7 @@ jobs:
       - run: "cargo test --lib sftp::shortcut"
       # 同步浏览 between a Windows folder and the server's (issue #61).
       - run: "cargo test --lib explorer::sync_browsing"
-      - run: "cargo test --lib terminal::local_shell"
+      - run: "cargo test --lib terminal::words"
       - run: "cargo test --lib serial::"
       - run: "cargo test --lib settings::model"
       # The program starts without the Visual C++ runtime.

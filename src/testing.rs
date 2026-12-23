@@ -39,14 +39,14 @@ pub fn sh(script: &str, path: Option<&str>) -> std::process::Output {
 #[cfg(unix)]
 pub struct Pty {
     pub output: std::sync::mpsc::Receiver<Vec<u8>>,
-    writer: Box<dyn std::io::Write + Send>,
-    child: Box<dyn portable_pty::Child + Send + Sync>,
-    _master: Box<dyn portable_pty::MasterPty + Send>,
+    writer: std::fs::File,
+    child: std::process::Child,
 }
 
 #[cfg(unix)]
 impl Pty {
     pub fn write(&mut self, bytes: &[u8]) {
+        use std::io::Write as _;
         self.writer.write_all(bytes).expect("pty takes input");
         self.writer.flush().expect("pty takes input");
     }
@@ -56,31 +56,67 @@ impl Pty {
 impl Drop for Pty {
     fn drop(&mut self) {
         let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
 /// Start `argv` on a new terminal of 120 × 40.
 #[cfg(unix)]
 pub fn pty(argv: &[&str]) -> Pty {
-    use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+    use std::os::fd::{AsRawFd as _, FromRawFd as _};
+    use std::os::unix::process::CommandExt as _;
 
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: 40,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("pty opens");
-    let mut command = CommandBuilder::from_argv(argv.iter().map(Into::into).collect());
-    command.env("TERM", "xterm-256color");
+    let (mut master, mut slave) = (-1, -1);
+    let size = libc::winsize {
+        ws_row: 40,
+        ws_col: 120,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: both descriptors are written by `openpty` before they are
+    // read; the size is read by it and outlives the call.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            &size,
+        )
+    };
+    assert_eq!(opened, 0, "pty opens");
+    // SAFETY: `openpty` handed both descriptors to us.
+    let (master, slave) = unsafe {
+        (
+            std::fs::File::from_raw_fd(master),
+            std::fs::File::from_raw_fd(slave),
+        )
+    };
+    let mut command = Command::new(argv[0]);
+    command
+        .args(&argv[1..])
+        .env("TERM", "xterm-256color")
+        .stdin(slave.try_clone().expect("pty slave clones"))
+        .stdout(slave.try_clone().expect("pty slave clones"))
+        .stderr(slave.try_clone().expect("pty slave clones"));
+    let slave_fd = slave.as_raw_fd();
+    // SAFETY: between fork and exec only async-signal-safe calls run:
+    // a new session, with the slave as its controlling terminal.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setsid() == -1 || libc::ioctl(slave_fd, libc::TIOCSCTTY as _, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
     let child = {
         let _forks = no_forks();
-        pair.slave.spawn_command(command).expect("program starts")
+        command.spawn().expect("program starts")
     };
-    drop(pair.slave);
-    let mut reader = pair.master.try_clone_reader().expect("pty reads");
-    let writer = pair.master.take_writer().expect("pty writes");
+    drop(slave);
+    let mut reader = master.try_clone().expect("pty reads");
+    let writer = master;
     let (sender, output) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut buffer = [0_u8; 8192];
@@ -94,7 +130,6 @@ pub fn pty(argv: &[&str]) -> Pty {
         output,
         writer,
         child,
-        _master: pair.master,
     }
 }
 

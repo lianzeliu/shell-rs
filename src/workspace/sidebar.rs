@@ -27,7 +27,7 @@ pub struct FileSidebar {
     /// Why there are no files, while `files` is `None`.
     empty: FileEmpty,
     /// Whose files these are, for the title: a host's address
-    /// (its name when it has none), or a local terminal's.
+    /// (its name when it has none).
     name: Option<SharedString>,
     /// Whether that host is connected, for the title's dot.
     connected: bool,
@@ -163,7 +163,6 @@ impl Render for FileSidebar {
                     FileEmpty::NotConnected => t!("workspace.layout.empty_not_connected"),
                     FileEmpty::NonSsh => t!("workspace.layout.empty_non_ssh"),
                     FileEmpty::SftpTab => t!("workspace.layout.empty_sftp_tab"),
-                    FileEmpty::LocalUnavailable => t!("workspace.layout.empty_local"),
                 };
                 v_flex()
                     .id("file-sidebar-empty")

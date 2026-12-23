@@ -1,4 +1,4 @@
-//! Fake terminal transports, local and remote.
+//! Fake terminal transports.
 
 use super::*;
 
@@ -20,8 +20,6 @@ pub enum FakeBehavior {
     /// The same, bytes that need not be UTF-8: a server in another
     /// encoding.
     PrintsBytes(&'static [u8]),
-    /// A local shell in this folder, as this computer tells.
-    InFolder(&'static str),
     /// Tells its log it connected to 10.0.1.11:22, whose server sent this
     /// banner, and logged in, before the shell is up.
     Banner(&'static str),
@@ -46,8 +44,7 @@ pub struct FakeTerminalFactory {
     pub writes_by_run: WritesByRun,
     pub resizes: Arc<Mutex<Vec<TerminalSize>>>,
     /// What the commands run beside the shell print, one after another; the
-    /// last one repeats. With none the requests are dropped, the way a
-    /// local PTY drops them.
+    /// last one repeats. With none the requests are dropped.
     pub exec_outputs: Arc<Mutex<std::collections::VecDeque<String>>>,
     /// The commands run beside the shell, in order.
     pub exec_commands: Arc<Mutex<Vec<String>>>,
@@ -273,9 +270,6 @@ impl TerminalTransport for FakeTerminalTransport {
         if let FakeBehavior::ReportsLatency(latency) = self.behavior {
             events.send_blocking(TerminalTransportEvent::Latency(latency))?;
         }
-        if let FakeBehavior::InFolder(folder) = self.behavior {
-            events.send_blocking(TerminalTransportEvent::WorkingDirectory(folder.into()))?;
-        }
         events.send_blocking(TerminalTransportEvent::Output(
             format!(
                 "\x1b]0;测试终端 {}\x07run:{}$ alpha.txt 会议纪要.md\r\n",
@@ -388,13 +382,6 @@ impl TerminalTransport for FakeTerminalTransport {
     }
 }
 
-/// Local terminals that start, and never print anything.
-pub fn fake_local_terminals() -> Arc<FixedLocalTerminalTransportProvider> {
-    Arc::new(FixedLocalTerminalTransportProvider::new(Arc::new(
-        FakeTerminalFactory::default(),
-    )))
-}
-
 /// Telnet hosts' terminals that start, and never print anything.
 pub fn fake_telnet_terminals() -> Arc<FixedTelnetTerminalTransportProvider> {
     Arc::new(FixedTelnetTerminalTransportProvider::new(Arc::new(
@@ -451,7 +438,6 @@ pub fn open_workspace_with_protocols(
                 remote,
                 telnet.clone(),
                 serial.clone(),
-                fake_local_terminals(),
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),

@@ -15,9 +15,8 @@ pub use shellrs::app::{
     ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost,
     CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteGroup,
     DeleteHost, DisconnectTerminal, EditCredential, EditHost, ExpandAllGroups, FindInTerminal,
-    FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup, NewLocalTerminal, OpenExplorer,
-    OpenSettings, OpenSftpFromTerminal, ReconnectTerminal, RenameGroup, RenameTerminal,
-    ToggleToolSidebar,
+    FindNextInTerminal, FindPreviousInTerminal, NewHostInGroup, OpenExplorer, OpenSettings,
+    OpenSftpFromTerminal, ReconnectTerminal, RenameGroup, RenameTerminal, ToggleToolSidebar,
 };
 pub use shellrs::connection::{
     AuthenticationRequest, ConnectionPrompt, ConnectionPromptKind, ConnectionPromptReply,
@@ -41,10 +40,9 @@ pub use shellrs::sftp::{
     UploadRequest,
 };
 pub use shellrs::terminal::{
-    FixedLocalTerminalTransportProvider, FixedRemoteTerminalTransportProvider,
-    FixedSerialTerminalTransportProvider, FixedTelnetTerminalTransportProvider, LocalShell,
-    LocalTerminalId, RemoteTerminalId, RemoteTerminalTransportProvider, SftpChannel,
-    SharedTerminalTransportFactory, TerminalFont, TerminalLifecycle, TerminalSize,
+    FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
+    FixedTelnetTerminalTransportProvider, RemoteTerminalId, RemoteTerminalTransportProvider,
+    SftpChannel, SharedTerminalTransportFactory, TerminalFont, TerminalLifecycle, TerminalSize,
     TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
     X11Status,
 };
@@ -116,7 +114,6 @@ pub fn open_sized_workspace(
                 remote,
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                fake_local_terminals(),
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),

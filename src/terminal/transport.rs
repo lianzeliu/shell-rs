@@ -1,11 +1,10 @@
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 
 use anyhow::Result;
 use async_channel::Sender;
 use tokio::sync::oneshot;
 
-use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize, X11Status};
+use super::{TerminalSize, X11Status};
 use crate::connection::Latency;
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, LogEntry, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
@@ -143,13 +142,6 @@ pub enum TerminalTransportEvent {
     /// it, and again whenever the number of programs it carries changes.
     /// Only an SSH transport that asked sends it.
     X11(X11Status),
-    /// The folder a local terminal's shell is in now, sent when it changes;
-    /// only a local transport of a system that tells sends it.
-    WorkingDirectory(PathBuf),
-    /// What the terminal showed when it last closed, drawn before anything
-    /// else. Sent first, by a local transport given it; nothing watches it
-    /// as it would output (highlight rules, notices, ZMODEM).
-    Replay(Vec<u8>),
     Exited {
         code: u32,
         signal: Option<String>,
@@ -254,80 +246,6 @@ impl HostTerminalTransports {
             HostConnection::Telnet(login) => self.telnet.factory_for(login),
             HostConnection::Serial(line) => self.serial.factory_for(line),
         }
-    }
-}
-
-/// Creates the factory of a local terminal for the shell the settings name,
-/// or the one chosen for it, and, for a project's terminal, its folder;
-/// asked when it opens and when it restarts, so a changed setting reaches
-/// the next one. Also knows the shells there are to choose from.
-/// Like the remote provider, the workspace owns this boundary and UI tests
-/// inject a fake.
-pub trait LocalTerminalTransportProvider: Send + Sync + 'static {
-    fn factory_for(&self, launch: &LocalLaunch) -> SharedTerminalTransportFactory;
-
-    /// The shells installed on this computer now. Blocking.
-    fn installed_shells(&self) -> Vec<InstalledShell>;
-}
-
-pub type SharedLocalTerminalTransportProvider = Arc<dyn LocalTerminalTransportProvider>;
-
-/// For tests: every local terminal gets the same factory, and the launches
-/// asked for are kept.
-pub struct FixedLocalTerminalTransportProvider {
-    factory: SharedTerminalTransportFactory,
-    launches: Mutex<Vec<LocalLaunch>>,
-    installed: Mutex<Vec<InstalledShell>>,
-}
-
-impl FixedLocalTerminalTransportProvider {
-    pub fn new(factory: SharedTerminalTransportFactory) -> Self {
-        Self {
-            factory,
-            launches: Default::default(),
-            installed: Default::default(),
-        }
-    }
-
-    /// The shells this computer has from now on.
-    pub fn install(&self, shells: Vec<InstalledShell>) {
-        *self
-            .installed
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = shells;
-    }
-
-    /// How each local terminal started, in order.
-    pub fn launches(&self) -> Vec<LocalLaunch> {
-        self.launches
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
-    }
-
-    /// The shell of each local terminal started, in order.
-    pub fn shells(&self) -> Vec<LocalShell> {
-        self.launches()
-            .into_iter()
-            .map(|launch| launch.shell)
-            .collect()
-    }
-}
-
-impl LocalTerminalTransportProvider for FixedLocalTerminalTransportProvider {
-    fn factory_for(&self, launch: &LocalLaunch) -> SharedTerminalTransportFactory {
-        self.launches
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(launch.clone());
-        self.factory.clone()
-    }
-
-    fn installed_shells(&self) -> Vec<InstalledShell> {
-        self.installed
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
     }
 }
 

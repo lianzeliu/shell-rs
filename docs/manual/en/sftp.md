@@ -223,7 +223,6 @@ Select the same owner again to apply it throughout the folder. ShellRS skips ite
 
 Right-click a folder and choose “Open in new terminal”. Right-click empty space to use the current folder.
 
-- The local pane opens a new local terminal in that folder.
 - The remote pane opens a new terminal for this host and logs in again. It can reuse the password entered in this SFTP tab. [Commands after login](hosts.md#commands-after-login) run before the terminal changes folders.
 - The remote side of a Windows host doesn’t have it (its shells don’t take `cd -- '…'`).
 

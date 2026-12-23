@@ -49,7 +49,7 @@ ShellRS は起動の 30 秒後に新しいバージョンがあるかを確認�
 
 ## Windows ポータブル版
 
-ポータブル版は zip（`ShellRS-<バージョン>-windows-x86_64-portable.zip`）で、中には `shellrs.exe`、ローカルターミナル用の `conpty.dll` と `OpenConsole.exe`、空の `data` フォルダーが入っています。
+ポータブル版は zip（`ShellRS-<バージョン>-windows-x86_64-portable.zip`）で、中には `shellrs.exe` と空の `data` フォルダーが入っています。
 
 **先に展開してから実行してください。** zip の中で直接 `shellrs.exe` を開くと隣に `data` がないため、通常のコピーとして動き、データは `%APPDATA%\shellrs` に書き込まれます。
 

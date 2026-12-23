@@ -3,14 +3,12 @@
 //! session file, the way it runs Xshell, or `ShellRS sftp://…`, the way it
 //! runs WinSCP, and ShellRS connects without saving the host. The host
 //! goes with its last tab.
-//! And the folders it is opened with on macOS, from Finder.
 
 use std::time::Duration;
 
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
-use crate::analytics::Counter;
 use crate::connection::RememberedSecrets;
 use crate::host::{HostId, LinkKind, SshLink};
 use crate::i18n::t;
@@ -24,7 +22,7 @@ impl Workspace {
     /// copy only passes the word on and exits: two of them on one data
     /// directory would each keep their own copy of the hosts and write
     /// over the other's changes. 显示或隐藏 ShellRS, the key the system
-    /// hears for it, and folders the system asks to open wait alike.
+    /// hears for it waits alike.
     ///
     /// Asked on a timer, like every other worker: the thread that hears
     /// the request never wakes the window itself.
@@ -38,7 +36,6 @@ impl Workspace {
                     if crate::app::take_system_hotkey_press() {
                         this.on_show_or_hide_app(&crate::app::ShowOrHideApp, window, cx);
                     }
-                    this.open_requested_folders(window, cx);
                     let Some(server) = this.instance_server.as_ref() else {
                         return;
                     };
@@ -97,23 +94,6 @@ impl Workspace {
                 };
                 window.push_notification(Notification::error(problem).title(title), cx);
             }
-        }
-    }
-
-    /// A local terminal in each folder the system has asked ShellRS to open
-    /// since (issue #146), in front. While the app is locked they wait.
-    pub fn open_requested_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::app_lock::is_locked(cx) {
-            return;
-        }
-        let folders = crate::app::take_opened_folders();
-        if folders.is_empty() {
-            return;
-        }
-        crate::app::bring_forward(window, cx);
-        for folder in folders {
-            self.open_local_terminal_in(folder, window, cx);
-            self.count(Counter::LocalTerminal);
         }
     }
 

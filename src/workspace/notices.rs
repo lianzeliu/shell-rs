@@ -18,7 +18,7 @@ use crate::explorer::{CopyNotice, ExplorerId};
 use crate::i18n::t;
 use crate::settings::NotificationSettings;
 use crate::shared::RenamableTab as _;
-use crate::terminal::{LocalTerminalId, RemoteTerminalId, TerminalNotice};
+use crate::terminal::{RemoteTerminalId, TerminalNotice};
 
 /// How often one terminal may notify: a program at most every 2 seconds,
 /// the bell and 关键字高亮 rules (all of them together) every 10. More in
@@ -98,7 +98,6 @@ pub(super) fn due(last: Option<Instant>, now: Instant, interval: Duration) -> bo
 pub(super) fn notice_tag(tab: CenterTab) -> Option<String> {
     match tab {
         CenterTab::Terminal(id) => Some(format!("terminal:remote:{}", id.0)),
-        CenterTab::LocalTerminal(id) => Some(format!("terminal:local:{}", id.0)),
         _ => None,
     }
 }
@@ -120,7 +119,6 @@ pub(super) fn tab_of_tag(tag: &str) -> Option<CenterTab> {
     let id = id.parse().ok()?;
     match kind {
         "remote" => Some(CenterTab::Terminal(RemoteTerminalId(id))),
-        "local" => Some(CenterTab::LocalTerminal(LocalTerminalId(id))),
         _ => None,
     }
 }
@@ -255,10 +253,6 @@ impl Workspace {
                 .terminals
                 .get(&id)
                 .map(|panel| (panel.read(cx).tab_group(), panel.entity_id())),
-            CenterTab::LocalTerminal(id) => self
-                .local_terminals
-                .get(&id)
-                .map(|panel| (panel.read(cx).tab_group(), panel.entity_id())),
             _ => None,
         };
         if let Some((group, panel)) = target {
@@ -269,13 +263,6 @@ impl Workspace {
     fn notice_tab_title(&self, tab: CenterTab, cx: &App) -> Option<String> {
         match tab {
             CenterTab::Terminal(id) => Some(self.terminals.get(&id)?.read(cx).tab_title(cx).into()),
-            CenterTab::LocalTerminal(id) => Some(
-                self.local_terminals
-                    .get(&id)?
-                    .read(cx)
-                    .default_title()
-                    .to_string(),
-            ),
             _ => None,
         }
     }
@@ -287,9 +274,9 @@ struct TerminalNoticeTag;
 #[cfg(test)]
 mod tests {
     use super::{
-        BELL_INTERVAL, CenterTab, Delivery, Duration, ExplorerId, Instant, LocalTerminalId,
-        NotificationSettings, RemoteTerminalId, TerminalNotice, copy_notice_tag, delivery, due,
-        notice_tag, notice_text, tab_of_tag,
+        BELL_INTERVAL, CenterTab, Delivery, Duration, ExplorerId, Instant, NotificationSettings,
+        RemoteTerminalId, TerminalNotice, copy_notice_tag, delivery, due, notice_tag, notice_text,
+        tab_of_tag,
     };
 
     fn program(title: Option<&str>) -> TerminalNotice {
@@ -341,8 +328,8 @@ mod tests {
             ("web-01".to_string(), "完成".to_string())
         );
         assert_eq!(
-            notice_text("本地终端 1", &bell()),
-            ("本地终端 1：响铃".to_string(), "y/N?".to_string())
+            notice_text("web-01", &bell()),
+            ("web-01：响铃".to_string(), "y/N?".to_string())
         );
         assert_eq!(
             notice_text("web-01", &keyword()),
@@ -368,10 +355,7 @@ mod tests {
 
     #[test]
     fn a_tag_names_its_terminal() {
-        for tab in [
-            CenterTab::Terminal(RemoteTerminalId(3)),
-            CenterTab::LocalTerminal(LocalTerminalId(12)),
-        ] {
+        for tab in [CenterTab::Terminal(RemoteTerminalId(3))] {
             assert_eq!(tab_of_tag(&notice_tag(tab).unwrap()), Some(tab));
         }
         assert_eq!(notice_tag(CenterTab::Settings), None);

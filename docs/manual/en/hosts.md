@@ -228,7 +228,7 @@ Right-click to connect, open SFTP, edit, duplicate, copy the IP or hostname, cop
 
 **Locating the active host**
 
-Switching tabs or clicking another split selects the corresponding host and scrolls to it. Local terminals, Settings, quick connections and external connections clear the selection.
+Switching tabs or clicking another split selects the corresponding host and scrolls to it. Settings, quick connections and external connections clear the selection.
 
 For a collapsed group or filtered host, right-click the terminal or SFTP tab and choose “Show in host list”. This opens the list, expands ancestor groups for this run, clears any search hiding the host and selects it.
 

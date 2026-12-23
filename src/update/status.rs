@@ -205,7 +205,6 @@ pub fn percent(done: u64, total: u64) -> u64 {
 pub struct RestartImpact {
     pub remote_terminals: usize,
     pub sftp_tabs: usize,
-    pub local_terminals: usize,
     pub transfers: usize,
     /// Editor tabs with changes not saved yet; a restart loses them.
     pub unsaved_files: usize,
@@ -218,8 +217,6 @@ pub fn restart_note(impact: RestartImpact) -> Option<String> {
         (impact.remote_terminals > 0)
             .then(|| tn!("update.restart.remote_terminals", impact.remote_terminals)),
         (impact.sftp_tabs > 0).then(|| tn!("update.restart.sftp_tabs", impact.sftp_tabs)),
-        (impact.local_terminals > 0)
-            .then(|| tn!("update.restart.local_terminals", impact.local_terminals)),
     ]);
     let stops = phrases(&[
         (impact.transfers > 0).then(|| tn!("update.restart.transfers", impact.transfers))
@@ -247,7 +244,7 @@ pub fn restart_note(impact: RestartImpact) -> Option<String> {
     note.map(|note| note.to_string())
 }
 
-/// `2 个远程终端、1 个 SFTP 标签和 1 个本地终端`, leaving out what is none.
+/// `2 个远程终端和 1 个 SFTP 标签`, leaving out what is none.
 fn phrases(parts: &[Option<SharedString>]) -> Option<String> {
     let parts: Vec<&SharedString> = parts.iter().flatten().collect();
     (!parts.is_empty()).then(|| join_list(&parts))
@@ -293,13 +290,12 @@ mod tests {
             restart_note(RestartImpact {
                 remote_terminals: 2,
                 sftp_tabs: 1,
-                local_terminals: 1,
                 transfers: 1,
                 unsaved_files: 0,
             })
             .as_deref(),
             Some(
-                "重启会关闭 2 个远程终端、1 个 SFTP 标签和 1 个本地终端，\
+                "重启会关闭 2 个远程终端和 1 个 SFTP 标签，\
                  停止 1 个传输（保留续传进度）。"
             )
         );
@@ -322,13 +318,12 @@ mod tests {
             restart_note(RestartImpact {
                 remote_terminals: 2,
                 sftp_tabs: 1,
-                local_terminals: 1,
                 transfers: 1,
                 unsaved_files: 0,
             })
             .as_deref(),
             Some(
-                "Restarting closes 2 remote terminals, 1 SFTP tab and 1 local terminal \
+                "Restarting closes 2 remote terminals and 1 SFTP tab \
                  and stops 1 transfer (its progress is kept)."
             )
         );

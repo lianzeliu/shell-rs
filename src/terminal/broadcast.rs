@@ -46,7 +46,6 @@ impl BroadcastSelection {
         let target = self.target;
         let id = match tab {
             CenterTab::Terminal(id) => ("broadcast-remote", id.0),
-            CenterTab::LocalTerminal(id) => ("broadcast-local", id.0),
             _ => unreachable!("only terminals have broadcast checkboxes"),
         };
         let label = t!("workspace.broadcast.target", name = name);

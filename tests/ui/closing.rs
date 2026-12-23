@@ -4,7 +4,7 @@
 
 use crate::support::*;
 use gpui_kit::Focusable as _;
-use shellrs::app::{CloseExplorer, CloseLocalTerminal, DeleteSavedTerminal, NewSavedTerminal};
+use shellrs::app::CloseExplorer;
 
 fn set_confirm_close(workspace: &Entity<Workspace>, on: bool, cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -126,32 +126,26 @@ async fn closing_a_terminal_asks_and_focus_stays_with_the_tabs(cx: &mut TestAppC
     });
     answer(cx, handle, "ok").await;
     assert!(!has_remote(&workspace, INITIAL_STAGING_TERMINAL, cx));
-    dispatch(cx, handle, NewLocalTerminal);
+    dispatch(cx, handle, ConnectHost(HostId(WEB_01)));
     cx.update(|cx| {
         assert!(
             workspace
                 .read(cx)
-                .local_terminal(LocalTerminalId(1))
+                .remote_terminal(RemoteTerminalId(FIRST_NEW_TERMINAL))
                 .is_some()
         )
     });
 }
 
 #[gpui_kit::test]
-async fn local_terminals_and_sftp_tabs_ask_too_and_other_tabs_do_not(cx: &mut TestAppContext) {
+async fn sftp_tabs_ask_too_and_other_tabs_do_not(cx: &mut TestAppContext) {
     let (handle, workspace) = open_asking(cx);
-    dispatch(cx, handle, NewLocalTerminal);
-    dispatch(cx, handle, CloseLocalTerminal(LocalTerminalId(1)));
-    assert!(asks(cx, handle));
-    answer(cx, handle, "ok").await;
-
     dispatch(cx, handle, OpenExplorer(HostId(WEB_01)));
     dispatch(cx, handle, CloseExplorer(ExplorerId(SFTP_TAB)));
     assert!(asks(cx, handle));
     answer(cx, handle, "ok").await;
     cx.update(|cx| {
         let workspace = workspace.read(cx);
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_none());
         assert!(workspace.explorer(ExplorerId(SFTP_TAB)).is_none());
     });
 
@@ -170,7 +164,7 @@ async fn local_terminals_and_sftp_tabs_ask_too_and_other_tabs_do_not(cx: &mut Te
 #[gpui_kit::test]
 async fn closing_several_tabs_asks_once(cx: &mut TestAppContext) {
     let (handle, workspace) = open_asking(cx);
-    dispatch(cx, handle, NewLocalTerminal);
+    dispatch(cx, handle, OpenExplorer(HostId(WEB_01)));
     let close_all = || CloseTabs {
         tab: CenterTab::Terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL)),
         scope: CloseScope::All,
@@ -210,23 +204,4 @@ async fn space_closes_an_ended_terminal_without_asking(cx: &mut TestAppContext) 
     });
     assert!(!asks(cx, handle));
     assert!(!has_remote(&workspace, terminal.0, cx));
-}
-
-/// Deleting an open terminal of 项目 asks about the deletion alone.
-#[gpui_kit::test]
-async fn deleting_an_open_saved_terminal_asks_once(cx: &mut TestAppContext) {
-    let (handle, workspace) = open_asking(cx);
-    dispatch(cx, handle, NewSavedTerminal(None));
-    let saved = cx.update(|cx| workspace.read(cx).store().read(cx).saved_terminals()[0].id);
-    dispatch(cx, handle, DeleteSavedTerminal(saved));
-    in_frame(cx, handle, |window, _| {
-        assert_eq!(window.find("ok").label(), Some("删除"))
-    });
-    answer(cx, handle, "ok").await;
-    assert!(!asks(cx, handle));
-    cx.update(|cx| {
-        let workspace = workspace.read(cx);
-        assert!(workspace.local_terminal(LocalTerminalId(1)).is_none());
-        assert!(workspace.store().read(cx).saved_terminals().is_empty());
-    });
 }

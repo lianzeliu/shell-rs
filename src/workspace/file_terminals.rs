@@ -3,8 +3,6 @@
 //! 在 PuTTY 中打开; 在终端中打开 and 插入路径 in the right sidebar's 文件,
 //! typed into the terminal beside it, as 命令片段 types.
 
-use std::path::PathBuf;
-
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
@@ -15,11 +13,11 @@ use crate::terminal::{ReportedDirectory, TerminalCopy, TerminalView, typed_paths
 use super::Workspace;
 
 impl Workspace {
-    /// 在新终端中打开 on an SFTP tab: the host's terminal for the remote
-    /// side, logging in with what the tab's connection was typed, as 打开
-    /// SFTP from a terminal does the other way; this computer's for the
-    /// local side. 在终端中打开 in a remote terminal's 文件: `cd` there in
-    /// that terminal.
+    /// 在新终端中打开 on an SFTP tab's remote side: the host's terminal,
+    /// logging in with what the tab's connection was typed, as 打开
+    /// SFTP from a terminal does the other way. 在终端中打开 in a remote
+    /// terminal's 文件: `cd` there in that terminal. The local side has
+    /// no terminal to open.
     pub(super) fn open_in_terminal(
         &mut self,
         explorer: ExplorerId,
@@ -42,12 +40,7 @@ impl Workspace {
             }
             return;
         }
-        // A local terminal's 文件 offers none.
-        if self.local_files_terminal(explorer).is_some() {
-            return;
-        }
         if !remote {
-            self.open_local_terminal_in(PathBuf::from(folder), window, cx);
             return;
         }
         let Some(panel) = self.explorers.get(&explorer) else {
@@ -73,20 +66,14 @@ impl Workspace {
         if paths.is_empty() {
             return;
         }
-        let (view, on_host) = if let Some(terminal) = self.sidebar_terminal(explorer) {
-            let Some(panel) = self.terminals.get(&terminal) else {
-                return;
-            };
-            (panel.read(cx).terminal().clone(), true)
-        } else if let Some(terminal) = self.local_files_terminal(explorer) {
-            let Some(panel) = self.local_terminals.get(&terminal) else {
-                return;
-            };
-            (panel.read(cx).terminal().clone(), false)
-        } else {
+        let Some(terminal) = self.sidebar_terminal(explorer) else {
             return;
         };
-        type_into(&view, &typed_paths(paths, on_host), false, window, cx);
+        let Some(panel) = self.terminals.get(&terminal) else {
+            return;
+        };
+        let view = panel.read(cx).terminal().clone();
+        type_into(&view, &typed_paths(paths), false, window, cx);
     }
 }
 

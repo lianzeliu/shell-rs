@@ -1,6 +1,6 @@
 ---
 title: "Right sidebar"
-description: "Choose tools for each terminal, browse files and Kubernetes resources, monitor Linux hosts and organize local projects."
+description: "Choose tools for each terminal, browse files and Kubernetes resources, monitor Linux hosts."
 sidebar:
   order: 110
 ---
@@ -16,23 +16,22 @@ In split view, the sidebar follows the last terminal you clicked or switched to.
 | Windows SSH | Snippets and Files |
 | [External connections](opening-from-a-bastion-host.md#external-connections) or [restricted shells](hosts.md#network-devices) | Snippets only |
 | Telnet and serial | Snippets only. Other tools need a separate channel for commands. |
-| Local terminal | Snippets, [Projects](#projects) and Files in that fixed order, independent of remote settings. |
 
 Choose remote tools in Settings › Terminal › Sidebar tools. Drag icons to reorder them. Kubernetes and GPU/NPU are hidden by default.
 
 Drag the left edge to resize the sidebar. Its default width is 320 pixels and its minimum is 220. ShellRS saves the width across restarts.
 
-The sidebar starts collapsed. Each host remembers its open state and last tool. For example, opening Files on web-01 makes it reopen the next time you connect to web-01 without affecting other hosts. Saved hosts retain them after a restart. Quick connections retain them until you quit. Local terminals share one persistent setting.
+The sidebar starts collapsed. Each host remembers its open state and last tool. For example, opening Files on web-01 makes it reopen the next time you connect to web-01 without affecting other hosts. Saved hosts retain them after a restart. Quick connections retain them until you quit.
 
 **Snippets**
 
-All hosts and local terminals share snippets. **“Run on click” is on by default for new snippets.** Hover to check the command and icon. A lightning bolt means clicking the row runs the command, while ▶ means it only inserts text. Clicking either icon runs it immediately.
+All hosts share snippets. **“Run on click” is on by default for new snippets.** Hover to check the command and icon. A lightning bolt means clicking the row runs the command, while ▶ means it only inserts text. Clicking either icon runs it immediately.
 
 1. Click the plus button and enter a name, category and command. Commands may span multiple lines.
 2. Uncheck “Run on click” if you want to edit the command first.
 3. Click the snippet to insert or run it. After inserting, edit the command and press Enter. Right-click for “Insert into terminal”, “Copy command”, “Edit…” or “Delete…”.
 
-Inserting a snippet replaces the current input. On Windows hosts and Windows local terminals it appends to the input. Nothing is typed in while a full-screen program such as vim or less is running in the terminal.
+Inserting a snippet replaces the current input. On Windows hosts it appends to the input. Nothing is typed in while a full-screen program such as vim or less is running in the terminal.
 
 Search by name or command. Matches contain all search words and retain their categories. **Deleting a category also deletes its subcategories and snippets.** Check the counts before confirming.
 
@@ -100,14 +99,6 @@ Non-Windows remote hosts offer two extra context menu commands. Right-click empt
 
 - “Open in terminal” replaces the current input with `cd -- 'folder'` and presses Enter. SFTP tabs offer [“Open in new terminal”](sftp.md#opening-a-folder-in-a-terminal).
 - “Insert path” puts the full paths of the selected items on the command line where the cursor is, without pressing Enter, with spaces and special characters escaped and a space between paths (the current folder from empty space).
-
-**Local files**
-
-Files starts in the local terminal’s folder. Double-click to open folders, edit or preview files. Paths, menus and shortcuts match the local SFTP pane. It connects to no server, so there’s no uploading, downloading or bookmarks. Closing the terminal closes Files and leaves edited files open.
-
-Local Files follows `cd` by default on macOS and Linux and in Windows PowerShell and Command Prompt, but not in Git Bash or WSL. No shell setup is needed. Turn “Follow” off to browse independently and on to return to the terminal’s folder. The setting lasts only for this terminal.
-
-“Insert path” quotes paths for the local shell. “Open in terminal” is unavailable because Command Prompt, PowerShell and Unix shells change folders differently.
 
 **tmux**
 
@@ -276,52 +267,3 @@ Memory is measured in GiB and labeled G. Resource and log timestamps display in 
 Lists load when you open the tool, switch SSH terminals, change scope, modify resources or click Refresh. Structured queries use API pagination and compression when both gzip and base64 are available.
 
 SSH responses are limited to 1 MB or 16 MB after decompression. Lists are capped at 64 MB or 100000 items. Missing RBAC permissions, unavailable `kubectl`, API errors, excessive data and incomplete responses produce errors. A denied namespace request is reported explicitly. See [Kubernetes](../../kubernetes.md) (in Chinese).
-
-## Projects
-
-Projects saves and groups local terminals. For example, make a group “shellrs” and open one terminal in it for Claude Code and another for `cargo run`. At the next launch, ShellRS reopens each terminal in its last folder. **Running programs and split layouts aren’t restored.**
-
-**Create and name terminals**
-
-1. Click the folder button next to the plus, choose “New group” in the empty list or right-click empty space. Enter a unique group name. Groups can’t nest.
-2. Click the plus on the group row or right-click and choose “New local terminal”. It opens immediately in the last group terminal’s folder, falling back to your home folder.
-3. For an ungrouped terminal, click the plus between “Projects” and “…” or right-click empty space. It starts in your home folder.
-
-Terminals receive numbered names such as “shellrs 1”, “shellrs 2”, “Terminal 1” or “Terminal 2”. Its name in the list and on its tab follows the title the shell or a program sets, such as “✳ Claude Code” while Claude Code runs. After you close its tab or quit ShellRS, the last title still shows, and it shows again when the terminal reopens, until the shell or a program sets a new one. The numbered name shows only if nothing has ever set a title.
-
-Right-click and choose “Rename…” to set a fixed name. Clear it to follow the program title again.
-
-**Switch and reorder terminals**
-
-Groups appear before ungrouped terminals. Click a group to collapse or expand it. This persists across restarts. Each terminal shows its last folder under its name, using `~` for home. Hover for the full path.
-
-| Action | Result |
-| --- | --- |
-| Click a green terminal icon | Focus the open tab. |
-| Click a gray terminal icon | Reopen in the previous folder or the home folder if it’s gone. |
-| Drop on the upper or lower half of an item of the same type | Place it before or after that item, even across groups for terminals. |
-| Drop a terminal on a group | Move to the end of the group. |
-| Drop a terminal below the list | Move to the end of the ungrouped terminals. |
-
-**Close and delete**
-
-Closing the tab or choosing “Close” keeps the entry with a gray icon. “Restart” opens it in its last folder using the current shell settings.
-
-**Deleting a terminal ends its programs and removes saved output.** Hover and click the delete button or right-click and choose “Delete”. Open terminals require confirmation. Closed terminals are deleted immediately. Right-click a group to rename or delete it. Confirming group deletion removes its terminals and closes their tabs.
-
-**Restore folders and open terminals**
-
-Wherever you `cd` in the terminal, ShellRS remembers it, by reading the shell’s own current folder, with no shell setup. This works on macOS, Linux, and standard interactive PowerShell and Command Prompt sessions on Windows. Programs running in the terminal, such as Claude Code, don’t change the folder remembered.
-
-ShellRS tracks open project terminals, their order and the active tab. After quitting, a crash or an update, it restores only those open project terminals in the same order with the same tab selected. Local terminals opened with ⌘T stay closed. When a bastion host launches ShellRS, the external connection takes focus.
-
-**Keep terminal output**
-
-“Keep terminal output” in Settings › Terminal › Local terminal is on by default. **The data folder stores output in plain text in `terminal-output/`. Turning the option off deletes all saved output and stops recording.**
-
-When a Projects terminal’s tab closes or ShellRS quits, its last 1,000 lines of output are kept, colors and all. The next time that terminal opens they’re shown first, followed by a dim line, “Above is what this terminal showed when it last closed”, and then the new prompt. If you ran `ls` before quitting, that file list is still there next time.
-
-- Closing with a full-screen program such as vim or htop active saves no output.
-- A crash leaves the previously saved output intact.
-- “Restart” skips previous output.
-

@@ -1,4 +1,4 @@
-//! ShellRS: an SSH host manager with real SSH and local terminals.
+//! ShellRS: an SSH host manager with real SSH terminals.
 //!
 //! Modules are organized by capability so they can become crates later:
 //! `host` (主机管理), `terminal` (终端), `ssh` (SSH 连接), `sftp` (SFTP
@@ -26,7 +26,6 @@ pub mod monitor;
 pub mod netstat;
 pub mod network;
 pub mod processes;
-pub mod project;
 pub mod promotion;
 pub mod secrets;
 pub mod serial;

@@ -1,6 +1,6 @@
 //! 撰写窗格: shown and hidden by its shortcut, below the terminals, sending
-//! what it holds to the terminal in front, local or remote, and remembered
-//! in the settings. No server, PTY or keychain is touched.
+//! what it holds to the terminal in front, and remembered in the
+//! settings. No server, PTY or keychain is touched.
 
 use std::collections::HashMap;
 
@@ -24,7 +24,6 @@ struct Fixture {
     workspace: Entity<Workspace>,
     web: Arc<FakeTerminalFactory>,
     staging: Arc<FakeTerminalFactory>,
-    local: Arc<FakeTerminalFactory>,
 }
 
 /// web-01's and staging-api's terminals, connected, web-01's in front;
@@ -34,7 +33,6 @@ async fn open(cx: &mut TestAppContext, shown: bool) -> Fixture {
     cx.update(|cx| cx.set_reduce_motion(true));
     let web = Arc::new(FakeTerminalFactory::printing("ready-web"));
     let staging = Arc::new(FakeTerminalFactory::printing("ready-staging"));
-    let local = Arc::new(FakeTerminalFactory::printing("ready-local"));
     let mut workspace = None;
     let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
         let seed = HostStore::seed();
@@ -57,7 +55,6 @@ async fn open(cx: &mut TestAppContext, shown: bool) -> Fixture {
                 remote,
                 fake_telnet_terminals(),
                 fake_serial_terminals(),
-                Arc::new(FixedLocalTerminalTransportProvider::new(local.clone())),
                 Arc::new(FakeSftpProvider::default()),
                 Arc::new(FakeLocalDirectory::default()),
                 Arc::new(FakeConnectionTester::default()),
@@ -84,7 +81,6 @@ async fn open(cx: &mut TestAppContext, shown: bool) -> Fixture {
         workspace,
         web,
         staging,
-        local,
     }
 }
 
@@ -173,36 +169,18 @@ async fn the_pane_sends_to_the_terminal_in_front(cx: &mut TestAppContext) {
     })
     .await;
     assert_eq!(fixture.web.written_text(), "");
-    // A local terminal in front takes it too.
+    // Back to web-01: it takes the next one.
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
     });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
-        fixture
-            .workspace
-            .read(cx)
-            .local_terminal(LocalTerminalId(1))
-            .is_some_and(|panel| {
-                panel
-                    .read(cx)
-                    .terminal()
-                    .read(cx)
-                    .lifecycle(cx)
-                    .accepts_input()
-            })
-    })
-    .await;
     in_frame(cx, handle, |window, cx| {
-        assert_ne!(
-            window.find("compose-pane-target").label(),
-            Some("staging-api")
-        );
+        assert_eq!(window.find("compose-pane-target").label(), Some("web-01"));
         window.click("compose-pane", cx);
         window.input("pwd", cx);
         window.dispatch_action(Box::new(SendCompose), cx);
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
-        fixture.local.written_text() == "pwd\r"
+        fixture.web.written_text() == "pwd\r"
     })
     .await;
     assert_eq!(fixture.staging.written_text(), "uptime\r");
@@ -227,7 +205,7 @@ async fn the_pane_goes_with_the_last_terminal_and_comes_back_with_the_next(
     });
     assert!(pane_setting(&fixture, cx));
     in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+        window.dispatch_action(Box::new(ConnectHost(HostId(WEB_01))), cx)
     });
     in_frame(cx, handle, |window, _| {
         assert!(window.find("compose-pane").visible());

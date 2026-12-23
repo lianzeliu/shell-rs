@@ -508,8 +508,7 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
 }
 
 /// 设置 › 终端 › 侧栏功能: a drag onto another tool lines them up, the
-/// switch beside a remote terminal follows while the one beside a local
-/// terminal keeps its own where they were, a drop on its own row's space
+/// switch beside a remote terminal follows, a drop on its own row's space
 /// goes to the row's end, and 恢复默认 takes the order back as well. 文件
 /// is the left sidebar's and has no tile here.
 #[gpui_kit::test]
@@ -563,18 +562,6 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
         assert!(window.try_find("tool-files").is_none());
     });
 
-    // A local terminal keeps 命令片段 and 项目, whatever the drag did.
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(NewLocalTerminal), cx)
-    });
-    in_frame(cx, handle, |window, _| {
-        assert!(
-            window.find("tool-snippets").bounds().top()
-                < window.find("tool-projects").bounds().top()
-        );
-        assert!(window.try_find("tool-files").is_none());
-    });
-
     // Let go on its own row's space, a tool goes to the row's end, after
     // the last one shown, and stays shown: past the tiles on the way, their
     // line goes as the drag leaves them.
@@ -582,10 +569,10 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         let (row, last) = (
             window.find("sidebar-tools-shown").bounds(),
-            window.find("sidebar-tool-projects").bounds(),
+            window.find("sidebar-tool-monitor").bounds(),
         );
         let blank = point(row.right() - px(8.), last.center().y);
-        assert!(blank.x > last.right() + px(8.), "room after 项目");
+        assert!(blank.x > last.right() + px(8.), "room after 系统监控");
         let from = window.find("sidebar-tool-history").bounds().center();
         window.drag(from, blank, cx);
     });
@@ -598,7 +585,10 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
             .order()
     });
     assert_eq!(order[0], ToolKind::Snippets);
-    assert_eq!(&order[9..], [ToolKind::Projects, ToolKind::History]);
+    assert_eq!(
+        &order[8..],
+        [ToolKind::Monitor, ToolKind::History, ToolKind::Gpu]
+    );
     in_frame(cx, handle, |window, _| {
         assert!(
             window

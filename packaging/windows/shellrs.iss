@@ -71,10 +71,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#BuildDir}\shellrs.exe"; DestDir: "{app}"; Flags: ignoreversion
-; ConPTY, which local terminals run on rather than on Windows' own console
-; host (issue #189): scripts/windows-conpty.ps1 puts it in BuildDir.
-Source: "{#BuildDir}\conpty.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#BuildDir}\OpenConsole.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; The AppUserModelID ShellRS gives itself (`set_app_identity`, for its
