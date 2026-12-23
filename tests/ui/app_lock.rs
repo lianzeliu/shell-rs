@@ -191,7 +191,6 @@ fn app_lock_settings_and_startup_gate(cx: &mut TestAppContext) {
 
     // A fresh launch has no workspace until the password is accepted.
     let (reopened, fresh_lock, fresh_created) = open_locked_workspace(cx, records.clone());
-    cx.update(|_| shellrs::i18n::set_locale("en"));
     assert_eq!(fresh_created.get(), 0);
     in_frame(cx, reopened, |window, cx| {
         assert!(window.find("app-lock-screen").visible());
@@ -205,7 +204,7 @@ fn app_lock_settings_and_startup_gate(cx: &mut TestAppContext) {
     in_frame(cx, reopened, |window, cx| {
         assert_eq!(
             window.find("app-lock-error").label(),
-            Some("The app lock password is incorrect. Try again.")
+            Some("应用锁密码不正确，请重新输入。")
         );
         enter(window, "app-lock-password", "second password", cx);
         window.click("app-lock-unlock", cx);

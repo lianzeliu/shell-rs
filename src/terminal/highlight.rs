@@ -208,7 +208,7 @@ pub fn default_rules() -> Vec<HighlightRule> {
 }
 
 /// Whether `rules` are the three examples ShellRS 0.1.18 and before
-/// started with, as they came, in either language: a settings file
+/// started with, as they came: a settings file
 /// holding them gets today's presets instead. One the user changed, added
 /// or deleted keeps them all.
 pub fn are_former_examples(rules: &[HighlightRule]) -> bool {

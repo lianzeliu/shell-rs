@@ -215,31 +215,27 @@ mod tests {
 
     #[gpui_kit::test]
     fn the_items_show_the_keys_mac_apps_have(cx: &mut TestAppContext) {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
         cx.update(|cx| {
             apply_shortcuts(&ShortcutOverrides::default(), cx);
             let expected: Vec<Shown> = vec![
                 (
                     "ShellRS".into(),
                     vec![
-                        ("About ShellRS".into(), None),
-                        ("Settings…".into(), written("cmd-,")),
-                        ("Hide ShellRS".into(), written("cmd-h")),
-                        ("Hide Others".into(), written("cmd-alt-h")),
-                        ("Show All".into(), None),
-                        ("Quit ShellRS".into(), written("cmd-q")),
+                        ("关于 ShellRS".into(), None),
+                        ("设置…".into(), written("cmd-,")),
+                        ("隐藏 ShellRS".into(), written("cmd-h")),
+                        ("隐藏其他".into(), written("cmd-alt-h")),
+                        ("全部显示".into(), None),
+                        ("退出 ShellRS".into(), written("cmd-q")),
                     ],
                 ),
                 (
-                    "Window".into(),
-                    vec![("Minimize".into(), written("cmd-m")), ("Zoom".into(), None)],
+                    "窗口".into(),
+                    vec![("最小化".into(), written("cmd-m")), ("缩放".into(), None)],
                 ),
             ];
             assert_eq!(shown(cx), expected);
         });
-        crate::i18n::set_locale("zh-CN");
-        cx.update(|cx| assert_eq!(shown(cx)[1].0, "窗口"));
     }
 
     #[gpui_kit::test]

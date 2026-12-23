@@ -606,12 +606,10 @@ mod tests {
             "跳板主机：堡垒机\n主机：10.0.0.5:22\n算法：ssh-ed25519\n\
              SHA-256 指纹：SHA256:abc\n\n请先确认该指纹来自可信渠道。"
         );
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
         assert_eq!(
             description(None),
-            "Host: 10.0.0.5:22\nAlgorithm: ssh-ed25519\nSHA-256 fingerprint: SHA256:abc\n\n\
-             Make sure the fingerprint matches one from a source you trust."
+            "主机：10.0.0.5:22\n算法：ssh-ed25519\nSHA-256 指纹：SHA256:abc\n\n\
+             请先确认该指纹来自可信渠道。"
         );
     }
 
@@ -761,20 +759,15 @@ mod tests {
     }
 
     #[test]
-    fn reasons_read_as_english_sentences() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
+    fn reasons_read_as_sentences() {
         let refused = wrap(
             ConnectError::Handshake,
             Error::from(ErrorKind::ConnectionRefused),
         );
-        assert_eq!(
-            reason(refused),
-            "Connection refused: nothing is listening on that port"
-        );
+        assert_eq!(reason(refused), "连接被拒绝，该端口上没有服务在监听");
         assert_eq!(
             reason(MissingCredential::Password { rejected: true }.into()),
-            "Incorrect username or password"
+            "用户名或密码错误"
         );
         let mac = anyhow::Error::from(russh::Error::NoCommonAlgo {
             kind: russh::AlgorithmKind::Mac,
@@ -783,8 +776,8 @@ mod tests {
         });
         assert_eq!(
             reason(mac),
-            "Couldn’t establish an SSH connection: no MAC algorithm in common with the \
-             server, which supports hmac-md5, umac-64@openssh.com"
+            "无法建立 SSH 连接：和服务器没有共同的消息校验（MAC）算法，服务器支持的是 \
+             hmac-md5, umac-64@openssh.com"
         );
     }
 

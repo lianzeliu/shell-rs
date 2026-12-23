@@ -8306,7 +8306,6 @@ dependencies = [
  "shellrs-ssh",
  "shellrs-sync",
  "subtle",
- "sys-locale",
  "sysinfo",
  "tempfile",
  "tokio",

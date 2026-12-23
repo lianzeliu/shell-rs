@@ -335,11 +335,5 @@ mod tests {
             describe_test_failure(&error, declined),
             "未信任该主机的密钥"
         );
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        assert_eq!(
-            describe_test_failure(&anyhow!("x"), declined),
-            "The host key wasn’t trusted"
-        );
     }
 }

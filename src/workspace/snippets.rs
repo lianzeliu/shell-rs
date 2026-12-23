@@ -226,14 +226,4 @@ mod tests {
             Some("将同时删除其中的 2 个片段和 1 个子分类。")
         );
     }
-
-    #[test]
-    fn the_delete_dialog_counts_in_english_too() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        assert_eq!(
-            delete_category_description(1, 2).as_deref(),
-            Some("This also deletes the category’s 1 snippet and 2 subcategories.")
-        );
-    }
 }

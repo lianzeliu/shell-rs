@@ -3,641 +3,335 @@ _version: 2
 # Connecting
 ssh.connect.failed:
   zh-CN: 无法建立 SSH 连接，请检查地址、端口和主机密钥
-  en: Couldn’t establish an SSH connection (check the address, port and host key)
-  ja: SSH 接続を確立できませんでした。アドレス、ポート、ホスト鍵を確認してください
 ssh.route.connect_failed:
   zh-CN: 无法连接到 %{host}:%{port}
-  en: Couldn’t connect to %{host}:%{port}
-  ja: "%{host}:%{port} に接続できませんでした"
 ssh.connect.cancelled:
   zh-CN: 连接已取消
-  en: Connection cancelled
-  ja: 接続をキャンセルしました
 
 # Jump hosts
 ssh.jump.deleted:
   zh-CN: 第 %{number} 台跳板主机已被删除，请编辑这台主机的连接方式
-  en: Jump host %{number} was deleted. Edit how this host connects
-  ja: "%{number} 台目の踏み台ホストは削除されています。このホストの接続方式を編集してください"
 ssh.jump.failed:
   zh-CN: 跳板主机「%{name}」：%{reason}
-  en: "Jump host “%{name}”: %{reason}"
-  ja: 踏み台ホスト「%{name}」：%{reason}
 ssh.jump.none:
   zh-CN: 没有可用的跳板主机
-  en: No jump hosts to connect through
-  ja: 使用できる踏み台ホストがありません
 ssh.jump.forward.connect_failed:
   zh-CN: 跳板主机「%{name}」无法连接到 %{host}:%{port}：连接失败
-  en: "Jump host “%{name}” couldn’t connect to %{host}:%{port}: connection failed"
-  ja: 踏み台ホスト「%{name}」から %{host}:%{port} に接続できませんでした：接続に失敗しました
 ssh.jump.forward.prohibited:
   zh-CN: 跳板主机「%{name}」无法连接到 %{host}:%{port}：服务器不允许端口转发
-  en: "Jump host “%{name}” couldn’t connect to %{host}:%{port}: the server doesn’t allow port forwarding"
-  ja: 踏み台ホスト「%{name}」から %{host}:%{port} に接続できませんでした：サーバーがポートフォワーディングを許可していません
 ssh.jump.forward.timed_out:
   zh-CN: 跳板主机「%{name}」无法连接到 %{host}:%{port}：连接超时
-  en: "Jump host “%{name}” couldn’t connect to %{host}:%{port}: connection timed out"
-  ja: 踏み台ホスト「%{name}」から %{host}:%{port} に接続できませんでした：接続がタイムアウトしました
 ssh.jump.forward.channel_failed:
   zh-CN: 跳板主机「%{name}」无法连接到 %{host}:%{port}：无法打开转发通道
-  en: "Jump host “%{name}” couldn’t connect to %{host}:%{port}: couldn’t open a forwarding channel"
-  ja: 踏み台ホスト「%{name}」から %{host}:%{port} に接続できませんでした：フォワード用のチャネルを開けませんでした
 
 # Proxy
 ssh.proxy.connect_failed:
   zh-CN: 无法连接代理服务器 %{host}:%{port}：%{reason}
-  en: "Couldn’t connect to the proxy at %{host}:%{port}: %{reason}"
-  ja: プロキシサーバー %{host}:%{port} に接続できませんでした：%{reason}
 ssh.proxy.bad_credentials:
   zh-CN: 代理服务器拒绝了用户名或密码
-  en: The proxy rejected the username or password
-  ja: プロキシサーバーがユーザー名またはパスワードを拒否しました
 ssh.proxy.auth_required:
   zh-CN: 代理服务器要求认证，请填写代理的用户名和密码
-  en: The proxy requires authentication. Enter a username and password for it
-  ja: プロキシサーバーが認証を要求しています。プロキシのユーザー名とパスワードを入力してください
 ssh.proxy.forbidden:
   zh-CN: 代理服务器不允许连接到 %{target}
-  en: The proxy doesn’t allow connections to %{target}
-  ja: プロキシサーバーが %{target} への接続を許可していません
 ssh.proxy.reply_too_long:
   zh-CN: 代理服务器的回复过长
-  en: The proxy’s reply is too long
-  ja: プロキシサーバーの応答が長すぎます
 ssh.proxy.closed:
   zh-CN: 代理服务器没有回复就关闭了连接
-  en: The proxy closed the connection without replying
-  ja: プロキシサーバーが応答せずに接続を閉じました
 ssh.proxy.http.bad_gateway:
   zh-CN: 代理服务器无法连接到 %{target}：连接失败（HTTP 502）
-  en: "The proxy couldn’t connect to %{target}: connection failed (HTTP 502)"
-  ja: プロキシサーバーが %{target} に接続できませんでした：接続に失敗しました（HTTP 502）
 ssh.proxy.http.gateway_timeout:
   zh-CN: 代理服务器无法连接到 %{target}：连接超时（HTTP 504）
-  en: "The proxy couldn’t connect to %{target}: timed out (HTTP 504)"
-  ja: プロキシサーバーが %{target} に接続できませんでした：接続がタイムアウトしました（HTTP 504）
 ssh.proxy.http.refused:
   zh-CN: 代理服务器拒绝了连接：%{status}
-  en: "The proxy refused the connection: %{status}"
-  ja: プロキシサーバーが接続を拒否しました：%{status}
 ssh.proxy.http.unrecognized:
   zh-CN: 代理服务器的回复无法识别，请确认它是 HTTP 代理
-  en: The proxy’s reply wasn’t understood. Check that it’s an HTTP proxy
-  ja: プロキシサーバーの応答を認識できません。HTTP プロキシであることを確認してください
 ssh.proxy.socks.unrecognized:
   zh-CN: 代理服务器的回复无法识别，请确认它是 SOCKS5 代理
-  en: The proxy’s reply wasn’t understood. Check that it’s a SOCKS5 proxy
-  ja: プロキシサーバーの応答を認識できません。SOCKS5 プロキシであることを確認してください
 ssh.proxy.socks.credentials_too_long:
   zh-CN: 代理的用户名或密码太长，SOCKS5 最多 255 个字节
-  en: The proxy username or password is too long. SOCKS5 allows at most 255 bytes
-  ja: プロキシのユーザー名またはパスワードが長すぎます。SOCKS5 では最大 255 バイトです
 ssh.proxy.socks.no_password_auth:
   zh-CN: 代理服务器不接受用户名和密码认证
-  en: The proxy doesn’t accept username and password authentication
-  ja: プロキシサーバーがユーザー名とパスワードによる認証を受け付けません
 ssh.proxy.socks.host_too_long:
   zh-CN: 主机名太长，SOCKS5 最多 255 个字节
-  en: The hostname is too long. SOCKS5 allows at most 255 bytes
-  ja: ホスト名が長すぎます。SOCKS5 では最大 255 バイトです
 ssh.proxy.socks.rules_forbid:
   zh-CN: 代理服务器的规则不允许连接到 %{target}
-  en: The proxy’s rules don’t allow connections to %{target}
-  ja: プロキシサーバーのルールにより、%{target} への接続は許可されていません
 ssh.proxy.socks.network_unreachable:
   zh-CN: 代理服务器无法连接到 %{target}：网络不可达
-  en: "The proxy couldn’t connect to %{target}: network unreachable"
-  ja: プロキシサーバーが %{target} に接続できませんでした：ネットワークに到達できません
 ssh.proxy.socks.host_unreachable:
   zh-CN: 代理服务器无法连接到 %{target}：主机不可达
-  en: "The proxy couldn’t connect to %{target}: host unreachable"
-  ja: プロキシサーバーが %{target} に接続できませんでした：ホストに到達できません
 ssh.proxy.socks.refused:
   zh-CN: 代理服务器无法连接到 %{target}：连接被拒绝
-  en: "The proxy couldn’t connect to %{target}: connection refused"
-  ja: プロキシサーバーが %{target} に接続できませんでした：接続が拒否されました
 ssh.proxy.socks.timeout:
   zh-CN: 代理服务器无法连接到 %{target}：连接超时
-  en: "The proxy couldn’t connect to %{target}: timed out"
-  ja: プロキシサーバーが %{target} に接続できませんでした：接続がタイムアウトしました
 ssh.proxy.socks.internal:
   zh-CN: 代理服务器无法连接到 %{target}：代理服务器内部错误
-  en: "The proxy couldn’t connect to %{target}: internal proxy error"
-  ja: プロキシサーバーが %{target} に接続できませんでした：プロキシサーバーの内部エラー
 ssh.proxy.socks.no_connect:
   zh-CN: 代理服务器不支持 CONNECT 命令
-  en: The proxy doesn’t support the CONNECT command
-  ja: プロキシサーバーが CONNECT コマンドに対応していません
 ssh.proxy.socks.address_type:
   zh-CN: 代理服务器不支持这种地址类型
-  en: The proxy doesn’t support this type of address
-  ja: プロキシサーバーがこの種類のアドレスに対応していません
 
 # A host reached through its proxy command (OpenSSH's ProxyCommand)
 ssh.proxy_command.start_failed:
   zh-CN: 无法启动代理命令：%{reason}
-  en: "Couldn’t start the proxy command: %{reason}"
-  ja: プロキシコマンドを起動できませんでした：%{reason}
 ssh.proxy_command.exited:
   zh-CN: 代理命令已退出（退出码 %{code}）：%{output}
-  en: "The proxy command exited with code %{code}: %{output}"
-  ja: プロキシコマンドが終了しました（終了コード %{code}）：%{output}
 ssh.proxy_command.exited_silently:
   zh-CN: 代理命令已退出（退出码 %{code}），没有输出
-  en: The proxy command exited with code %{code} and printed nothing
-  ja: プロキシコマンドが終了しました（終了コード %{code}）。出力はありません
 ssh.proxy_command.ended:
   zh-CN: 代理命令被结束：%{output}
-  en: "The proxy command was stopped: %{output}"
-  ja: プロキシコマンドが強制終了されました：%{output}
 ssh.proxy_command.ended_silently:
   zh-CN: 代理命令被结束，没有输出
-  en: The proxy command was stopped and printed nothing
-  ja: プロキシコマンドが強制終了されました。出力はありません
 ssh.proxy_command.unsafe:
   zh-CN: 地址或用户名里有空格或特殊字符，不能代入代理命令里的 %{token}
-  en: The address or username has spaces or special characters, so it can’t go into %{token} in the proxy command
-  ja: アドレスまたはユーザー名に空白や特殊文字が含まれているため、プロキシコマンドの %{token} に代入できません
 ssh.proxy_command.unsupported:
   zh-CN: 这台主机经代理命令连接，这里不能运行代理命令
-  en: This host connects through a proxy command, which can’t run here
-  ja: このホストはプロキシコマンドを経由して接続しますが、ここではプロキシコマンドを実行できません
 
 # A credential a connection without anyone to ask needed
 ssh.missing.password_rejected:
   zh-CN: 用户名或密码错误
-  en: Incorrect username or password
-  ja: ユーザー名またはパスワードが正しくありません
 ssh.missing.password:
   zh-CN: 未填写密码
-  en: No password entered
-  ja: パスワードが入力されていません
 ssh.missing.passphrase_rejected:
   zh-CN: 私钥口令错误
-  en: Incorrect private key passphrase
-  ja: 秘密鍵のパスフレーズが正しくありません
 ssh.missing.passphrase:
   zh-CN: 私钥已加密，未填写口令
-  en: The private key is encrypted and no passphrase was entered
-  ja: 秘密鍵は暗号化されていますが、パスフレーズが入力されていません
 ssh.missing.keyboard_interactive:
   zh-CN: 服务器要求键盘交互式认证，无法在测试中完成
-  en: The server asks for keyboard-interactive authentication, which a test can’t complete
-  ja: サーバーがキーボードインタラクティブ認証を要求しています。テストでは完了できません
 ssh.password_wanted:
   zh-CN: 服务器要求密码，「无密码」不会询问；请改用「密码」或「使用凭据」
-  en: The server wants a password, and “No password” doesn’t ask for one. Choose “Password” or “Credential” instead
-  ja: サーバーがパスワードを要求していますが、「パスワードなし」ではパスワードを尋ねません。「パスワード」または「認証情報」に変更してください
 
 # Questions
 ssh.prompt.view_closed:
   zh-CN: 连接视图已关闭
-  en: The tab for this connection was closed
-  ja: この接続のタブが閉じられました
 ssh.prompt.request_cancelled:
   zh-CN: 认证请求已取消
-  en: Authentication request cancelled
-  ja: 認証要求がキャンセルされました
 
 # Known hosts
 ssh.known_hosts.changed_while_saving:
   zh-CN: 保存主机密钥时发现信任文件已发生变化
-  en: The known hosts file changed while the host key was being saved
-  ja: ホスト鍵の保存中に known_hosts ファイルが変更されました
 ssh.known_hosts.write_failed:
   zh-CN: 无法写入主机信任文件：%{path}
-  en: "Couldn’t write to the known hosts file: %{path}"
-  ja: known_hosts ファイルに書き込めませんでした：%{path}
 ssh.known_hosts.read_failed:
   zh-CN: 无法读取主机信任文件：%{path}
-  en: "Couldn’t read the known hosts file: %{path}"
-  ja: known_hosts ファイルを読み込めませんでした：%{path}
 ssh.known_hosts.corrupt:
   zh-CN: 主机信任文件已损坏：%{path}
-  en: "The known hosts file is damaged: %{path}"
-  ja: known_hosts ファイルが破損しています：%{path}
 ssh.known_hosts.unreadable:
   zh-CN: 主机信任文件已损坏或无法读取：%{path}
-  en: "The known hosts file is damaged or unreadable: %{path}"
-  ja: known_hosts ファイルが破損しているか、読み込めません：%{path}
 
 # Authentication
 ssh.auth.methods_unknown:
   zh-CN: 无法查询服务器支持的认证方式
-  en: Couldn’t ask the server which authentication methods it supports
-  ja: サーバーが対応している認証方式を取得できませんでした
 ssh.auth.agent_rejected:
   zh-CN: 服务器未接受 SSH Agent 中的密钥
-  en: The server didn’t accept the keys in the SSH agent
-  ja: サーバーが SSH エージェントの鍵を受け付けませんでした
 ssh.auth.agent_no_publickey:
   zh-CN: 服务器不接受公钥登录，无法使用 SSH Agent
-  en: The server doesn’t accept public key logins, so the SSH agent can’t be used
-  ja: サーバーが公開鍵認証を受け付けないため、SSH エージェントを使用できません
 ssh.auth.rsa_hash:
   zh-CN: 无法协商 RSA 签名算法
-  en: Couldn’t agree on an RSA signature algorithm with the server
-  ja: サーバーと RSA 署名アルゴリズムをネゴシエートできませんでした
 ssh.auth.key_failed:
   zh-CN: 私钥认证失败
-  en: Private key authentication failed
-  ja: 秘密鍵による認証に失敗しました
 ssh.auth.key_rejected:
   zh-CN: 服务器未接受指定的私钥
-  en: The server didn’t accept the private key
-  ja: サーバーが指定の秘密鍵を受け付けませんでした
 ssh.auth.no_key_accepted:
   zh-CN: 服务器未接受 SSH Agent 和 ~/.ssh 中的任何私钥
-  en: The server accepted none of the keys in the SSH agent or ~/.ssh
-  ja: サーバーは SSH エージェントと ~/.ssh のどの秘密鍵も受け付けませんでした
 ssh.auth.password_failed:
   zh-CN: 密码认证失败
-  en: Password authentication failed
-  ja: パスワード認証に失敗しました
 ssh.auth.saved_password_rejected:
   zh-CN: 已保存的密码被服务器拒绝，请重新输入
-  en: The server rejected the saved password. Enter it again
-  ja: 保存したパスワードがサーバーに拒否されました。もう一度入力してください
 ssh.auth.enter_password:
   zh-CN: 请输入登录密码
-  en: Enter the password to log in
-  ja: ログインパスワードを入力してください
 ssh.auth.prompt_title:
   zh-CN: SSH 登录
-  en: SSH login
-  ja: SSH ログイン
 ssh.auth.password_field:
   zh-CN: 密码
-  en: Password
-  ja: パスワード
 ssh.auth.failed:
   zh-CN: 认证失败：服务器未接受可用的认证方式
-  en: "Authentication failed: the server accepted none of the available methods"
-  ja: 認証に失敗しました：サーバーは使用可能な認証方式をいずれも受け付けませんでした
 ssh.auth.cancelled:
   zh-CN: 认证已取消
-  en: Authentication cancelled
-  ja: 認証をキャンセルしました
 ssh.auth.invalid_reply:
   zh-CN: 认证回复无效
-  en: Invalid authentication reply
-  ja: 認証の応答が無効です
 ssh.auth.keyboard_start_failed:
   zh-CN: 无法开始交互式认证
-  en: Couldn’t start keyboard-interactive authentication
-  ja: キーボードインタラクティブ認証を開始できませんでした
 ssh.auth.keyboard_cancelled:
   zh-CN: 交互式认证已取消
-  en: Keyboard-interactive authentication cancelled
-  ja: キーボードインタラクティブ認証をキャンセルしました
 ssh.auth.keyboard_failed:
   zh-CN: 交互式认证失败
-  en: Keyboard-interactive authentication failed
-  ja: キーボードインタラクティブ認証に失敗しました
 
 # SSH agent
 ssh.agent.unreachable:
   zh-CN: 无法连接 SSH Agent：%{reason}
-  en: "Couldn’t connect to the SSH agent: %{reason}"
-  ja: SSH エージェントに接続できませんでした：%{reason}
 ssh.agent.empty:
   zh-CN: SSH Agent 中没有密钥，请先用 ssh-add 添加
-  en: The SSH agent has no keys. Add one with ssh-add first
-  ja: SSH エージェントに鍵がありません。先に ssh-add で追加してください
 ssh.agent.unsigned:
   zh-CN: SSH Agent 拒绝了签名请求
-  en: The SSH agent refused to sign
-  ja: SSH エージェントが署名要求を拒否しました
 ssh.agent.hash:
   zh-CN: 无法协商 SSH Agent 签名算法
-  en: Couldn’t agree on a signature algorithm for the SSH agent
-  ja: SSH エージェントの署名アルゴリズムをネゴシエートできませんでした
 ssh.agent.no_socket:
   zh-CN: 没有设置 SSH_AUTH_SOCK
-  en: SSH_AUTH_SOCK isn’t set
-  ja: SSH_AUTH_SOCK が設定されていません
 ssh.agent.missing_socket:
   zh-CN: "%{path} 不存在"
-  en: "%{path} doesn’t exist"
-  ja: "%{path} が存在しません"
 ssh.agent.no_response:
   zh-CN: 没有响应
-  en: no response
-  ja: 応答がありません
 ssh.agent.service_not_running:
   zh-CN: OpenSSH Authentication Agent 服务没有运行
-  en: the OpenSSH Authentication Agent service isn’t running
-  ja: OpenSSH Authentication Agent サービスが実行されていません
 ssh.agent.unsupported:
   zh-CN: 这个平台不支持
-  en: not supported on this platform
-  ja: このプラットフォームには対応していません
 
 # Private keys
 ssh.key.not_chosen:
   zh-CN: 私钥认证需要选择私钥文件
-  en: Choose a private key file to log in with a key
-  ja: 秘密鍵で認証するには、秘密鍵ファイルを選択してください
 ssh.key.unreadable:
   zh-CN: 无法读取私钥文件：%{path}
-  en: "Couldn’t read the private key file: %{path}"
-  ja: 秘密鍵ファイルを読み込めませんでした：%{path}
 ssh.key.saved_passphrase_rejected:
   zh-CN: 已保存的口令无法解开 %{path}，请重新输入
-  en: The saved passphrase doesn’t unlock %{path}. Enter it again
-  ja: 保存したパスフレーズでは %{path} を復号できません。もう一度入力してください
 ssh.key.enter_passphrase:
   zh-CN: 请输入 %{path} 的口令
-  en: Enter the passphrase for %{path}
-  ja: "%{path} のパスフレーズを入力してください"
 ssh.key.prompt_title:
   zh-CN: 私钥口令
-  en: Private key passphrase
-  ja: 秘密鍵のパスフレーズ
 ssh.key.passphrase_field:
   zh-CN: 口令
-  en: Passphrase
-  ja: パスフレーズ
 ssh.key.too_many_attempts:
   zh-CN: 私钥口令错误次数过多
-  en: Too many incorrect passphrases
-  ja: 秘密鍵のパスフレーズの誤入力が多すぎます
 
 # Why a live connection was lost
 ssh.lost.closed_by_server:
   zh-CN: 服务器关闭了连接
-  en: The server closed the connection
-  ja: サーバーが接続を閉じました
 ssh.lost.no_answer:
   zh-CN: 服务器长时间没有响应
-  en: The server stopped responding
-  ja: サーバーが長時間応答していません
 ssh.lost.reset:
   zh-CN: 连接被重置
-  en: The connection was reset
-  ja: 接続がリセットされました
 ssh.lost.aborted:
   zh-CN: 网络不通，本机中止了连接
-  en: The network stopped getting through, so this computer ended the connection
-  ja: ネットワークが通じなくなったため、このコンピューターが接続を中止しました
 
 # Why a login failed
 ssh.error.timeout:
   zh-CN: 连接超时
-  en: Connection timed out
-  ja: 接続がタイムアウトしました
 ssh.error.refused:
   zh-CN: 连接被拒绝，该端口上没有服务在监听
-  en: "Connection refused: nothing is listening on that port"
-  ja: 接続が拒否されました。このポートで待ち受けているサービスはありません
 ssh.error.unreachable:
   zh-CN: 主机不可达
-  en: Host unreachable
-  ja: ホストに到達できません
 ssh.error.connect_failed:
   zh-CN: 无法连接：%{error}
-  en: "Couldn’t connect: %{error}"
-  ja: 接続できませんでした：%{error}
 ssh.error.no_common.kex:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的密钥交换算法，服务器支持的是 %{theirs}
-  en: "Couldn’t establish an SSH connection: no key exchange algorithm in common with the server, which supports %{theirs}"
-  ja: SSH 接続を確立できませんでした：サーバーと共通の鍵交換アルゴリズムがありません。サーバーが対応しているのは %{theirs} です
 ssh.error.no_common.host_key:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的主机密钥算法，服务器支持的是 %{theirs}
-  en: "Couldn’t establish an SSH connection: no host key algorithm in common with the server, which supports %{theirs}"
-  ja: SSH 接続を確立できませんでした：サーバーと共通のホスト鍵アルゴリズムがありません。サーバーが対応しているのは %{theirs} です
 ssh.error.no_common.cipher:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的加密算法，服务器支持的是 %{theirs}
-  en: "Couldn’t establish an SSH connection: no cipher in common with the server, which supports %{theirs}"
-  ja: SSH 接続を確立できませんでした：サーバーと共通の暗号化アルゴリズムがありません。サーバーが対応しているのは %{theirs} です
 ssh.error.no_common.mac:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的消息校验（MAC）算法，服务器支持的是 %{theirs}
-  en: "Couldn’t establish an SSH connection: no MAC algorithm in common with the server, which supports %{theirs}"
-  ja: SSH 接続を確立できませんでした：サーバーと共通のメッセージ認証（MAC）アルゴリズムがありません。サーバーが対応しているのは %{theirs} です
 ssh.error.legacy_only.kex:
   zh-CN: 无法建立 SSH 连接：服务器只支持旧的密钥交换算法 %{theirs}，ShellRS 默认不用。可以为这台主机打开「允许旧算法」。
-  en: "Couldn’t establish an SSH connection: the server supports only old key exchange algorithms (%{theirs}), which ShellRS doesn’t use by default. You can turn on “Allow old algorithms” for this host."
-  ja: SSH 接続を確立できませんでした：サーバーは古い鍵交換アルゴリズム %{theirs} にしか対応しておらず、ShellRS は既定ではこれらを使用しません。このホストで「古いアルゴリズムを許可」をオンにできます。
 ssh.error.legacy_only.cipher:
   zh-CN: 无法建立 SSH 连接：服务器只支持旧的加密算法 %{theirs}，ShellRS 默认不用。可以为这台主机打开「允许旧算法」。
-  en: "Couldn’t establish an SSH connection: the server supports only old ciphers (%{theirs}), which ShellRS doesn’t use by default. You can turn on “Allow old algorithms” for this host."
-  ja: SSH 接続を確立できませんでした：サーバーは古い暗号化アルゴリズム %{theirs} にしか対応しておらず、ShellRS は既定ではこれらを使用しません。このホストで「古いアルゴリズムを許可」をオンにできます。
 ssh.error.no_common.compression:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的压缩算法，服务器支持的是 %{theirs}
-  en: "Couldn’t establish an SSH connection: no compression algorithm in common with the server, which supports %{theirs}"
-  ja: SSH 接続を確立できませんでした：サーバーと共通の圧縮アルゴリズムがありません。サーバーが対応しているのは %{theirs} です
 
 # Connection test
 ssh.test.runtime_failed:
   zh-CN: 无法启动连接测试：%{error}
-  en: "Couldn’t start the connection test: %{error}"
-  ja: 接続テストを開始できませんでした：%{error}
 ssh.test.unresolved:
   zh-CN: 无法解析主机 %{host}
-  en: Couldn’t resolve %{host}
-  ja: ホスト %{host} の名前を解決できませんでした
 ssh.test.host_key_changed:
   zh-CN: 主机密钥与已保存的不一致，已阻止连接。请先核实服务器身份
-  en: The host key doesn’t match the saved one, so the connection was blocked. Verify the server’s identity first
-  ja: ホスト鍵が保存済みのものと一致しないため、接続をブロックしました。先にサーバーの身元を確認してください
 ssh.test.host_key_declined:
   zh-CN: 未信任该主机的密钥
-  en: The host key wasn’t trusted
-  ja: このホストの鍵は信頼されませんでした
 
 # Remote terminal
 ssh.terminal.shell_only:
   zh-CN: 这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外执行命令
-  en: This terminal carries only its shell (an external connection from a bastion host, or a host set to Network device / restricted shell) and can’t run commands beside it
-  ja: このターミナルではシェルしか使えないため（踏み台サーバーから開かれた外部接続、または「ネットワーク機器 / 制限付きシェル」を設定したホスト）、別途コマンドを実行することはできません
 ssh.terminal.shell_only_sftp:
   zh-CN: 这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外打开文件
-  en: This terminal carries only its shell (an external connection from a bastion host, or a host set to Network device / restricted shell) and can’t open files beside it
-  ja: このターミナルではシェルしか使えないため（踏み台サーバーから開かれた外部接続、または「ネットワーク機器 / 制限付きシェル」を設定したホスト）、別途ファイルを開くことはできません
 ssh.terminal.sftp_refused:
   zh-CN: 服务器没有开启 SFTP
-  en: The server doesn’t offer SFTP
-  ja: サーバーで SFTP が有効になっていません
 ssh.terminal.sftp_timeout:
   zh-CN: 打开 SFTP 超时
-  en: Opening SFTP timed out
-  ja: SFTP を開く処理がタイムアウトしました
 ssh.terminal.runtime_failed:
   zh-CN: 无法启动 SSH 运行时
-  en: Couldn’t start the SSH runtime
-  ja: SSH ランタイムを起動できませんでした
 ssh.terminal.bridge_failed:
   zh-CN: 无法启动 SSH 命令桥接线程
-  en: Couldn’t start the SSH command thread
-  ja: SSH コマンドのブリッジスレッドを起動できませんでした
 ssh.terminal.session_failed:
   zh-CN: 无法创建 SSH 会话通道
-  en: Couldn’t open an SSH session channel
-  ja: SSH セッションチャネルを作成できませんでした
 ssh.terminal.pty_refused:
   zh-CN: 服务器拒绝创建终端
-  en: The server refused to create a terminal
-  ja: サーバーがターミナルの作成を拒否しました
 ssh.terminal.shell_refused:
   zh-CN: 服务器拒绝启动 Shell
-  en: The server refused to start a shell
-  ja: サーバーがシェルの起動を拒否しました
 ssh.terminal.tab_closed:
   zh-CN: 终端标签页已关闭
-  en: The terminal tab was closed
-  ja: ターミナルタブが閉じられました
 ssh.terminal.write_failed:
   zh-CN: 向远程终端写入失败
-  en: Couldn’t write to the remote terminal
-  ja: リモートターミナルに書き込めませんでした
 ssh.terminal.resize_failed:
   zh-CN: 调整远程终端尺寸失败
-  en: Couldn’t resize the remote terminal
-  ja: リモートターミナルのサイズを変更できませんでした
 
 # Commands run beside the shell.
 ssh.exec.channel_failed:
   zh-CN: 无法打开 SSH 通道
-  en: Couldn’t open an SSH channel
-  ja: SSH チャネルを開けませんでした
 ssh.exec.send_failed:
   zh-CN: 无法发送命令
-  en: Couldn’t send the command
-  ja: コマンドを送信できませんでした
 ssh.exec.refused:
   zh-CN: 服务器拒绝执行命令
-  en: The server refused to run the command
-  ja: サーバーがコマンドの実行を拒否しました
 ssh.exec.timeout:
   zh-CN: 命令超时
-  en: The command timed out
-  ja: コマンドがタイムアウトしました
 ssh.log.at_jump_host:
   zh-CN: "[跳板 %{name}] %{text}"
-  en: "[jump host %{name}] %{text}"
-  ja: "[踏み台 %{name}] %{text}"
 ssh.log.connecting:
   zh-CN: 正在连接 %{address}
-  en: Connecting to %{address}
-  ja: "%{address} に接続しています"
 ssh.log.connecting_through_proxy:
   zh-CN: 经 %{kind} 代理 %{proxy} 连接 %{address}
-  en: Connecting to %{address} through the %{kind} proxy %{proxy}
-  ja: "%{kind} プロキシ %{proxy} 経由で %{address} に接続しています"
 ssh.log.starting_proxy_command:
   zh-CN: 运行代理命令：%{command}
-  en: "Running the proxy command: %{command}"
-  ja: プロキシコマンドを実行します：%{command}
 ssh.log.opening_through_jump_host:
   zh-CN: 打开到 %{address} 的通道
-  en: Opening a channel to %{address}
-  ja: "%{address} へのチャネルを開いています"
 ssh.log.connected_to:
   zh-CN: 已连接到 %{address}
-  en: Connected to %{address}
-  ja: "%{address} に接続しました"
 ssh.log.connected:
   zh-CN: 已连接
-  en: Connected
-  ja: 接続しました
 ssh.log.server_version:
   zh-CN: 服务器版本：%{version}
-  en: "Server version: %{version}"
-  ja: サーバーのバージョン：%{version}
 ssh.log.algorithms:
   zh-CN: 密钥交换 %{kex}，主机密钥 %{host_key}，加密 %{cipher}，MAC %{mac}
-  en: Key exchange %{kex}, host key %{host_key}, cipher %{cipher}, MAC %{mac}
-  ja: 鍵交換 %{kex}、ホスト鍵 %{host_key}、暗号 %{cipher}、MAC %{mac}
 ssh.log.algorithms_aead:
   zh-CN: 密钥交换 %{kex}，主机密钥 %{host_key}，加密 %{cipher}
-  en: Key exchange %{kex}, host key %{host_key}, cipher %{cipher}
-  ja: 鍵交換 %{kex}、ホスト鍵 %{host_key}、暗号 %{cipher}
 ssh.log.host_key_known:
   zh-CN: 主机密钥 %{key}，与已信任的一致
-  en: Host key %{key}, the one trusted
-  ja: ホスト鍵 %{key}（信頼済みのものと一致）
 ssh.log.host_key_trusted:
   zh-CN: 主机密钥 %{key}，已信任并保存
-  en: Host key %{key}, trusted and saved
-  ja: ホスト鍵 %{key}（信頼して保存しました）
 ssh.log.host_key_replaced:
   zh-CN: 主机密钥 %{key}，已替换之前信任的密钥
-  en: Host key %{key}, in place of the one trusted before
-  ja: ホスト鍵 %{key}（以前に信頼した鍵を置き換えました）
 ssh.log.banner:
   zh-CN: 服务器的横幅消息：
-  en: "Server banner:"
-  ja: サーバーのバナー：
 ssh.log.auth_methods:
   zh-CN: 以 %{user} 登录，服务器接受：%{methods}
-  en: "Logging in as %{user}; the server accepts: %{methods}"
-  ja: "%{user} としてログインします。サーバーが受け付ける方式：%{methods}"
 ssh.log.trying_agent_key:
   zh-CN: 尝试 SSH Agent 中的密钥 %{key}
-  en: Trying the SSH agent key %{key}
-  ja: SSH エージェントの鍵 %{key} を試します
 ssh.log.trying_key_file:
   zh-CN: 尝试私钥 %{path}
-  en: Trying the private key %{path}
-  ja: 秘密鍵 %{path} を試します
 ssh.log.trying_saved_password:
   zh-CN: 尝试保存的密码
-  en: Trying the saved password
-  ja: 保存済みのパスワードを試します
 ssh.log.trying_typed_password:
   zh-CN: 尝试输入的密码
-  en: Trying the password typed
-  ja: 入力されたパスワードを試します
 ssh.log.trying_keyboard_interactive:
   zh-CN: 开始键盘交互认证
-  en: Starting keyboard-interactive authentication
-  ja: キーボード対話型認証を始めます
 ssh.log.keyboard_questions:
   zh-CN: 服务器提问：%{questions}
-  en: "The server asks: %{questions}"
-  ja: サーバーの質問：%{questions}
 ssh.log.keyboard_message:
   zh-CN: 服务器发来消息：
-  en: "The server says:"
-  ja: サーバーからのメッセージ：
 ssh.log.partial:
   zh-CN: 部分通过，还需要：%{methods}
-  en: "Partly accepted; still needed: %{methods}"
-  ja: 一部の認証に成功しました。残りの方式：%{methods}
 ssh.log.rejected:
   zh-CN: 被拒绝
-  en: Rejected
-  ja: 拒否されました
 ssh.log.rejected_with:
   zh-CN: 被拒绝，服务器还接受：%{methods}
-  en: "Rejected; the server still accepts: %{methods}"
-  ja: 拒否されました。サーバーが受け付ける方式：%{methods}
 ssh.log.logged_in:
   zh-CN: 登录成功
-  en: Logged in
-  ja: ログインしました
 ssh.log.x11_forwarding:
   zh-CN: X11 转发已启用，显示到本机的 %{display}
-  en: X11 forwarding on, to this computer’s %{display}
-  ja: X11 転送が有効です。このコンピューターの %{display} に表示します
 ssh.log.x11_refused:
   zh-CN: 服务器没有接受 X11 转发，终端照常打开
-  en: The server didn’t accept X11 forwarding; the terminal opens without it
-  ja: サーバーが X11 転送を受け付けませんでした。ターミナルは X11 転送なしで開きます
 ssh.log.x11_no_display:
   zh-CN: 本机没有设置 DISPLAY，没有请求 X11 转发
-  en: DISPLAY isn’t set on this computer, so X11 forwarding wasn’t requested
-  ja: このコンピューターに DISPLAY が設定されていないため、X11 転送を要求しませんでした
 ssh.log.x11_channel:
   zh-CN: X11 连接来自 %{from}
-  en: X11 connection from %{from}
-  ja: "%{from} からの X11 接続"
 ssh.log.x11_display_unreachable:
   zh-CN: 连不上本机的 X 服务器 %{display}：%{error}
-  en: "Couldn’t connect to the X server %{display} on this computer: %{error}"
-  ja: このコンピューターの X サーバー %{display} に接続できませんでした：%{error}
 ssh.log.x11_wrong_cookie:
   zh-CN: 拒绝了一个认证不对的 X11 连接
-  en: Refused an X11 connection with the wrong authentication
-  ja: 認証が正しくない X11 接続を拒否しました

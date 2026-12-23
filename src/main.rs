@@ -35,19 +35,11 @@ fn main() {
         }
     });
     app.run(|cx| {
-        // Read before anything is built: the settings choose the language
-        // every text is in, and 应用 › 窗口 where the window opens.
+        // Read before anything is built: 应用 › 窗口 says where the window
+        // opens. The interface is Simplified Chinese, whatever language
+        // an older settings file chose.
         let (settings, settings_problem) = open_settings();
-        let locale = settings.settings().language.resolved();
-        shellrs::i18n::set_locale(locale);
-        // Defaults that become the user's own, the example highlight rules
-        // a first start fills in, are made while reading: read again, now
-        // in the language just chosen.
-        let (settings, settings_problem) = if locale == shellrs::i18n::LOCALES[0] {
-            (settings, settings_problem)
-        } else {
-            open_settings()
-        };
+        shellrs::i18n::set_locale(settings.settings().language.resolved());
         shellrs::init(cx);
         // 显示或隐藏 ShellRS takes its key from the system; tests never do.
         shellrs::app::listen_for_system_hotkey(cx);

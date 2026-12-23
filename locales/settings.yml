@@ -2,1111 +2,565 @@ _version: 2
 
 settings.choice.system:
   zh-CN: 跟随系统
-  en: System
-  ja: システムに合わせる
 settings.appearance.dark:
   zh-CN: 深色
-  en: Dark
-  ja: ダーク
 settings.appearance.light:
   zh-CN: 浅色
-  en: Light
-  ja: ライト
 
 settings.store.unreadable:
   zh-CN: 无法读取设置，本次使用默认设置：%{error}
-  en: "Couldn’t read the settings, so this session uses the defaults: %{error}"
-  ja: 設定を読み込めなかったため、今回は既定の設定を使用します：%{error}
 settings.store.unsaved:
   zh-CN: 无法保存设置，本次运行的改动不会被保存：%{error}
-  en: "Settings can’t be saved, so changes last only until ShellRS quits: %{error}"
-  ja: 設定を保存できないため、今回の変更は ShellRS を終了すると失われます：%{error}
 settings.store.save_failed:
   zh-CN: 无法保存设置：%{error}
-  en: "Couldn’t save the settings: %{error}"
-  ja: 設定を保存できませんでした：%{error}
 
 settings.tab.title:
   zh-CN: 设置
-  en: Settings
-  ja: 設定
 settings.preview:
   zh-CN: 预览
-  en: Preview
-  ja: プレビュー
 # A choice that is what ShellRS uses unless told otherwise: 「13（默认）」.
 settings.default_option:
   zh-CN: "%{value}（默认）"
-  en: "%{value} (default)"
-  ja: "%{value}（既定）"
 
 settings.category.appearance:
   zh-CN: 外观
-  en: Appearance
-  ja: 外観
 settings.category.terminal:
   zh-CN: 终端
-  en: Terminal
-  ja: ターミナル
 settings.category.sftp:
   zh-CN: SFTP
-  en: SFTP
-  ja: SFTP
 settings.category.highlight:
   zh-CN: 关键字高亮
-  en: Highlighting
-  ja: キーワードハイライト
 settings.category.shortcuts:
   zh-CN: 键盘快捷键
-  en: Keyboard shortcuts
-  ja: キーボードショートカット
 settings.category.sync:
   zh-CN: 云同步
-  en: Cloud sync
-  ja: クラウド同期
 settings.category.application:
   zh-CN: 应用
-  en: General
-  ja: 一般
 settings.category.about:
   zh-CN: 关于
-  en: About
-  ja: 情報
 
 settings.appearance.interface:
   zh-CN: 常规
-  en: Interface
-  ja: 全般
-settings.appearance.language:
-  zh-CN: 界面语言
-  en: Language
-  ja: 表示言語
 settings.appearance.mode:
   zh-CN: 应用外观
-  en: Appearance
-  ja: 外観モード
 settings.appearance.font_size:
   zh-CN: 界面字号
-  en: Interface font size
-  ja: 画面のフォントサイズ
 settings.appearance.font_size_description:
   zh-CN: 以像素计，界面的文字和间距随之缩放。终端的字号在「终端」里单独设置。
-  en: In pixels. The app’s text and spacing follow it. Terminals have their own font size, under Terminal.
-  ja: 単位はピクセルです。画面の文字と余白がこれに合わせて拡大・縮小します。ターミナルのフォントサイズは「ターミナル」で個別に設定します。
 settings.appearance.font_size_keywords:
   zh-CN: 字体,字号,文字,大小,缩放,界面
-  en: font,text,size,zoom,scale,interface
-  ja: フォント,フォントサイズ,文字,サイズ,拡大,縮小,ズーム,画面,インターフェイス
 settings.appearance.compact_mode:
   zh-CN: 紧凑模式
-  en: Compact mode
-  ja: コンパクトモード
 settings.appearance.compact_mode_description:
   zh-CN: 标题栏、状态栏更矮，右侧工具栏更窄，图标更小，终端多出一些空间。
-  en: Shorter title and status bars, a narrower tool switch and smaller icons, leaving more room for the terminal.
-  ja: タイトルバーとステータスバーを低く、右側のツールバーを細く、アイコンを小さくして、ターミナルの領域を広げます。
 settings.appearance.compact_mode_keywords:
   zh-CN: 紧凑,密度,间距,空间,标题栏,状态栏
-  en: compact,density,spacing,space,titlebar,statusbar
-  ja: コンパクト,密度,余白,スペース,タイトルバー,ステータスバー
 settings.appearance.system_title_bar:
   zh-CN: 使用系统标题栏
-  en: Use system title bar
-  ja: システムのタイトルバーを使用
 settings.appearance.system_title_bar_description:
   zh-CN: 标题栏和窗口按钮由桌面环境提供，ShellRS 的按钮移到下面一行。窗口在你的桌面上显示或拖动不正常时打开。
-  en: The desktop draws the title bar and window buttons, and ShellRS’s buttons move to a row below. Turn this on if the window looks or moves wrong on your desktop.
-  ja: タイトルバーとウィンドウボタンをデスクトップ環境が表示し、ShellRS のボタンはその下の行に移ります。お使いのデスクトップでウィンドウの表示や移動がおかしいときにオンにします。
 settings.appearance.system_title_bar_keywords:
   zh-CN: 系统,标题栏,窗口,边框,装饰,窗口按钮,CSD
-  en: system,titlebar,title bar,window,frame,border,decorations,buttons,CSD
-  ja: システム,タイトルバー,ウィンドウ,枠,装飾,ウィンドウボタン,CSD
 settings.appearance.theme:
   zh-CN: 主题
-  en: Theme
-  ja: テーマ
 settings.appearance.theme_description:
   zh-CN: 浅色外观时用左栏选中的主题，深色外观时用右栏的。
-  en: The light appearance uses the theme chosen on the left, the dark appearance the one on the right.
-  ja: 外観モードがライトのときは左の列で選んだテーマを、ダークのときは右の列で選んだテーマを使います。
 settings.background.light:
   zh-CN: 浅色背景图
-  en: Light background image
-  ja: ライト用の背景画像
 settings.background.light_description:
   zh-CN: 应用外观为浅色时，终端文字后面显示这张图片。
-  en: Shown behind the terminals' text while the appearance is light.
-  ja: 外観モードがライトのとき、ターミナルの文字の背後にこの画像を表示します。
 settings.background.dark:
   zh-CN: 深色背景图
-  en: Dark background image
-  ja: ダーク用の背景画像
 settings.background.dark_description:
   zh-CN: 应用外观为深色时，终端文字后面显示这张图片。
-  en: Shown behind the terminals' text while the appearance is dark.
-  ja: 外観モードがダークのとき、ターミナルの文字の背後にこの画像を表示します。
 settings.background.enabled:
   zh-CN: 启用
-  en: Enabled
-  ja: 有効
 settings.background.image:
   zh-CN: 图片
-  en: Image
-  ja: 画像
 settings.background.none:
   zh-CN: 未选择
-  en: None
-  ja: 未選択
 settings.background.choose:
   zh-CN: 选择图片…
-  en: Choose image…
-  ja: 画像を選択…
 settings.background.clear:
   zh-CN: 清除图片
-  en: Clear image
-  ja: 画像をクリア
 settings.background.prompt:
   zh-CN: 选择背景图
-  en: Choose a background image
-  ja: 背景画像を選択
 settings.background.import_failed:
   zh-CN: "无法使用这张图片：%{error}"
-  en: "Couldn’t use this image: %{error}"
-  ja: この画像を使用できませんでした：%{error}
 settings.background.opacity:
   zh-CN: 透明度
-  en: Transparency
-  ja: 透明度
 settings.background.opacity_description:
   zh-CN: 终端底色像遮罩一样盖在图片上：越高图片越清楚，越低文字越好读。
-  en: The terminal's background color lies over the image like a veil. Higher shows more of the image; lower keeps text easier to read.
-  ja: ターミナルの背景色がベールのように画像の上に重なります。高くすると画像がはっきり見え、低くすると文字が読みやすくなります。
 settings.background.unreadable:
   zh-CN: 无法读取这张图片
-  en: Couldn’t read this image
-  ja: この画像を読み込めませんでした
 settings.background.keywords:
   zh-CN: 背景, 背景图, 背景图片, 壁纸, 图片, 透明, 透明度, 遮罩, background, wallpaper, image, transparency, opacity
-  en: background, background image, wallpaper, picture, image, transparency, opacity, veil
-  ja: 背景, 背景画像, 壁紙, 画像, 透明, 透明度, 不透明度, ベール, background, wallpaper, image, transparency, opacity
 
 settings.terminal.font:
   zh-CN: 字体配置
-  en: Font
-  ja: フォント設定
 settings.terminal.family:
   zh-CN: 字体
-  en: Font family
-  ja: フォント
 settings.terminal.family_description:
   zh-CN: 只列出等宽字体。
-  en: Only monospaced fonts are listed.
-  ja: 等幅フォントのみ表示されます。
 settings.terminal.size:
   zh-CN: 字号
-  en: Font size
-  ja: フォントサイズ
 settings.terminal.size_description:
   zh-CN: 以像素计。
-  en: In pixels.
-  ja: 単位はピクセルです。
 settings.terminal.line_height:
   zh-CN: 行高
-  en: Line height
-  ja: 行の高さ
 settings.terminal.line_height_description:
   zh-CN: 字号的倍数。
-  en: A multiple of the font size.
-  ja: フォントサイズに対する倍率です。
 settings.terminal.preview_keywords:
   zh-CN: 预览,字体,字号,行高
-  en: preview,font,size,line height
-  ja: プレビュー,フォント,フォントサイズ,行の高さ
 
 settings.interaction.title:
   zh-CN: 终端交互
-  en: Interaction
-  ja: ターミナルの操作
 settings.interaction.copy_on_select:
   zh-CN: 选中复制
-  en: Copy on select
-  ja: 選択時にコピー
 settings.interaction.copy_on_select_description:
   zh-CN: 选中文本自动进入系统剪贴板，无需按快捷键。
-  en: Selected text is copied to the clipboard without pressing a shortcut.
-  ja: テキストを選択すると、ショートカットを押さなくてもクリップボードにコピーされます。
 settings.interaction.right_click:
   zh-CN: 右键行为
-  en: Right-click
-  ja: 右クリック時の動作
 settings.interaction.right_click_description:
   zh-CN: 设置鼠标右键在终端中的行为。
-  en: What right-clicking in a terminal does.
-  ja: ターミナル内でマウスを右クリックしたときの動作を設定します。
 settings.interaction.middle_click:
   zh-CN: 中键行为
-  en: Middle-click
-  ja: 中クリック時の動作
 settings.interaction.middle_click_description:
   zh-CN: 设置鼠标中键在终端中的行为。
-  en: What middle-clicking in a terminal does.
-  ja: ターミナル内でマウスを中クリックしたときの動作を設定します。
 settings.click_action.nothing:
   zh-CN: 无动作
-  en: Do nothing
-  ja: 何もしない
 settings.click_action.paste:
   zh-CN: 粘贴
-  en: Paste
-  ja: 貼り付け
 settings.click_action.menu:
   zh-CN: 显示菜单
-  en: Show menu
-  ja: メニューを表示
 settings.interaction.cursor_style:
   zh-CN: 光标样式
-  en: Cursor style
-  ja: カーソルの形状
 settings.interaction.cursor_style_description:
   zh-CN: 选择光标的显示形状。
-  en: Choose the shape of the cursor.
-  ja: カーソルの表示形状を選択します。
 settings.interaction.cursor_blinking:
   zh-CN: 光标闪烁
-  en: Cursor blinking
-  ja: カーソルの点滅
 settings.interaction.confirm_close:
   zh-CN: 关闭标签前确认
-  en: Confirm before closing tabs
-  ja: タブを閉じる前に確認
 settings.interaction.confirm_close_description:
   zh-CN: 关闭终端和 SFTP 标签前先确认。退出应用前是否确认，在「设置 › 应用 › 窗口」里设置。
-  en: Ask before closing terminal and SFTP tabs. Whether to ask before quitting the app is set in Settings › General › Window.
-  ja: ターミナルと SFTP のタブを閉じる前に確認します。アプリを終了する前に確認するかどうかは「設定 › 一般 › ウィンドウ」で設定します。
 settings.cursor_style.block:
   zh-CN: 方块
-  en: Block
-  ja: ブロック
 settings.cursor_style.underline:
   zh-CN: 下划线
-  en: Underline
-  ja: 下線
 settings.cursor_style.beam:
   zh-CN: 竖线
-  en: Bar
-  ja: 縦線
 
 settings.title_bar.title:
   zh-CN: 标题栏功能
-  en: Title bar buttons
-  ja: タイトルバーのボタン
 settings.title_bar.description:
   zh-CN: 点击图标即可显示或隐藏。「设置」按钮总是显示。
-  en: Click an icon to show or hide it. Settings always shows.
-  ja: アイコンをクリックすると、表示・非表示を切り替えられます。「設定」ボタンは常に表示されます。
 settings.title_bar.shown:
   zh-CN: 显示在标题栏
-  en: In the title bar
-  ja: タイトルバーに表示
 settings.title_bar.shown_empty:
   zh-CN: 标题栏只显示「设置」。点一下下面的图标即可显示。
-  en: The title bar shows only Settings. Click an icon below to show it.
-  ja: タイトルバーには「設定」だけが表示されます。表示するには、下のアイコンをクリックしてください。
 settings.title_bar.hidden_empty:
   zh-CN: 不用的按钮点一下图标即可隐藏。
-  en: Click a button you don’t use to hide it.
-  ja: 使わないボタンは、アイコンをクリックすると非表示になります。
 settings.title_bar.click_to_hide:
   zh-CN: 点击即可从标题栏隐藏
-  en: Click to hide it from the title bar
-  ja: クリックするとタイトルバーから非表示になります
 settings.title_bar.click_to_show:
   zh-CN: 点击即可在标题栏显示
-  en: Click to show it in the title bar
-  ja: クリックするとタイトルバーに表示されます
 settings.title_bar.quick_connect:
   zh-CN: 快速连接
-  en: Find a host
-  ja: ホストを検索
 settings.title_bar.temporary_connection:
   zh-CN: 临时连接
-  en: Temporary connection
-  ja: クイック接続
 settings.title_bar.theme:
   zh-CN: 浅色 / 深色
-  en: Light / dark
-  ja: ライト / ダーク
 settings.title_bar.keywords:
   zh-CN: 标题栏,工具栏,按钮,图标,显示,隐藏
-  en: title bar,toolbar,buttons,icons,show,hide
-  ja: タイトルバー,ツールバー,ボタン,アイコン,表示,非表示
 settings.sidebar_tools.title:
   zh-CN: 侧栏功能
-  en: Sidebar tools
-  ja: サイドバーのツール
 settings.sidebar_tools.description:
   zh-CN: 点击图标，或把它拖到另一排，即可显示或隐藏。把图标拖到另一个图标的前后可调整顺序，远程终端旁的右侧栏按这个顺序排列。主机系统用不了的工具不显示，例如 Windows 主机上的系统监控；外部调用打开的连接只显示命令片段；文件在左侧栏。
-  en: Click an icon, or drag it to the other row, to show or hide it. Drag it before or after another icon to reorder them; the sidebar beside remote terminals follows that order. A tool the host’s system can’t run doesn’t appear, such as Monitor on a Windows host; an external connection shows only Snippets; Files is in the left sidebar.
-  ja: アイコンをクリックするか、もう一方の欄にドラッグすると、表示・非表示を切り替えられます。ほかのアイコンの前後にドラッグすると順序を変えられ、リモートターミナルの横の右サイドバーはその順序で表示します。ホストのシステムで使えないツール（Windows ホストの「システム監視」など）は表示されません。外部接続では「スニペット」だけが表示されます。「ファイル」は左サイドバーにあります。
 settings.sidebar_tools.reset:
   zh-CN: 恢复默认
-  en: Restore defaults
-  ja: 既定に戻す
 settings.sidebar_tools.shown:
   zh-CN: 显示在右侧栏
-  en: In the sidebar
-  ja: 右サイドバーに表示
 settings.sidebar_tools.hidden:
   zh-CN: 不显示
-  en: Not shown
-  ja: 非表示
 settings.sidebar_tools.shown_empty:
   zh-CN: 所有工具都已隐藏，右侧栏不会出现。把图标拖到这里即可显示。
-  en: Every tool is hidden, so the right sidebar doesn’t appear. Drag an icon here to show it.
-  ja: すべてのツールが非表示のため、右サイドバーは表示されません。表示するには、ここにアイコンをドラッグしてください。
 settings.sidebar_tools.hidden_empty:
   zh-CN: 不用的工具可以拖到这里，或点一下它的图标。
-  en: Drag a tool you don’t use here, or click its icon.
-  ja: 使わないツールは、ここにドラッグするか、アイコンをクリックしてください。
 settings.sidebar_tools.drag:
   zh-CN: 拖到另一个图标的前后可调整顺序，远程终端旁的右侧栏按这个顺序显示
-  en: Drag it before or after another icon to reorder them; the sidebar beside remote terminals follows that order
-  ja: ほかのアイコンの前後にドラッグすると順序を変えられます。リモートターミナルの横の右サイドバーはその順序で表示します
 settings.sidebar_tools.click_to_hide:
   zh-CN: 点击或拖到「不显示」即可隐藏
-  en: Click, or drag to “Not shown”, to hide it
-  ja: クリックするか「非表示」にドラッグすると非表示になります
 settings.sidebar_tools.click_to_show:
   zh-CN: 点击或拖到「显示在右侧栏」即可显示
-  en: Click, or drag to “In the sidebar”, to show it
-  ja: クリックするか「右サイドバーに表示」にドラッグすると表示されます
 settings.sidebar_tools.snippets:
   zh-CN: 保存常用命令，点一下输入或执行。
-  en: Commands you keep, typed or run with a click.
-  ja: よく使うコマンドを保存し、クリックで入力または実行します。
 settings.sidebar_tools.history:
   zh-CN: 主机上 bash、zsh 或 fish 的历史命令。
-  en: The host’s bash, zsh or fish history.
-  ja: ホスト上の bash、zsh、fish のコマンド履歴を表示します。
 settings.sidebar_tools.tmux:
   zh-CN: 主机上的 tmux 会话：新建、连接、退出、重命名和结束。
-  en: The host’s tmux sessions, to start, attach, detach, rename and end.
-  ja: ホスト上の tmux セッションの作成、アタッチ、デタッチ、名前の変更、終了ができます。
 settings.sidebar_tools.docker:
   zh-CN: 容器、卷、镜像和网络。
-  en: Containers, volumes, images and networks.
-  ja: コンテナー、ボリューム、イメージ、ネットワークを表示・操作します。
 settings.sidebar_tools.kubernetes:
   zh-CN: 用主机上的 kubectl 浏览集群资源、关联关系和容器日志。
-  en: Cluster resources, how they relate and container logs, through kubectl on the host.
-  ja: ホスト上の kubectl で、クラスターのリソースとその関係、コンテナーのログを表示します。
 settings.sidebar_tools.services:
   zh-CN: systemd 服务的状态和启停。
-  en: systemd services, and starting and stopping them.
-  ja: systemd サービスの状態を確認し、開始・停止できます。
 settings.sidebar_tools.processes:
   zh-CN: 进程的内存和 CPU，可以结束进程。
-  en: Processes with their memory and CPU, and ending them.
-  ja: プロセスのメモリと CPU の使用状況を表示し、プロセスを終了できます。
 settings.sidebar_tools.connections:
   zh-CN: TCP、UDP 连接和监听端口。
-  en: TCP and UDP connections and listening ports.
-  ja: TCP と UDP の接続、待ち受けポートを表示します。
 settings.sidebar_tools.monitor:
   zh-CN: CPU、内存、网络和磁盘。
-  en: CPU, memory, network and disks.
-  ja: CPU、メモリ、ネットワーク、ディスクを表示します。
 settings.sidebar_tools.gpu:
   zh-CN: AI 主机的 GPU 和 NPU：利用率、显存、温度和计算进程。支持 NVIDIA 和华为昇腾。
-  en: An AI host’s GPUs and NPUs, with their utilization, memory, temperature and compute processes. NVIDIA and Huawei Ascend.
-  ja: AI ホストの GPU と NPU の使用率、メモリ、温度、計算プロセスを表示します。NVIDIA と Huawei Ascend に対応しています。
 settings.sidebar_tools.keywords:
   zh-CN: 侧栏,右侧栏,工具,显示,隐藏,顺序,排序,显卡,GPU,NPU
-  en: sidebar,tools,show,hide,order,reorder,GPU,NPU
-  ja: サイドバー,右サイドバー,ツール,表示,非表示,順序,並べ替え,グラフィックカード,GPU,NPU
 
 settings.notifications.title:
   zh-CN: 通知
-  en: Notifications
-  ja: 通知
 settings.notifications.description:
   zh-CN: ShellRS 不在前台时发系统通知；在前台但终端在别的标签时，在窗口右上角提示，点一下切过去。
-  en: When ShellRS is in the background, you get a system notification. When it’s in front but the terminal is in another tab, a notice appears at the top right of the window; click it to go there.
-  ja: ShellRS がバックグラウンドにあるときはシステム通知を送ります。前面にあってもターミナルが別のタブにあるときは、ウィンドウの右上にお知らせを表示し、クリックするとそのタブに切り替わります。
 settings.notifications.programs:
   zh-CN: 程序发送的通知
-  en: Notifications from programs
-  ja: プログラムからの通知
 settings.notifications.programs_description:
   zh-CN: 远程程序用 OSC 9 / 777 请求的通知，例如 printf '\e]9;完成\a'。
-  en: Notifications that remote programs ask for with OSC 9 / 777, for example printf '\e]9;Done\a'.
-  ja: リモートのプログラムが OSC 9 / 777 で要求した通知です。例：printf '\e]9;完了\a'
 settings.notifications.bell:
   zh-CN: 响铃时通知
-  en: Notify on bell
-  ja: ベルで通知
 settings.notifications.bell_description:
   zh-CN: 终端就在当前标签时不提示。
-  en: Not when the terminal is the current tab.
-  ja: ターミナルが現在のタブにあるときは通知しません。
 
 settings.sftp.transfers:
   zh-CN: 传输
-  en: Transfers
-  ja: 転送
 settings.sftp.parallel:
   zh-CN: 最大同时传输数量
-  en: Maximum concurrent transfers
-  ja: 最大同時転送数
 settings.sftp.parallel_description:
   zh-CN: 同时进行上传和下载的任务数量，超出的任务将排队等待。
-  en: How many uploads and downloads run at the same time. The rest wait in the queue.
-  ja: 同時に実行するアップロードとダウンロードの数です。超えた分はキューで待機します。
 settings.sftp.parallel_keywords:
   zh-CN: 同时,并发,并行,上传,下载,队列,速度
-  en: concurrent,parallel,simultaneous,upload,download,queue,speed
-  ja: 同時,並行,並列,アップロード,ダウンロード,キュー,速度
 settings.sftp.local_folder:
   zh-CN: 本地目录
-  en: Local folder
-  ja: ローカルフォルダー
 settings.local_folder.title:
   zh-CN: 默认打开目录
-  en: Default folder
-  ja: 既定で開くフォルダー
 settings.local_folder.description:
   zh-CN: 新开的 SFTP 标签，本地一侧从这个目录开始。留空或目录打不开时从主目录开始。
-  en: Where the local side of a new SFTP tab opens. It opens in your home folder if this is empty or the folder can’t be opened.
-  ja: 新しい SFTP タブのローカル側で最初に開くフォルダーです。空欄のとき、またはフォルダーを開けないときは、ホームフォルダーを開きます。
 settings.local_folder.placeholder:
   zh-CN: 主目录
-  en: Home folder
-  ja: ホームフォルダー
 settings.local_folder.browse:
   zh-CN: 选择目录…
-  en: Choose folder…
-  ja: フォルダーを選択…
 settings.local_folder.browse_prompt:
   zh-CN: 选择默认打开目录
-  en: Choose the default folder
-  ja: 既定で開くフォルダーを選択
 settings.local_folder.keywords:
   zh-CN: 本地,本机,目录,文件夹,默认目录,起始目录,初始目录,主目录
-  en: local,this computer,folder,directory,default folder,initial folder,start folder,home
-  ja: ローカル,このコンピューター,フォルダー,ディレクトリ,既定のフォルダー,初期フォルダー,ホーム
 settings.sftp.open_files:
   zh-CN: 打开文件
-  en: Opening files
-  ja: ファイルを開く
 settings.external_editor.title:
   zh-CN: 外部编辑器
-  en: External editor
-  ja: 外部エディター
 settings.external_editor.description:
   zh-CN: 文件右键菜单的「用外部编辑器编辑」用它打开文件，每次保存都自动上传回服务器。留空时菜单里没有这一项。
-  en: "“Edit in external editor” in a file’s context menu opens the file with it, and each save is uploaded back to the server. Leave it empty to leave the command out of the menu."
-  ja: ファイルの右クリックメニューの「外部エディターで編集」で、このエディターを使ってファイルを開きます。保存するたびに自動でサーバーへアップロードします。空欄にすると、メニューにこの項目は表示されません。
 settings.external_editor.placeholder:
   zh-CN: 未设置
-  en: Not set
-  ja: 未設定
 settings.external_editor.browse:
   zh-CN: 选择程序…
-  en: Choose program…
-  ja: プログラムを選択…
 settings.external_editor.browse_prompt:
   zh-CN: 选择编辑器
-  en: Choose an editor
-  ja: エディターを選択
 settings.external_editor.keywords:
   zh-CN: 外部编辑器,编辑器,打开方式,默认程序,VS Code,Notepad++,Sublime
-  en: external editor,editor,open with,default app,VS Code,Notepad++,Sublime
-  ja: 外部エディター,エディター,プログラムから開く,既定のアプリ,VS Code,Notepad++,Sublime
 settings.temporary_folder.title:
   zh-CN: 临时文件夹
-  en: Temporary folder
-  ja: 一時フォルダー
 settings.temporary_folder.description:
   zh-CN: 用默认程序或外部编辑器打开远程文件时，副本放在这个文件夹里的「ShellRS-open-…」文件夹中，关闭标签或终端后删除。留空时用系统的临时文件夹。
-  en: When you open a remote file with the default app or the external editor, its copy goes in a “ShellRS-open-…” folder inside this one, and is deleted when you close the tab or terminal. Leave it empty to use the system’s temporary folder.
-  ja: リモートファイルを既定のアプリや外部エディターで開くとき、コピーをこのフォルダー内の「ShellRS-open-…」フォルダーに置き、タブやターミナルを閉じると削除します。空欄のときは、システムの一時フォルダーを使います。
 settings.temporary_folder.placeholder:
   zh-CN: 系统临时文件夹
-  en: System temporary folder
-  ja: システムの一時フォルダー
 settings.temporary_folder.browse_prompt:
   zh-CN: 选择临时文件夹
-  en: Choose the temporary folder
-  ja: 一時フォルダーを選択
 settings.temporary_folder.keywords:
   zh-CN: 临时文件夹,临时目录,临时文件,缓存,副本,外部编辑器,默认程序,temp
-  en: temporary folder,temp,temporary files,cache,copy,external editor,default app
-  ja: 一時フォルダー,テンポラリ,一時ファイル,キャッシュ,コピー,外部エディター,既定のアプリ,temp
 settings.sftp.file_sidebar:
   zh-CN: 文件侧栏
-  en: Files sidebar
-  ja: サイドバーの「ファイル」
 settings.sftp.detect_follow:
   zh-CN: 自动检测目录配置
-  en: Detect folder reporting
-  ja: フォルダー追従の設定を自動検出
 settings.sftp.detect_follow_description:
   zh-CN: 打开「文件」侧栏时，自动检测远端 shell 是否已配置目录跟随，未配置时提示自动安装。
-  en: When the Files sidebar opens, check whether the host’s shell reports its folder for Files to follow, and offer to set it up if not.
-  ja: 「ファイル」サイドバーを開いたときに、リモートのシェルでフォルダー追従が設定されているかを自動で確認し、設定されていなければ自動インストールを提案します。
 settings.sftp.follow_keywords:
   zh-CN: 目录跟随,文件,侧栏,当前目录,OSC 7,bashrc,zshrc
-  en: follow,folder,files,sidebar,current directory,OSC 7,bashrc,zshrc
-  ja: フォルダー追従,ファイル,サイドバー,現在のフォルダー,カレントディレクトリ,OSC 7,bashrc,zshrc
 settings.sftp.file_list:
   zh-CN: 文件列表
-  en: File list
-  ja: ファイル一覧
 settings.sftp.icon_style:
   zh-CN: 图标风格
-  en: Icon style
-  ja: アイコンのスタイル
 settings.sftp.icon_style_description:
   zh-CN: 彩色图标区分文件夹和几类常见文件。
-  en: Color icons tell folders and common types of files apart.
-  ja: カラーアイコンでは、フォルダーとよくあるファイルの種類を見分けられます。
 settings.sftp.preview_folder:
   zh-CN: 文件夹
-  en: Folder
-  ja: フォルダー
 settings.sftp.preview_file:
   zh-CN: 普通文件
-  en: File
-  ja: 通常のファイル
 settings.sftp.keywords:
   zh-CN: 图标,彩色,单色,文件,文件夹,预览
-  en: icons,color,monochrome,files,folders,preview
-  ja: アイコン,カラー,モノクロ,ファイル,フォルダー,プレビュー
 settings.file_icons.monochrome:
   zh-CN: 单色
-  en: Monochrome
-  ja: モノクロ
 settings.file_icons.color:
   zh-CN: 彩色
-  en: Color
-  ja: カラー
 settings.sftp.pane_layout:
   zh-CN: 左右分栏顺序
-  en: Pane order
-  ja: 左右のペインの順序
 settings.sftp.pane_layout_description:
   zh-CN: SFTP 标签里本地、远程两个文件列表各在哪一边，改了立即作用于已打开的标签。
-  en: Which side of SFTP tabs the local and remote file lists take. Open tabs change at once.
-  ja: SFTP タブでローカルとリモートのファイル一覧をそれぞれどちら側に置くかを選びます。変更は開いているタブにすぐ反映されます。
 settings.sftp.pane_layout_keywords:
   zh-CN: 分栏,左右,对换,交换,布局,本地,远程
-  en: panes,layout,swap,order,left,right,local,remote
-  ja: ペイン,左右,入れ替え,交換,レイアウト,ローカル,リモート
 settings.sftp_pane_layout.local_left:
   zh-CN: 本地在左，远程在右
-  en: Local on the left, remote on the right
-  ja: ローカルを左、リモートを右
 settings.sftp_pane_layout.remote_left:
   zh-CN: 远程在左，本地在右
-  en: Remote on the left, local on the right
-  ja: リモートを左、ローカルを右
 
 settings.highlight.options:
   zh-CN: 常规
-  en: Options
-  ja: 全般
 settings.highlight.semantic_enabled:
   zh-CN: 启用语义着色
-  en: Semantic coloring
-  ja: セマンティックカラーリングを有効にする
 settings.highlight.semantic_enabled_description:
   zh-CN: 按提示符、命令、选项、路径、地址等给终端文字分色，程序自己带的颜色不覆盖。全屏程序里不着色。与关键字高亮互不影响，关键字规则优先。
-  en: Colors terminal text by prompt, command, option, path and address, without covering colors a program sent itself. Not in full-screen programs. Independent of keyword highlighting, whose rules win where both match.
-  ja: プロンプト、コマンド、オプション、パス、アドレスごとに色分けし、プログラム自身の色は上書きしません。全画面プログラムでは着色しません。キーワードハイライトとは独立で、重なる場合はキーワードルールが優先されます。
 settings.highlight.enabled:
   zh-CN: 启用关键字高亮
-  en: Highlight keywords
-  ja: キーワードハイライトを有効にする
 settings.highlight.enabled_description:
   zh-CN: 全屏程序（vim、less、tmux 等）里不高亮。
-  en: Not in full-screen programs such as vim, less and tmux.
-  ja: 全画面プログラム（vim、less、tmux など）ではハイライトしません。
 settings.highlight.preview_description:
   zh-CN: 使用当前终端主题
-  en: In the current terminal theme
-  ja: 現在のターミナルテーマを使用
 settings.highlight.preview_keywords:
   zh-CN: 预览,高亮
-  en: preview,highlight
-  ja: プレビュー,ハイライト
 settings.highlight.rules:
   zh-CN: 规则（%{count}）
-  en: Rules (%{count})
-  ja: ルール（%{count}）
 settings.highlight.rules_description:
   zh-CN: 规则按从上到下应用，勾选「通知」的规则在看不到终端时弹出提醒。
-  en: Rules apply from top to bottom. A rule with Notify checked alerts you when its terminal isn’t in view.
-  ja: ルールは上から順に適用されます。「通知」をオンにしたルールは、ターミナルが見えていないときに通知します。
 settings.highlight.rules_keywords:
   zh-CN: 规则,正则,关键字,高亮,颜色,备注,通知,排序
-  en: rule,regex,keyword,highlight,color,note,notify,order
-  ja: ルール,正規表現,キーワード,ハイライト,色,メモ,通知,順序
 
 settings.quick_bar.title:
   zh-CN: 快捷命令栏
-  en: Quick command bar
-  ja: クイックコマンドバー
 settings.quick_bar.enabled:
   zh-CN: 显示快捷命令栏
-  en: Show the quick command bar
-  ja: クイックコマンドバーを表示する
 settings.quick_bar.enabled_description:
   zh-CN: 终端下方横排显示命令片段按钮，点一下按片段设置执行或填入。只在终端标签显示。
-  en: Shows command snippets as buttons under the terminal; a click runs or types one as the snippet says. Terminal tabs only.
-  ja: ターミナルの下にコマンドスニペットのボタンを横並びに表示します。クリックでスニペットの設定どおり実行または入力します。ターミナルタブのみ。
 settings.gutter.title:
   zh-CN: 时间戳行号
-  en: Timestamps and line numbers
-  ja: タイムスタンプと行番号
 settings.gutter.enabled:
   zh-CN: 显示时间戳和行号
-  en: Show timestamps and line numbers
-  ja: タイムスタンプと行番号を表示する
 settings.gutter.enabled_description:
   zh-CN: 终端左侧显示每行输出到达的时间和行号，折行不重复编号。全屏程序（vim、top 等）里不显示，复制的文本不带时间戳和行号。
-  en: Shows when each line of output arrived and its number at the terminal's left; wrapped lines are not numbered again. Hidden in full-screen programs such as vim and top, and copied text carries neither.
-  ja: ターミナルの左に各行の出力が届いた時刻と行番号を表示します。折り返し行には番号を付けません。vim や top などの全画面プログラムでは表示せず、コピーしたテキストにも含まれません。
 settings.gutter.keywords:
   zh-CN: 时间戳,行号,时间,编号
-  en: timestamp,line number,time,gutter
-  ja: タイムスタンプ,行番号,時刻
 settings.window.title:
   zh-CN: 窗口
-  en: Window
-  ja: ウィンドウ
 settings.window.remember_size:
   zh-CN: 记住窗口大小
-  en: Remember window size
-  ja: ウィンドウのサイズを記憶
 settings.window.remember_size_description:
   zh-CN: 下次启动时恢复上次关闭时的窗口大小和最大化状态。
-  en: The next launch restores the window’s size, maximized or not, as it was when it closed.
-  ja: 次回起動時に、前回閉じたときのウィンドウのサイズと最大化の状態を復元します。
 settings.window.remember_position:
   zh-CN: 记住窗口位置
-  en: Remember window position
-  ja: ウィンドウの位置を記憶
 settings.window.remember_position_description:
   zh-CN: 下次启动时把窗口放回上次所在的屏幕和位置；那块屏幕不在时放在主屏幕中间。
-  en: The next launch puts the window back on the same screen and in the same place. If that screen is gone, it opens in the middle of the main screen.
-  ja: 次回起動時に、前回と同じディスプレイの同じ位置にウィンドウを戻します。そのディスプレイがない場合は、メインディスプレイの中央に表示します。
 settings.window.sidebar_widths:
   zh-CN: 侧栏宽度
-  en: Sidebar widths
-  ja: サイドバーの幅
 settings.window.sidebar_widths_description:
   zh-CN: 恢复默认的左右侧栏宽度。
-  en: Restore the left and right sidebars to their default widths.
-  ja: 左右のサイドバーの幅を既定に戻します。
 settings.window.sidebar_widths_reset:
   zh-CN: 恢复默认
-  en: Restore defaults
-  ja: 既定に戻す
 settings.window.confirm_quit:
   zh-CN: 退出前确认
-  en: Confirm before quitting
-  ja: 終了前に確認
 settings.window.confirm_quit_description:
   zh-CN: 退出应用前先确认。关闭单个标签是否确认，在「设置 › 终端 › 终端交互」里设置。
-  en: Ask before quitting the app. Whether to ask before closing a single tab is set in Settings › Terminal › Interaction.
-  ja: アプリを終了する前に確認します。タブを 1 つ閉じるときに確認するかどうかは「設定 › ターミナル › ターミナルの操作」で設定します。
 settings.network.title:
   zh-CN: 网络
-  en: Network
-  ja: ネットワーク
 settings.network.proxy:
   zh-CN: 代理
-  en: Proxy
-  ja: プロキシ
 settings.network.proxy_description:
   zh-CN: 用于云同步等 ShellRS 自己的网络请求，不影响主机连接。
-  en: For ShellRS’s own requests, such as sync. Connections to hosts aren’t affected.
-  ja: クラウド同期など、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
 settings.network.proxy.system:
   zh-CN: 跟随系统
-  en: System
-  ja: システムに合わせる
 settings.network.proxy.off:
   zh-CN: 不使用代理
-  en: No proxy
-  ja: プロキシを使用しない
 settings.network.proxy.manual:
   zh-CN: 手动设置
-  en: Manual
-  ja: 手動設定
 settings.network.edit:
   zh-CN: 编辑…
-  en: Edit…
-  ja: 編集…
 settings.window.close_to_tray:
   zh-CN: 关闭窗口时最小化到托盘
-  en: Minimize to tray on close
-  ja: ウィンドウを閉じたらトレイに最小化
 settings.window.close_to_tray_description:
   zh-CN: 关闭窗口后继续在后台运行，可从托盘恢复窗口或退出。
-  en: Keep running in the background when the window is closed. Restore the window or quit from the tray.
-  ja: ウィンドウを閉じてもバックグラウンドで動き続けます。トレイからウィンドウを戻したり、終了したりできます。
 
 settings.about.version:
   zh-CN: 当前版本
-  en: Current version
-  ja: 現在のバージョン
 settings.about.version_keywords:
   zh-CN: 当前版本,版本
-  en: current version,version
-  ja: 現在のバージョン,バージョン
 settings.about.local_build:
   zh-CN: 本机构建
-  en: Local build
-  ja: ローカルビルド
 # The version's tooltip: the build, then the system it is for.
 settings.about.build:
   zh-CN: "%{build}（%{platform}）"
-  en: "%{build} (%{platform})"
-  ja: "%{build}（%{platform}）"
 # After the platform in that tooltip when the processor draws the window.
 settings.about.software_rendering:
   zh-CN: 软件渲染
-  en: software rendering
-  ja: ソフトウェアレンダリング
 # The system in the version's tooltip, for a portable copy.
 settings.about.platform.windows_portable:
   zh-CN: Windows · x64 · 便携版
-  en: Windows · x64 · portable
-  ja: Windows · x64 · ポータブル版
 settings.about.platform.linux_x64_portable:
   zh-CN: Linux · x64 · 便携版
-  en: Linux · x64 · portable
-  ja: Linux · x64 · ポータブル版
 settings.about.platform.linux_arm64_portable:
   zh-CN: Linux · ARM64 · 便携版
-  en: Linux · ARM64 · portable
-  ja: Linux · ARM64 · ポータブル版
 settings.about.website:
   zh-CN: 官网
-  en: Website
-  ja: 公式サイト
 settings.about.website_description:
   zh-CN: 功能介绍、下载和更新内容。
-  en: Features, downloads and what’s new.
-  ja: 機能の紹介、ダウンロード、更新内容を掲載しています。
 
 settings.highlight.pattern_placeholder:
   zh-CN: 例如：ERROR|WARN 或 failed\s+\d+
-  en: e.g. ERROR|WARN or failed\s+\d+
-  ja: 例：ERROR|WARN または failed\s+\d+
 settings.highlight.note_placeholder:
   zh-CN: 例如：错误告警
-  en: e.g. Error alert
-  ja: 例：エラーの警告
 settings.highlight.add_rule:
   zh-CN: 添加规则
-  en: Add rule
-  ja: ルールを追加
 settings.highlight.column_enabled:
   zh-CN: 启用
-  en: "On"
-  ja: 有効
 settings.highlight.column_pattern:
   zh-CN: 正则表达式
-  en: Regular expression
-  ja: 正規表現
 settings.highlight.column_note:
   zh-CN: 备注
-  en: Note
-  ja: メモ
 settings.highlight.column_color:
   zh-CN: 颜色
-  en: Color
-  ja: 色
 settings.highlight.column_notify:
   zh-CN: 通知
-  en: Notify
-  ja: 通知
 settings.highlight.drag:
   zh-CN: 拖动调整顺序
-  en: Drag to reorder
-  ja: ドラッグして並べ替え
 settings.highlight.empty:
   zh-CN: 还没有规则
-  en: No rules yet
-  ja: ルールはまだありません
 
 settings.shortcuts.recording:
   zh-CN: 按下组合键
-  en: Press a key combination
-  ja: キーの組み合わせを押してください
 settings.shortcuts.none:
   zh-CN: 无
-  en: None
-  ja: なし
 settings.shortcuts.change:
   zh-CN: 修改快捷键
-  en: Change shortcut
-  ja: ショートカットを変更
 settings.shortcuts.enable:
   zh-CN: 启用
-  en: Enable
-  ja: 有効にする
 settings.shortcuts.disable:
   zh-CN: 禁用
-  en: Disable
-  ja: 無効にする
 settings.shortcuts.reset:
   zh-CN: 恢复默认
-  en: Restore default
-  ja: 既定に戻す
 # Under a shortcut on Ctrl with a letter, which a terminal sends to the
 # shell (^T): it works only outside one.
 settings.shortcuts.left_to_the_shell:
   zh-CN: 在终端里这个键发给 shell，离开终端才起作用
-  en: In a terminal this key goes to the shell, so it works only outside one
-  ja: ターミナルではこのキーはシェルに送られるため、ターミナルの外でのみ機能します
 
 settings.theme.keywords:
   zh-CN: 主题,终端主题,配色,颜色,浅色,深色
-  en: theme,terminal theme,color scheme,color,light,dark
-  ja: テーマ,ターミナルテーマ,配色,カラースキーム,色,ライト,ダーク
 settings.theme.app_follows:
   zh-CN: 界面跟随主题
-  en: Match interface to theme
-  ja: 画面全体をテーマに合わせる
 settings.theme.app_follows_description:
   zh-CN: 关闭时界面用中性的黑白灰，只有终端和编辑器按所选主题配色。浅色选了深色主题（或反过来）时，打开也只有终端和编辑器用它。
-  en: When off, the interface stays neutral black, white and gray, and only terminals and the editor take the theme’s colors. A dark theme chosen for light, or a light one for dark, colors only terminals and the editor even when on.
-  ja: オフのときは、画面はニュートラルな白・黒・グレーのままで、ターミナルとエディターだけが選んだテーマの配色になります。ライトにダークテーマを選んだとき（またはその逆）は、オンでもターミナルとエディターだけに使われます。
 settings.theme.light_themes:
   zh-CN: 浅色主题
-  en: Light themes
-  ja: ライトテーマ
 settings.theme.dark_themes:
   zh-CN: 深色主题
-  en: Dark themes
-  ja: ダークテーマ
 
 # 同步.
 settings.sync.description:
   zh-CN: 在几台电脑之间同步数据，数据使用端到端加密（E2EE）：离开这台电脑前就已加密，远端只有密文，只有拥有密码的设备能解开。
-  en: "Sync your data between computers, end-to-end encrypted (E2EE): it’s encrypted before it leaves this computer, so remote storage holds only ciphertext, and only devices with the password can read it."
-  ja: データを複数のコンピューター間で同期します。データはエンドツーエンドで暗号化（E2EE）されます。このコンピューターを離れる前に暗号化されるため、リモートには暗号文しか置かれず、パスワードを持つデバイスだけが復号できます。
 settings.sync.folder_option:
   zh-CN: 文件夹
-  en: Folder
-  ja: フォルダー
 settings.sync.folder_option_description:
   zh-CN: 网盘（iCloud 云盘、Dropbox、OneDrive）同步的文件夹，或共享盘上的文件夹。
-  en: A folder a cloud drive syncs (iCloud Drive, Dropbox, OneDrive), or one on a network share.
-  ja: クラウドドライブ（iCloud Drive、Dropbox、OneDrive）で同期しているフォルダー、またはネットワーク共有上のフォルダー。
 settings.sync.choose_folder:
   zh-CN: 选择文件夹…
-  en: Choose folder…
-  ja: フォルダーを選択…
 settings.sync.webdav_option:
   zh-CN: WebDAV
-  en: WebDAV
-  ja: WebDAV
 settings.sync.webdav_option_description:
   zh-CN: Nextcloud、群晖等支持 WebDAV 的网盘或服务器。
-  en: A cloud drive or server that speaks WebDAV, such as Nextcloud or a Synology NAS.
-  ja: Nextcloud や Synology の NAS など、WebDAV に対応したクラウドドライブやサーバー。
 settings.sync.connect_webdav:
   zh-CN: 连接 WebDAV…
-  en: Connect WebDAV…
-  ja: WebDAV に接続…
 settings.sync.s3_option:
   zh-CN: S3 存储桶
-  en: S3 bucket
-  ja: S3 バケット
 settings.sync.s3_option_description:
   zh-CN: AWS S3，或 Cloudflare R2、MinIO、阿里云 OSS、腾讯云 COS 等兼容 S3 的对象存储。
-  en: AWS S3, or object storage that speaks its API, such as Cloudflare R2, MinIO, Alibaba Cloud OSS or Tencent Cloud COS.
-  ja: AWS S3、または Cloudflare R2、MinIO、Alibaba Cloud OSS、Tencent Cloud COS などの S3 互換オブジェクトストレージ。
 settings.sync.connect_s3:
   zh-CN: 连接 S3…
-  en: Connect S3…
-  ja: S3 に接続…
 settings.sync.code:
   zh-CN: 配置码
-  en: Setup code
-  ja: セットアップコード
 settings.sync.code_join:
   zh-CN: 加入已有的同步
-  en: Join an existing sync
-  ja: 既存の同期に参加
 settings.sync.code_join_description:
   zh-CN: 粘贴另一台设备显示的配置码，快速加入现有同步服务器。
-  en: Paste the setup code another device shows to quickly join an existing sync server.
-  ja: ほかのデバイスに表示されたセットアップコードを貼り付けて、既存の同期サーバーにすばやく参加します。
 settings.sync.enter_code:
   zh-CN: 输入配置码…
-  en: Enter setup code…
-  ja: セットアップコードを入力…
 settings.sync.code_show:
   zh-CN: 添加其他设备
-  en: Add another device
-  ja: ほかのデバイスを追加
 settings.sync.code_show_description:
   zh-CN: 在另一台设备上扫描或粘贴配置码，再输入同步密码，就能加入这个同步。
-  en: Scan or paste the setup code on another device, then enter the sync password there to join this sync.
-  ja: ほかのデバイスでセットアップコードをスキャンするか貼り付けて、同期パスワードを入力すると、この同期に参加できます。
 settings.sync.show_code:
   zh-CN: 显示配置码…
-  en: Show setup code…
-  ja: セットアップコードを表示…
 settings.sync.s3:
   zh-CN: S3 位置
-  en: S3 location
-  ja: S3 の場所
 settings.sync.s3_login:
   zh-CN: S3 访问密钥
-  en: S3 access key
-  ja: S3 アクセスキー
 settings.sync.webdav:
   zh-CN: WebDAV 地址
-  en: WebDAV address
-  ja: WebDAV アドレス
 settings.sync.webdav_login:
   zh-CN: WebDAV 账号
-  en: WebDAV login
-  ja: WebDAV アカウント
 settings.sync.set_up:
   zh-CN: 开启同步
-  en: Turn on sync
-  ja: 同期をオンにする
 settings.sync.keywords:
   zh-CN: 同步,云,网盘,iCloud,Dropbox,OneDrive,设备,同步密码
-  en: sync,cloud,iCloud,Dropbox,OneDrive,device,sync password
-  ja: 同期,クラウド,クラウドドライブ,iCloud,Dropbox,OneDrive,デバイス,同期パスワード
 settings.sync.this_computer:
   zh-CN: 这台电脑
-  en: This computer
-  ja: このコンピューター
 settings.sync.this_computer_description:
   zh-CN: 其他设备上显示为“%{name}”。
-  en: Other devices list it as “%{name}”.
-  ja: ほかのデバイスでは「%{name}」と表示されます。
 settings.sync.status:
   zh-CN: 状态
-  en: Status
-  ja: 状態
 settings.sync.waiting:
   zh-CN: 尚未同步
-  en: Not synced yet
-  ja: まだ同期していません
 settings.sync.syncing:
   zh-CN: 正在同步…
-  en: Syncing…
-  ja: 同期中…
 settings.sync.synced:
   zh-CN: 上次同步：%{time}
-  en: "Last synced %{time}"
-  ja: 前回の同期：%{time}
 settings.sync.failed:
   zh-CN: 未能同步：%{reason}
-  en: "Couldn’t sync. %{reason}"
-  ja: 同期できませんでした：%{reason}
 settings.sync.sync_now:
   zh-CN: 立即同步
-  en: Sync now
-  ja: 今すぐ同期
 settings.sync.attention.needs_password:
   zh-CN: 同步密码已在别的设备上更改，输入新密码后继续同步。
-  en: The sync password was changed on another device. Enter the new one to keep syncing.
-  ja: 同期パスワードがほかのデバイスで変更されました。新しいパスワードを入力すると同期を再開します。
 settings.sync.attention.vault_replaced:
   zh-CN: 同步已在别的设备上重置，重新加入后继续同步。
-  en: Sync was reset on another device. Rejoin it to keep syncing.
-  ja: 同期がほかのデバイスでリセットされました。もう一度参加すると同期を再開します。
 settings.sync.attention.removed:
   zh-CN: 这台电脑已在别的设备上被移出同步。
-  en: This computer was removed from sync on another device.
-  ja: このコンピューターは、ほかのデバイスで同期から削除されました。
 settings.sync.attention.login_refused:
   zh-CN: 同步的位置拒绝了这台电脑的登录信息，重新登录后继续同步。
-  en: The sync location refused this computer’s login. Sign in again to keep syncing.
-  ja: 同期先がこのコンピューターのログイン情報を拒否しました。もう一度ログインすると同期を再開します。
-settings.sync.attention.mass_delete.one:
-  en: This sync would delete %{count} record. It waits for you to agree.
 settings.sync.attention.mass_delete.other:
   zh-CN: 这次同步会删除 %{count} 条记录，等你确认。
-  en: This sync would delete %{count} records. It waits for you to agree.
-  ja: 今回の同期で %{count} 件のレコードが削除されます。確認するまで同期を保留します。
 settings.sync.enter_password:
   zh-CN: 输入密码…
-  en: Enter password…
-  ja: パスワードを入力…
 settings.sync.rejoin:
   zh-CN: 重新加入…
-  en: Rejoin…
-  ja: 再参加…
 settings.sync.review:
   zh-CN: 查看…
-  en: Review…
-  ja: 確認…
 settings.sync.sign_in:
   zh-CN: 重新登录…
-  en: Sign in…
-  ja: 再ログイン…
 settings.sync.folder:
   zh-CN: 同步文件夹
-  en: Sync folder
-  ja: 同期フォルダー
 settings.sync.turn_off:
   zh-CN: 关闭同步
-  en: Turn off sync
-  ja: 同期をオフにする
 settings.sync.turn_off_description:
   zh-CN: 这台电脑上的数据保留不动，之后的改动不再同步。
-  en: What’s on this computer stays as it is; later changes aren’t synced.
-  ja: このコンピューターのデータはそのまま残り、以降の変更は同期されません。
 settings.sync.turn_off_button:
   zh-CN: 关闭同步…
-  en: Turn off sync…
-  ja: 同期をオフにする…
 settings.sync.devices:
   zh-CN: 其他设备
-  en: Other devices
-  ja: ほかのデバイス
 settings.sync.devices_empty:
   zh-CN: 还没有。在另一台电脑上开启同步，选同一个文件夹。
-  en: None yet. Turn on sync on another computer and pick the same folder.
-  ja: まだありません。ほかのコンピューターで同期をオンにして、同じフォルダーを選んでください。
 settings.sync.devices_description:
   zh-CN: 移除丢失的设备后，再更换同步密码。
-  en: After removing a lost device, change the sync password.
-  ja: 紛失したデバイスを削除したら、同期パスワードを変更してください。
 settings.sync.device_detail:
   zh-CN: "%{platform} · ShellRS %{version} · 上次同步 %{time}"
-  en: "%{platform} · ShellRS %{version} · last synced %{time}"
-  ja: "%{platform} · ShellRS %{version} · 前回の同期 %{time}"
 settings.sync.remove:
   zh-CN: 移除…
-  en: Remove…
-  ja: 削除…
 settings.sync.password:
   zh-CN: 同步密码
-  en: Sync password
-  ja: 同期パスワード
 settings.sync.change_password:
   zh-CN: 更换同步密码
-  en: Change sync password
-  ja: 同期パスワードを変更
 settings.sync.change_password_description:
   zh-CN: 数据密钥一起换新，已移除的设备即使知道旧密码也读不了之后的数据。别的设备下次同步时要输入新密码。
-  en: The data key is changed with it, so a removed device can’t read anything newer even with the old password. Your other devices ask for the new password when they next sync.
-  ja: データ鍵も一緒に新しくなるため、削除したデバイスは古いパスワードを知っていても以降のデータを読めません。ほかのデバイスでは、次回の同期時に新しいパスワードの入力を求められます。
 settings.sync.change:
   zh-CN: 更换…
-  en: Change…
-  ja: 変更…
 

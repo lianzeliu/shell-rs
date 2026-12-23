@@ -102,7 +102,6 @@ russh = "0.65"
 rust-i18n = "4.2"
 russh-sftp = "=3.0.0"
 serde_json = "1"
-sys-locale = "0.3"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 chrono = "0.4"
@@ -219,7 +218,7 @@ shellrs-hosts = { path = "crates/shellrs-hosts", features = ["testing"] }
 # What the release workflow ships: smaller and faster than the default, at
 # the cost of a longer build.
 [profile.release]
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = true
 

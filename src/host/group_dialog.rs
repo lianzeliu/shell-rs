@@ -245,18 +245,4 @@ mod tests {
             Some("将同时删除其中的 3 台主机和 2 个子分组。")
         );
     }
-
-    #[test]
-    fn the_description_counts_in_english_too() {
-        crate::i18n::isolate_thread();
-        crate::i18n::set_locale("en");
-        assert_eq!(
-            describe_contents(1, 2).as_deref(),
-            Some("This also deletes the group’s 1 host and 2 subgroups.")
-        );
-        assert_eq!(
-            describe_contents(3, 0).as_deref(),
-            Some("This also deletes the group’s 3 hosts.")
-        );
-    }
 }

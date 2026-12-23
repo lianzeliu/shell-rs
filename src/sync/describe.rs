@@ -96,7 +96,7 @@ mod tests {
     use crate::host::SecretError;
 
     #[test]
-    fn a_refused_round_says_what_was_not_kept_in_either_language() {
+    fn a_refused_round_says_what_was_not_kept() {
         crate::i18n::isolate_thread();
         crate::i18n::set_locale("zh-CN");
         assert_eq!(
@@ -121,19 +121,6 @@ mod tests {
         assert_eq!(
             untrusted.message(),
             "这台电脑不信任服务器的证书，可能是自签证书（群晖等 NAS 默认就是）。请给服务器换一张受信任的证书，或者让系统信任这一张。"
-        );
-        crate::i18n::set_locale("en");
-        assert_eq!(
-            untrusted.message(),
-            "This computer doesn’t trust the server’s certificate. It may be self-signed, as a NAS such as Synology’s is out of the box. Give the server a trusted certificate, or have the system trust this one."
-        );
-        assert_eq!(
-            JobError::NotSaved("disk I/O error".into()).message(),
-            "Couldn’t save what sync brought, so none of it was applied: disk I/O error"
-        );
-        assert_eq!(
-            JobError::StateNotSaved("disk I/O error".into()).message(),
-            "Couldn’t save the sync state: disk I/O error"
         );
     }
 }

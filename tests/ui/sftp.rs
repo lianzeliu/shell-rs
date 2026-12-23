@@ -239,10 +239,10 @@ async fn sftp_panes_list_winscp_columns_and_open_links_to_directories(cx: &mut T
     .await;
 }
 
-/// The panes follow a change of interface language at once, the column
-/// titles too, which the table keeps for itself.
+/// A stored English language changes nothing in the panes: the column
+/// titles, which the table keeps for itself, stay Chinese.
 #[gpui_kit::test]
-async fn sftp_panes_follow_a_change_of_interface_language(cx: &mut TestAppContext) {
+async fn sftp_panes_stay_chinese(cx: &mut TestAppContext) {
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, workspace) = open_workspace_with_sftp(cx, provider);
     open_test_explorer(cx, handle).await;
@@ -264,22 +264,19 @@ async fn sftp_panes_follow_a_change_of_interface_language(cx: &mut TestAppContex
             .read(cx);
         assert_eq!(
             explorer.local().read(cx).column_names(cx),
-            ["Name", "Size", "Type", "Modified"]
+            ["名称", "大小", "类型", "修改时间"]
         );
         assert_eq!(
             explorer.remote().read(cx).column_names(cx),
-            ["Name", "Size", "Modified", "Permissions", "Owner"]
+            ["名称", "大小", "修改时间", "权限", "所有者"]
         );
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         let remote = window.within(("remote-pane", SFTP_TAB));
-        assert_eq!(remote.find("pane-status").label(), Some("4 items"));
-        assert_eq!(
-            remote.find("hidden-files").label(),
-            Some("Show hidden files")
-        );
-        assert_eq!(window.find("remote-path").label(), Some("Remote path"));
+        assert_eq!(remote.find("pane-status").label(), Some("共 4 项"));
+        assert_eq!(remote.find("hidden-files").label(), Some("显示隐藏文件"));
+        assert_eq!(window.find("remote-path").label(), Some("远程路径"));
     })
     .unwrap();
 }

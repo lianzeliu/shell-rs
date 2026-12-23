@@ -99,9 +99,9 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
         window.refresh();
     }
 
-    // Text is translated where it is drawn, so a redraw has it in the new
-    // language; entities that hand text to gpui-kit to keep observe
-    // `UiLocale` and give it again.
+    // The interface is Simplified Chinese, whatever language an older
+    // settings file chose; entities that hand text to gpui-kit to keep
+    // observe `UiLocale`.
     let locale = settings.language.resolved();
     if cx.try_global::<UiLocale>() != Some(&UiLocale(locale)) {
         crate::i18n::set_locale(locale);

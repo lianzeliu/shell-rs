@@ -367,9 +367,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_copy_is_named_after_the_original_in_the_language_it_was_made_in(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
+    fn a_copy_is_named_after_the_original(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::AppContext as _;
 
         crate::i18n::isolate_thread();
@@ -378,14 +376,8 @@ mod tests {
             let web01 = store.hosts()[0].id;
             store.duplicate(web01, cx).unwrap()
         });
-        crate::i18n::set_locale("en");
-        let english = store.update(cx, |store, cx| {
-            let web01 = store.hosts()[0].id;
-            store.duplicate(web01, cx).unwrap()
-        });
         store.read_with(cx, |store, _| {
             assert_eq!(store.host(copy).unwrap().name.as_ref(), "web-01 副本");
-            assert_eq!(store.host(english).unwrap().name.as_ref(), "web-01 copy");
         });
     }
 }
