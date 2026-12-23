@@ -184,15 +184,21 @@ impl Render for SettingsPanel {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            // Frameless window: draw the edge the system frame would,
+            // so the top does not melt into a light desktop.
+            .border_1()
+            .border_color(cx.theme().border)
             // The window is frameless (TitleBar::window_options), so the
             // panel draws its own title bar: drag, minimize, maximize
             // and the close button live there, as in the find window.
             .child(
-                TitleBar::new().child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(t!("settings.tab.title")),
+                div().border_b_1().border_color(cx.theme().border).child(
+                    TitleBar::new().child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(t!("settings.tab.title")),
+                    ),
                 ),
             )
             .child(

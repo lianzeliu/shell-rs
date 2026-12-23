@@ -3,9 +3,7 @@
 //! images and Markdown shown in a preview.
 
 use crate::support::*;
-use shellrs::app::{
-    CloseActiveTab, CloseEditor, CloseExplorer, ExplorerAction, ExplorerCommand, Quit,
-};
+use shellrs::app::{CloseEditor, CloseExplorer, ExplorerAction, ExplorerCommand, Quit};
 use shellrs::editor::EditorId;
 use shellrs::explorer::{IMAGE_LIMIT, NewEntryKind, PaneOperation};
 
@@ -32,12 +30,54 @@ fn open_file(cx: &mut TestAppContext, handle: WindowHandle<Root>, pane: &'static
     });
 }
 
-async fn wait_for_editor(cx: &mut TestAppContext, handle: WindowHandle<Root>, id: EditorId) {
-    cx.wait_for(handle.into(), Duration::from_secs(2), move |window, cx| {
-        window.render_frame(cx);
-        window.try_find(("editor", id.0)).is_some()
+fn editor_handle(
+    cx: &mut TestAppContext,
+    workspace: &Entity<Workspace>,
+    id: EditorId,
+) -> WindowHandle<Root> {
+    cx.update(|cx| {
+        workspace
+            .read(cx)
+            .editor_window(id)
+            .expect("editor window open")
     })
-    .await;
+}
+
+fn in_editor_frame(
+    cx: &mut TestAppContext,
+    workspace: &Entity<Workspace>,
+    id: EditorId,
+    f: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App),
+) {
+    let handle = editor_handle(cx, workspace, id);
+    in_frame(cx, handle, f);
+}
+
+async fn wait_in_editor(
+    cx: &mut TestAppContext,
+    workspace: &Entity<Workspace>,
+    id: EditorId,
+    element: &'static str,
+) {
+    let handle = editor_handle(cx, workspace, id);
+    wait_for(cx, handle, element).await;
+}
+
+async fn wait_for_editor(cx: &mut TestAppContext, workspace: &Entity<Workspace>, id: EditorId) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        if let Some(handle) = cx.update(|cx| workspace.read(cx).editor_window(id)) {
+            cx.wait_for(handle.into(), Duration::from_secs(2), move |window, cx| {
+                window.render_frame(cx);
+                window.try_find(("editor", id.0)).is_some()
+            })
+            .await;
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "editor window opens");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 async fn wait_for(cx: &mut TestAppContext, handle: WindowHandle<Root>, id: &'static str) {
@@ -67,7 +107,8 @@ fn is_open(workspace: &Entity<Workspace>, id: EditorId, cx: &mut TestAppContext)
 }
 
 /// Type at the start of the editor, which holds focus once it opens.
-fn type_text(cx: &mut TestAppContext, handle: WindowHandle<Root>, text: &str) {
+fn type_text(cx: &mut TestAppContext, workspace: &Entity<Workspace>, id: EditorId, text: &str) {
+    let handle = editor_handle(cx, workspace, id);
     in_frame(cx, handle, |window, cx| window.input(text, cx));
 }
 
@@ -103,12 +144,18 @@ async fn wait_for_writes(cx: &mut TestAppContext, provider: &FakeSftpProvider, c
 async fn double_clicking_a_remote_file_opens_it_once(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"hello world\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
 
     assert_eq!(text_of(&workspace, FIRST, cx), "hello world\n");
+    // In its own window, not a tab of the main one.
     in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(("editor", FIRST.0)).is_none());
+        assert!(window.try_find(("editor-tab", FIRST.0)).is_none());
+    });
+    let editor = editor_handle(cx, &workspace, FIRST);
+    in_frame(cx, editor, |window, _| {
         assert_eq!(
-            window.find(("editor-tab", FIRST.0)).label(),
+            window.find(("editor-title", FIRST.0)).label(),
             Some("文件 甲.txt")
         );
         assert_eq!(
@@ -123,28 +170,15 @@ async fn double_clicking_a_remote_file_opens_it_once(cx: &mut TestAppContext) {
             window.find("status-editor-format").label(),
             Some("UTF-8 · LF")
         );
-        assert_eq!(
-            window.find("status-connection").label(),
-            Some("已连接 db-01")
-        );
         // Nothing changed yet: no mark, nothing to save.
-        assert!(
-            window
-                .within(("editor-tab", FIRST.0))
-                .try_find("modified")
-                .is_none()
-        );
         assert!(window.try_find(("editor-state", FIRST.0)).is_none());
     });
 
-    // Opening it again shows the same tab: no second read, no second tab.
-    in_frame(cx, handle, |window, cx| {
-        window.click(("explorer-tab", SFTP_TAB), cx)
-    });
+    // Opening it again brings the same window forward: no second read,
+    // no second window.
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    in_frame(cx, handle, |window, _| {
-        assert!(window.try_find(("editor", FIRST.0)).is_some());
-    });
+    cx.run_until_parked();
+    assert_eq!(editor_handle(cx, &workspace, FIRST), editor);
     in_frame(cx, handle, |window, cx| {
         window.click(("explorer-tab", SFTP_TAB), cx)
     });
@@ -170,6 +204,23 @@ async fn double_clicking_a_remote_file_opens_it_once(cx: &mut TestAppContext) {
     .await;
 }
 
+/// The editor window closes with Esc (asking first when dirty, covered
+/// elsewhere) and the file opens again in a fresh window.
+#[gpui_kit::test]
+async fn editor_window_closes_with_escape_and_reopens(cx: &mut TestAppContext) {
+    let (handle, workspace, _) = open_server(cx, &[(REMOTE_FILE, b"hello\n")]).await;
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    let editor = editor_handle(cx, &workspace, FIRST);
+    in_frame(cx, editor, |window, cx| window.press("escape", cx));
+    cx.run_until_parked();
+    assert!(!is_open(&workspace, FIRST, cx));
+
+    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    wait_for_editor(cx, &workspace, EditorId(2)).await;
+    assert!(is_open(&workspace, EditorId(2), cx));
+}
+
 #[gpui_kit::test]
 async fn f4_and_enter_open_a_file_too(cx: &mut TestAppContext) {
     let (handle, workspace, _) = open_server(
@@ -178,7 +229,7 @@ async fn f4_and_enter_open_a_file_too(cx: &mut TestAppContext) {
     )
     .await;
     press_on_row(cx, handle, "remote-pane", "文件 甲.txt", "f4");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), "one\n");
 
     // Back to the list, and Enter on the other file.
@@ -186,7 +237,7 @@ async fn f4_and_enter_open_a_file_too(cx: &mut TestAppContext) {
         window.click(("explorer-tab", SFTP_TAB), cx)
     });
     press_on_row(cx, handle, "remote-pane", "文件 乙.txt", "enter");
-    wait_for_editor(cx, handle, EditorId(2)).await;
+    wait_for_editor(cx, &workspace, EditorId(2)).await;
     assert_eq!(text_of(&workspace, EditorId(2), cx), "two\n");
 }
 
@@ -194,15 +245,13 @@ async fn f4_and_enter_open_a_file_too(cx: &mut TestAppContext) {
 async fn saving_writes_the_file_back_and_clears_the_mark(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"hello world\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
 
-    type_text(cx, handle, "# ");
-    in_frame(cx, handle, |window, _| {
-        assert!(
-            window
-                .within(("editor-tab", FIRST.0))
-                .try_find("modified")
-                .is_some()
+    type_text(cx, &workspace, FIRST, "# ");
+    in_editor_frame(cx, &workspace, FIRST, |window, _| {
+        assert_eq!(
+            window.find(("editor-title", FIRST.0)).label(),
+            Some("● 文件 甲.txt")
         );
         assert_eq!(
             window.find(("editor-state", FIRST.0)).label(),
@@ -214,7 +263,9 @@ async fn saving_writes_the_file_back_and_clears_the_mark(cx: &mut TestAppContext
         );
     });
 
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     wait_for_writes(cx, &provider, 1).await;
     cx.run_until_parked();
 
@@ -224,20 +275,20 @@ async fn saving_writes_the_file_back_and_clears_the_mark(cx: &mut TestAppContext
     // Only over the file as it was read.
     assert_eq!(expected, Some(fake_stamp(b"hello world\n", 100)));
     assert_eq!(provider.file(REMOTE_FILE), b"# hello world\n");
-    in_frame(cx, handle, |window, _| {
-        assert!(
-            window
-                .within(("editor-tab", FIRST.0))
-                .try_find("modified")
-                .is_none()
+    in_editor_frame(cx, &workspace, FIRST, |window, _| {
+        assert_eq!(
+            window.find(("editor-title", FIRST.0)).label(),
+            Some("文件 甲.txt")
         );
         assert!(window.try_find(("editor-state", FIRST.0)).is_none());
     });
 
     // Undoing back to the saved text is no change either; the next save
     // expects the file as saved.
-    type_text(cx, handle, "x");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "x");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     wait_for_writes(cx, &provider, 2).await;
     let expected = provider.writes.lock().unwrap()[1].2;
     assert_eq!(expected, Some(fake_stamp(b"# hello world\n", 101)));
@@ -249,7 +300,7 @@ async fn crlf_and_a_byte_order_mark_are_written_back_as_they_were(cx: &mut TestA
     let (handle, workspace, provider) =
         open_server(cx, &[(REMOTE_FILE, b"\xEF\xBB\xBFa=1\r\nb=2\r\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), "a=1\nb=2\n");
     in_frame(cx, handle, |window, _| {
         assert_eq!(
@@ -258,8 +309,10 @@ async fn crlf_and_a_byte_order_mark_are_written_back_as_they_were(cx: &mut TestA
         );
     });
 
-    type_text(cx, handle, "c=3\n");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "c=3\n");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     wait_for_writes(cx, &provider, 1).await;
     assert_eq!(
         provider.writes.lock().unwrap()[0].1,
@@ -274,7 +327,7 @@ async fn crlf_and_a_byte_order_mark_are_written_back_as_they_were(cx: &mut TestA
 async fn crlf_pasted_into_an_lf_file_is_saved_as_lf(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"echo done\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
 
     cx.update(|cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(
@@ -287,7 +340,9 @@ async fn crlf_pasted_into_an_lf_file_is_saved_as_lf(cx: &mut TestAppContext) {
         text_of(&workspace, FIRST, cx),
         "bash run.sh \\\r\n  --master local\r\necho done\n"
     );
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     wait_for_writes(cx, &provider, 1).await;
     assert_eq!(
         provider.writes.lock().unwrap()[0].1,
@@ -304,7 +359,7 @@ async fn a_gbk_file_is_edited_and_saved_in_gbk(cx: &mut TestAppContext) {
                        <name>\xB6\xA9\xB5\xA5\xCF\xB5\xCD\xB3</name>\r\n";
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, gbk)]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(
         text_of(&workspace, FIRST, cx),
         "<!-- 数据库配置 -->\n<name>订单系统</name>\n"
@@ -316,16 +371,20 @@ async fn a_gbk_file_is_edited_and_saved_in_gbk(cx: &mut TestAppContext) {
         );
     });
 
-    type_text(cx, handle, "<!-- 改 -->\n");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "<!-- 改 -->\n");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     wait_for_writes(cx, &provider, 1).await;
     let mut expected = b"<!-- \xB8\xC4 -->\r\n".to_vec();
     expected.extend_from_slice(gbk);
     assert_eq!(provider.writes.lock().unwrap()[0].1, expected);
 
     // GBK has no emoji: it says so, and writes nothing.
-    type_text(cx, handle, "😀");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "😀");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     for _ in 0..5 {
         cx.executor().advance_clock(Duration::from_millis(20));
         cx.run_until_parked();
@@ -340,27 +399,31 @@ async fn a_gbk_file_is_edited_and_saved_in_gbk(cx: &mut TestAppContext) {
 async fn a_file_changed_on_the_server_is_overwritten_only_when_asked(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"mine\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
-    type_text(cx, handle, "1");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    type_text(cx, &workspace, FIRST, "1");
     provider.change_file(REMOTE_FILE, b"theirs\n");
 
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
-    wait_for(cx, handle, "ok").await;
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
+    wait_in_editor(cx, &workspace, FIRST, "ok").await;
     // Not written: the file is theirs, and the editor keeps its changes.
     assert_eq!(provider.file(REMOTE_FILE), b"theirs\n");
-    in_frame(cx, handle, |window, cx| window.click("cancel", cx));
-    in_frame(cx, handle, |window, _| {
-        assert!(
-            window
-                .within(("editor-tab", FIRST.0))
-                .try_find("modified")
-                .is_some()
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.click("cancel", cx)
+    });
+    in_editor_frame(cx, &workspace, FIRST, |window, _| {
+        assert_eq!(
+            window.find(("editor-title", FIRST.0)).label(),
+            Some("● 文件 甲.txt")
         );
     });
 
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
-    wait_for(cx, handle, "ok").await;
-    in_frame(cx, handle, |window, cx| window.click("ok", cx));
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
+    wait_in_editor(cx, &workspace, FIRST, "ok").await;
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| window.click("ok", cx));
     wait_for_writes(cx, &provider, 3).await;
     cx.run_until_parked();
     let writes = provider.writes.lock().unwrap().clone();
@@ -373,25 +436,25 @@ async fn a_file_changed_on_the_server_is_overwritten_only_when_asked(cx: &mut Te
 async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
-    type_text(cx, handle, "1");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    type_text(cx, &workspace, FIRST, "1");
 
     // 取消 keeps the tab and the changes.
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(CloseEditor(FIRST)), cx)
     });
-    wait_for(cx, handle, "editor-close-save").await;
-    in_frame(cx, handle, |window, cx| {
+    wait_in_editor(cx, &workspace, FIRST, "editor-close-save").await;
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
         window.click("editor-close-cancel", cx)
     });
     assert!(is_open(&workspace, FIRST, cx));
 
     // ⌘W asks the same; 放弃修改 closes without writing.
-    in_frame(cx, handle, |window, cx| {
-        window.dispatch_action(Box::new(CloseActiveTab), cx)
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-w", cx)
     });
-    wait_for(cx, handle, "editor-close-discard").await;
-    in_frame(cx, handle, |window, cx| {
+    wait_in_editor(cx, &workspace, FIRST, "editor-close-discard").await;
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
         window.click("editor-close-discard", cx)
     });
     assert!(!is_open(&workspace, FIRST, cx));
@@ -399,13 +462,13 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
 
     // 保存 writes, then closes. (Closing the editor showed the SFTP tab.)
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, EditorId(2)).await;
-    type_text(cx, handle, "2");
+    wait_for_editor(cx, &workspace, EditorId(2)).await;
+    type_text(cx, &workspace, EditorId(2), "2");
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(CloseEditor(EditorId(2))), cx)
     });
-    wait_for(cx, handle, "editor-close-save").await;
-    in_frame(cx, handle, |window, cx| {
+    wait_in_editor(cx, &workspace, EditorId(2), "editor-close-save").await;
+    in_editor_frame(cx, &workspace, EditorId(2), |window, cx| {
         window.click("editor-close-save", cx)
     });
     wait_for_writes(cx, &provider, 1).await;
@@ -415,7 +478,7 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
 
     // Without changes nothing is asked.
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, EditorId(3)).await;
+    wait_for_editor(cx, &workspace, EditorId(3)).await;
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(CloseEditor(EditorId(3))), cx)
     });
@@ -474,7 +537,7 @@ async fn a_local_file_is_edited_on_this_machine(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace_with_services(cx, provider.clone(), local.clone());
     open_test_explorer(cx, handle).await;
     open_file(cx, handle, "local-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), "local\n");
     in_frame(cx, handle, |window, _| {
         assert_eq!(
@@ -484,8 +547,10 @@ async fn a_local_file_is_edited_on_this_machine(cx: &mut TestAppContext) {
         assert_eq!(window.find("status-connection").label(), Some("本机文件"));
     });
 
-    type_text(cx, handle, "edited ");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "edited ");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
         window.try_find(("editor-state", FIRST.0)).is_none()
@@ -510,8 +575,8 @@ async fn a_local_file_is_edited_on_this_machine(cx: &mut TestAppContext) {
 async fn closing_the_sftp_tab_asks_once_and_takes_its_files_along(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
-    type_text(cx, handle, "1");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    type_text(cx, &workspace, FIRST, "1");
 
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(CloseExplorer(ExplorerId(SFTP_TAB))), cx)
@@ -528,8 +593,8 @@ async fn closing_the_sftp_tab_asks_once_and_takes_its_files_along(cx: &mut TestA
 async fn saving_while_disconnected_offers_to_reconnect(cx: &mut TestAppContext) {
     let (handle, workspace, provider) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
-    type_text(cx, handle, "1");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    type_text(cx, &workspace, FIRST, "1");
     let events = provider.events.lock().unwrap()[0].clone();
     events
         .send_blocking(SftpEvent::Disconnected("连接中断".into()))
@@ -543,8 +608,10 @@ async fn saving_while_disconnected_offers_to_reconnect(cx: &mut TestAppContext) 
     })
     .await;
 
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
-    wait_for(cx, handle, "ok").await;
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
+    wait_in_editor(cx, &workspace, FIRST, "ok").await;
     assert!(provider.writes.lock().unwrap().is_empty());
     assert!(cx.update(|cx| {
         workspace
@@ -574,11 +641,11 @@ async fn a_new_file_opens_in_the_editor(cx: &mut TestAppContext) {
             cx,
         )
     });
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), "");
-    in_frame(cx, handle, |window, _| {
+    in_editor_frame(cx, &workspace, FIRST, |window, _| {
         assert_eq!(
-            window.find(("editor-tab", FIRST.0)).label(),
+            window.find(("editor-title", FIRST.0)).label(),
             Some("新.conf")
         );
     });
@@ -588,7 +655,7 @@ async fn a_new_file_opens_in_the_editor(cx: &mut TestAppContext) {
 async fn quitting_with_unsaved_changes_asks_first(cx: &mut TestAppContext) {
     let (handle, workspace, _) = open_server(cx, &[(REMOTE_FILE, b"text\n")]).await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     // 退出前确认 off: the open SFTP tab asks nothing, unsaved changes do.
     cx.update(|cx| {
         workspace
@@ -607,7 +674,7 @@ async fn quitting_with_unsaved_changes_asks_first(cx: &mut TestAppContext) {
         assert!(window.try_find("ok").is_none())
     });
 
-    type_text(cx, handle, "1");
+    type_text(cx, &workspace, FIRST, "1");
     // From the app, with no window in front, as ⌘Q may arrive after a
     // dialog left nothing focused. The tray restores the main window and
     // dispatches Quit, even when closing to the tray is enabled.
@@ -639,19 +706,19 @@ async fn closing_all_tabs_asks_once_for_every_unsaved_file(cx: &mut TestAppConte
     )
     .await;
     open_file(cx, handle, "remote-pane", "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
-    type_text(cx, handle, "1");
+    wait_for_editor(cx, &workspace, FIRST).await;
+    type_text(cx, &workspace, FIRST, "1");
     in_frame(cx, handle, |window, cx| {
         window.click(("explorer-tab", SFTP_TAB), cx)
     });
     open_file(cx, handle, "remote-pane", "文件 乙.txt");
-    wait_for_editor(cx, handle, EditorId(2)).await;
-    type_text(cx, handle, "2");
+    wait_for_editor(cx, &workspace, EditorId(2)).await;
+    type_text(cx, &workspace, EditorId(2), "2");
 
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(
             Box::new(CloseTabs {
-                tab: CenterTab::Editor(EditorId(2)),
+                tab: CenterTab::Explorer(ExplorerId(SFTP_TAB)),
                 scope: CloseScope::All,
             }),
             cx,
@@ -749,7 +816,7 @@ async fn markdown_is_edited_on_a_double_click_and_previewed_from_the_menu(cx: &m
     )
     .await;
     open_file(cx, handle, "remote-pane", "README.md");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
 
     preview(cx, handle, true, "/pictures/README.md");
     wait_for(cx, handle, "preview-markdown").await;
@@ -953,7 +1020,7 @@ async fn an_svg_is_edited_on_a_double_click_and_previewed_from_the_menu(cx: &mut
     let (handle, workspace, _) = open_pictures(cx, &[("/pictures/logo.svg", svg.as_bytes())]).await;
     // An SVG is text: a double click edits it.
     open_file(cx, handle, "remote-pane", "logo.svg");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), svg);
     in_frame(cx, handle, |window, _| {
         assert!(window.try_find("file-preview").is_none())
@@ -1012,7 +1079,7 @@ async fn an_nginx_file_is_highlighted_as_nginx_by_its_folder(cx: &mut TestAppCon
                 cx,
             );
         });
-        wait_for_editor(cx, handle, id).await;
+        wait_for_editor(cx, &workspace, id).await;
         let chosen = cx.update(|cx| {
             workspace
                 .read(cx)
@@ -1140,10 +1207,12 @@ async fn a_local_terminals_files_browse_follow_and_edit_on_this_computer(cx: &mu
 
     // A file opens in the editor and is saved on this computer.
     open(cx, "文件 甲.txt");
-    wait_for_editor(cx, handle, FIRST).await;
+    wait_for_editor(cx, &workspace, FIRST).await;
     assert_eq!(text_of(&workspace, FIRST, cx), "local");
-    type_text(cx, handle, "edited ");
-    in_frame(cx, handle, |window, cx| window.press("secondary-s", cx));
+    type_text(cx, &workspace, FIRST, "edited ");
+    in_editor_frame(cx, &workspace, FIRST, |window, cx| {
+        window.press("secondary-s", cx)
+    });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
         local.files.lock().unwrap()[&path] == b"edited local"
     })

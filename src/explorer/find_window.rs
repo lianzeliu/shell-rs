@@ -1051,7 +1051,7 @@ fn columns() -> Vec<Column> {
         column("name", 200.).paddings(Edges::all(px(0.))),
         column("folder", 250.),
         column("size", 90.),
-        column("modified", 150.),
+        column("modified", 152.),
     ]
 }
 

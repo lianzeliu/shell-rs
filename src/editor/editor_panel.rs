@@ -1,13 +1,11 @@
 use std::path::PathBuf;
 
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::{DialogAction, DialogFooter},
-    dock::{BasePanel, Panel, PanelEvent, TabGroup},
     h_flex,
     input::{Editor, EditorState, InputEvent, Position, Rope, RopeExt as _},
-    menu::PopupMenu,
     notification::Notification,
     v_flex,
 };
@@ -15,10 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{EditorId, EditorKey, cursor_label, format_label, indentation, language_for};
-use crate::app::{
-    CatalogIcon, CenterTab, CloseEditor, EDITOR_CONTEXT, EditorAction, EditorCommand,
-    EditorShortcut,
-};
+use crate::app::{CatalogIcon, EDITOR_CONTEXT, EditorAction, EditorCommand, EditorShortcut};
 use crate::explorer::{ExplorerId, ExplorerPanel, FileLocation};
 use crate::host::{Host, HostId};
 use crate::i18n::t;
@@ -26,9 +21,7 @@ use crate::sftp::{
     FileStamp, ReadFailure, SaveFailure, SharedLocalDirectoryProvider, TextFile, TextFormat,
     describe_read_failure, read_local_text, write_local_text,
 };
-use crate::shared::{
-    ClosableTabTitle, HostMark, close_tab_items, confirm_danger, soft_tag, tab_bar_suffix,
-};
+use crate::shared::{HostMark, confirm_danger, soft_tag};
 
 /// Where an editor reads and writes its file. A remote file goes through
 /// the SFTP tab that opened it, over that tab's connection; a local one
@@ -47,10 +40,7 @@ pub enum EditorSource {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditorPanelEvent {
-    Activated(EditorId),
-    Closed(EditorId),
-    /// What the window's status line shows for this tab changed: the
-    /// cursor, or whether there are changes.
+    /// The cursor moved, or whether there are changes did.
     Changed(EditorId),
     /// The file was written; panes showing its folder read it again.
     Saved(EditorId),
@@ -65,7 +55,7 @@ enum Phase {
     Reloading,
 }
 
-/// A center tab that edits one text file.
+/// An editor window that edits one text file.
 pub struct EditorPanel {
     id: EditorId,
     source: EditorSource,
@@ -79,13 +69,12 @@ pub struct EditorPanel {
     stamp: Option<FileStamp>,
     dirty: bool,
     phase: Phase,
-    /// Close the tab once the save under way succeeds (保存 when closing).
+    /// Close the window once the save under way succeeds (保存 when closing).
     close_after_save: bool,
     cursor: Position,
     /// The workspace's focus handle, which commands from dialogs and
     /// buttons are dispatched on.
     dispatch: FocusHandle,
-    tab_group: Option<WeakEntity<TabGroup>>,
     _task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -139,7 +128,6 @@ impl EditorPanel {
             close_after_save: false,
             cursor: Position::default(),
             dispatch,
-            tab_group: None,
             _task: None,
             _subscriptions: subscriptions,
         }
@@ -148,7 +136,7 @@ impl EditorPanel {
     pub fn id(&self) -> EditorId {
         self.id
     }
-    /// The file this tab edits, to find it when the file is opened again.
+    /// The file this window edits, to find it when the file is opened again.
     pub fn key(&self) -> EditorKey {
         match (&self.source, &self.location) {
             (EditorSource::Remote { host, .. }, FileLocation::Remote(path)) => {
@@ -182,9 +170,6 @@ impl EditorPanel {
     }
     pub fn state(&self) -> &Entity<EditorState> {
         &self.state
-    }
-    pub fn tab_group(&self) -> Option<WeakEntity<TabGroup>> {
-        self.tab_group.clone()
     }
     pub fn contains_focus(&self, window: &Window, cx: &App) -> bool {
         self.state
@@ -233,8 +218,8 @@ impl EditorPanel {
                 }
             }
             EditorCommand::ReloadConfirmed => self.reload(window, cx),
-            // The workspace closes the tab.
-            EditorCommand::CloseConfirmed => {}
+            // The workspace closes the window.
+            EditorCommand::Close | EditorCommand::CloseConfirmed => {}
             EditorCommand::CopyPath => {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.location.path()))
             }
@@ -441,8 +426,8 @@ impl EditorPanel {
         cx.notify();
     }
 
-    /// Ask what to do with the changes before the tab closes: save them,
-    /// throw them away, or keep the tab.
+    /// Ask what to do with the changes before the window closes: save
+    /// them, throw them away, or keep the window.
     pub fn confirm_close(&self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name();
         let dispatch = self.dispatch.clone();
@@ -606,7 +591,6 @@ fn send(dispatch: &FocusHandle, action: &EditorAction, window: &mut Window, cx: 
     });
 }
 
-impl EventEmitter<PanelEvent> for EditorPanel {}
 impl EventEmitter<EditorPanelEvent> for EditorPanel {}
 
 impl Focusable for EditorPanel {
@@ -615,106 +599,46 @@ impl Focusable for EditorPanel {
     }
 }
 
-impl BasePanel for EditorPanel {
-    fn panel_name(&self) -> &'static str {
-        "EditorPanel"
-    }
-
-    /// Closing goes through `CloseEditor`, which asks about changes; see
-    /// `ClosableTabTitle`.
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-
-    fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if active {
-            let focus = self.state.read(cx).focus_handle(cx);
-            window.focus(&focus, cx);
-            cx.emit(EditorPanelEvent::Activated(self.id));
-        }
-    }
-
-    fn on_added_to(&mut self, group: WeakEntity<TabGroup>, _: &mut Window, _: &mut Context<Self>) {
-        self.tab_group = Some(group);
-    }
-
-    fn on_removed(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.tab_group = None;
-        self._task = None;
-        cx.emit(EditorPanelEvent::Closed(self.id));
-    }
-}
-
-impl Panel for EditorPanel {
-    fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (id, group, panel) = (self.id, self.tab_group.clone(), cx.entity_id());
-        ClosableTabTitle::new(
-            ("editor-tab", id.0),
-            Icon::new(CatalogIcon::FileText).small(),
-            self.name(),
-        )
-        .modified(self.dirty)
-        .closable(("close-editor", id.0), Box::new(CloseEditor(id)))
-        .listed(CenterTab::Editor(id), panel)
-        .context_menu(move |menu, _, cx| tab_menu(menu, id, group.clone(), panel, cx))
-    }
-
-    /// The list of the tabs that do not fit, when some do not.
-    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), None, cx)
-    }
-
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PopupMenu {
-        tab_menu(menu, self.id, self.tab_group.clone(), cx.entity_id(), cx)
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-}
-
-/// The commands of an editor tab, shared by its context menu and the tab
-/// bar's 「…」 menu.
-fn tab_menu(
-    menu: PopupMenu,
-    id: EditorId,
-    group: Option<WeakEntity<TabGroup>>,
-    panel: EntityId,
-    cx: &App,
-) -> PopupMenu {
-    let action = |command| Box::new(EditorAction::new(id, command));
-    let menu = menu
-        .menu_with_icon(
-            t!("common.save"),
-            Icon::new(CatalogIcon::Save),
-            action(EditorCommand::Save),
-        )
-        .menu_with_icon(
-            t!("editor.command.reload"),
-            Icon::new(CatalogIcon::RefreshCw),
-            action(EditorCommand::Reload),
-        )
-        .menu(
-            t!("editor.command.copy_path"),
-            action(EditorCommand::CopyPath),
-        )
-        .separator();
-    close_tab_items(menu, CenterTab::Editor(id), group, panel, cx)
-}
-
 impl Render for EditorPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let id = self.id;
+        let title: SharedString = if self.dirty {
+            format!("● {}", self.name()).into()
+        } else {
+            self.name().into()
+        };
+        let (dispatch, close) = (
+            self.dispatch.clone(),
+            EditorAction::new(id, EditorCommand::Close),
+        );
         v_flex()
             .id(("editor", id.0))
             .test_support()
             .key_context(EDITOR_CONTEXT)
             .size_full()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(crate::app_lock::activity_tracker(cx))
+            // Frameless window, like settings: its own title bar carries
+            // drag, minimize, maximize and close. Closing asks about
+            // changes first, through the workspace.
+            .child(
+                div().border_b_1().border_color(cx.theme().border).child(
+                    TitleBar::new()
+                        .on_close_window(move |_, window, cx| send(&dispatch, &close, window, cx))
+                        .child(
+                            div()
+                                .id(("editor-title", id.0))
+                                .test_support()
+                                .aria_label(title.clone())
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(title),
+                        ),
+                ),
+            )
             .child(self.render_toolbar(cx))
             .child(
                 div()
@@ -735,6 +659,32 @@ impl Render for EditorPanel {
                             )
                             .readonly(self.phase == Phase::Reloading)
                             .aria_label(t!("editor.text_label", name = self.name())),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_shrink_0()
+                    .justify_end()
+                    .gap_3()
+                    .px_2()
+                    .py_1()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        div()
+                            .id("status-editor-cursor")
+                            .test_support()
+                            .aria_label(self.cursor_label())
+                            .child(self.cursor_label()),
+                    )
+                    .child(
+                        div()
+                            .id("status-editor-format")
+                            .test_support()
+                            .aria_label(self.format_label())
+                            .child(self.format_label()),
                     ),
             )
     }

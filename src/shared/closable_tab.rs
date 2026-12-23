@@ -12,7 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::tab_list::TabStrip;
-use crate::app::{CenterTab, ToggleHostPanel};
+use crate::app::CenterTab;
 use crate::host::ConnectionState;
 use crate::i18n::t;
 
@@ -27,9 +27,9 @@ type MenuBuilder = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) ->
 /// workspace wants every tab closable (an empty center shows the recent
 /// hosts instead) and removes the panel from the dock itself.
 ///
-/// Double-clicking the title shows or hides the host sidebar, the way a
-/// double click on an editor tab gives it the room elsewhere. A middle click
-/// on a closable one closes it, as browsers and Windows Terminal do (#65).
+/// Double-clicking the title closes the tab, through the same action as
+/// its ×, so every confirmation still asks. A middle click does the same,
+/// as browsers and Windows Terminal do (#65).
 ///
 /// The context menu and the clicks hang on the title rather than on
 /// the dock's `Tab`, which the application does not render. The tab's own
@@ -122,6 +122,7 @@ impl RenderOnce for ClosableTabTitle {
             .connection_state
             .is_some_and(|state| !state.is_connected());
         let middle_close = self.close.as_ref().map(|(_, action)| action.boxed_clone());
+        let double_close = self.close.as_ref().map(|(_, action)| action.boxed_clone());
         let row = h_flex()
             .id("title")
             .gap_1()
@@ -185,11 +186,15 @@ impl RenderOnce for ClosableTabTitle {
                     .size_full(),
                 )
             })
-            // The first click selects the tab as usual.
-            .on_click(|event, window, cx| {
-                if event.click_count() == 2 {
-                    window.dispatch_action(Box::new(ToggleHostPanel), cx);
-                }
+            // The first click selects the tab as usual; the second of a
+            // double click closes it, through the × action.
+            .when_some(double_close, |title, action| {
+                title.on_click(move |event, window, cx| {
+                    if event.click_count() == 2 {
+                        cx.stop_propagation();
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    }
+                })
             })
             .when_some(middle_close, |title, action| {
                 title.on_aux_click(move |event, window, cx| {

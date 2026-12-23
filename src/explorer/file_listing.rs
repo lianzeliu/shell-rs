@@ -110,12 +110,12 @@ fn columns(side: PaneSide) -> Vec<Column> {
             name_column(px(260.)),
             column("size", 100.),
             column("type", 100.),
-            column("modified", 150.),
+            column("modified", 152.),
         ],
         PaneSide::Remote => vec![
             name_column(px(240.)),
             column("size", 100.),
-            column("modified", 150.),
+            column("modified", 152.),
             column("rights", 96.),
             column("owner", 80.),
         ],
@@ -154,13 +154,17 @@ impl FileListing {
     /// that tab's host, not this one.
     pub(super) fn set_compact(&mut self) {
         self.compact = true;
+        // The modified column keeps room for the whole stamp
+        // (`2026/12/3 17:05:53`, seconds and all) plus its sort arrow;
+        // the name column gives way and ellipsizes instead.
         self.columns = vec![
-            name_column(px(150.)),
+            name_column(px(108.)),
             Column::new("size", column_title("size"))
                 .width(px(72.))
                 .sortable(),
             Column::new("modified", column_title("modified"))
-                .width(px(110.))
+                .width(px(152.))
+                .min_width(px(152.))
                 .sortable(),
         ];
         self.sort = None;

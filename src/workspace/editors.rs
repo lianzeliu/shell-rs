@@ -1,15 +1,15 @@
-//! The workspace's part in editing files: opening an editor tab for a file
-//! an SFTP tab read, showing the one already open instead of a second,
-//! closing them, and what has to be asked first when changes would be lost.
+//! The workspace's part in editing files: opening an editor window for a
+//! file an SFTP tab read, bringing the one already open forward instead of
+//! a second, closing them, and what has to be asked first when changes
+//! would be lost.
 
 use std::rc::Rc;
 
-use gpui_kit::component::dock::{DockPlacement, panel_handle};
+use gpui_kit::component::{Root, TitleBar, WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use super::Workspace;
 use super::closing::Ask;
-use super::front::follow_focus;
 use crate::analytics::Counter;
 use crate::app::{CenterTab, CloseEditor, EditorAction, EditorCommand, EditorShortcut};
 use crate::editor::{EditorId, EditorKey, EditorPanel, EditorPanelEvent, EditorSource};
@@ -19,9 +19,14 @@ use crate::sftp::TextFile;
 use crate::shared::confirm_danger;
 
 impl Workspace {
-    /// The editor of one tab, for tests and the status line.
+    /// The editor of one window, for tests.
     pub fn editor(&self, id: EditorId) -> Option<&Entity<EditorPanel>> {
         self.editors.get(&id)
+    }
+
+    /// The window an editor shows in, for tests.
+    pub fn editor_window(&self, id: EditorId) -> Option<WindowHandle<Root>> {
+        self.editor_windows.get(&id).copied()
     }
 
     /// The editor already open for a file of an SFTP tab's host.
@@ -44,21 +49,36 @@ impl Workspace {
             .cloned()
     }
 
-    /// Bring an editor's tab to the front, with focus in its text.
+    /// Bring an editor's window to the front, with focus in its text.
+    /// `false` when its window is gone (the app locked since), so the
+    /// caller can open it again.
     pub(super) fn show_editor(
-        &self,
+        &mut self,
         editor: &Entity<EditorPanel>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let group = editor.read(cx).tab_group();
-        self.activate_tab(group, editor.entity_id(), window, cx);
-        let focus = editor.read(cx).state().read(cx).focus_handle(cx);
-        window.focus(&focus, cx);
+    ) -> bool {
+        let id = editor.read(cx).id();
+        let Some(handle) = self.editor_windows.get(&id).copied() else {
+            return false;
+        };
+        let editor = editor.clone();
+        let shown = handle
+            .update(cx, |_, window, cx| {
+                window.activate_window();
+                let focus = editor.read(cx).state().read(cx).focus_handle(cx);
+                window.focus(&focus, cx);
+            })
+            .is_ok();
+        if !shown {
+            self.editor_windows.remove(&id);
+            self.open_editor_window(editor, window, cx);
+        }
+        true
     }
 
-    /// A new editor tab for a file an SFTP tab has read, or the tab already
-    /// open for it (it was opened again while being read).
+    /// A new editor window for a file an SFTP tab has read, or the one
+    /// already open for it (it was opened again while being read).
     pub(super) fn open_editor(
         &mut self,
         explorer: ExplorerId,
@@ -69,6 +89,9 @@ impl Workspace {
     ) {
         if let Some(editor) = self.editor_for_location(explorer, &location, cx) {
             self.show_editor(&editor, window, cx);
+            return;
+        }
+        if crate::app_lock::is_locked(cx) {
             return;
         }
         let Some(panel) = self.explorers.get(&explorer) else {
@@ -108,19 +131,82 @@ impl Workspace {
             cx.new(|cx| EditorPanel::new(id, source, location, file, dispatch, window, cx));
         let subscription = cx.subscribe_in(&editor, window, Self::on_editor_event);
         self._subscriptions.push(subscription);
-        let focus = editor.read(cx).focus_handle(cx);
-        self._subscriptions
-            .push(follow_focus(CenterTab::Editor(id), &focus, window, cx));
         self.editors.insert(id, editor.clone());
-        self.dock_area.update(cx, |area, cx| {
-            area.add_panel_view(
-                panel_handle(editor),
-                DockPlacement::Center,
-                None,
-                window,
-                cx,
-            );
+        self.open_editor_window(editor, window, cx);
+    }
+
+    /// Show an editor in its own window, as settings show in theirs:
+    /// frameless, titled with the file name, closing through the same
+    /// question as the × would ask. One window per editor; a file opened
+    /// again brings its window forward (see `show_editor`).
+    pub(super) fn open_editor_window(
+        &mut self,
+        editor: Entity<EditorPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = editor.read(cx).id();
+        if self.editor_windows.contains_key(&id) {
+            self.show_editor(&editor, window, cx);
+            return;
+        }
+        // Window geometry is a platform boundary; `px` is the API's unit.
+        // Centered on the main window, cascading a little per editor.
+        let size = gpui_kit::size(px(920.), px(640.));
+        let step = px(28. * (self.editor_windows.len() % 6) as f32);
+        let origin =
+            window.bounds().center() - point(size.width / 2., size.height / 2.) + point(step, step);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin, size })),
+            display_id: window.display(cx).map(|display| display.id()),
+            window_min_size: Some(gpui_kit::size(px(560.), px(400.))),
+            app_id: Some(crate::app::DESKTOP_APP_ID.into()),
+            window_decorations: crate::app::SystemTitleBar::get(cx).decorations(),
+            ..TitleBar::window_options()
+        };
+        let workspace = cx.weak_entity();
+        let opened = cx.open_window(options, |window, cx| {
+            window.set_window_title(&editor.read(cx).name());
+            // The system's close (the × on Windows, Alt+F4) asks about
+            // changes first, as the title bar's own close does on Linux.
+            let workspace = workspace.clone();
+            window.on_window_should_close(cx, move |window, cx| {
+                let _ = workspace.update(cx, |this, cx| {
+                    this.on_close_editor(&CloseEditor(id), window, cx)
+                });
+                false
+            });
+            window.activate_window();
+            let focus = editor.read(cx).state().read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+            cx.new(|cx| Root::new(editor, window, cx))
         });
+        match opened {
+            Ok(handle) => {
+                self.editor_windows.insert(id, handle);
+            }
+            Err(error) => {
+                self.editors.remove(&id);
+                window.push_notification(Notification::error(error.to_string()), cx);
+            }
+        }
+    }
+
+    /// Close every editor window without losing the editors: the app is
+    /// locking, as it closes the settings window. Unlocking opens them
+    /// again (see `reopen_editor_windows`).
+    pub(super) fn close_editor_windows(&mut self, cx: &mut Context<Self>) {
+        for (_, handle) in self.editor_windows.drain() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    }
+
+    /// Open the editor windows again after unlocking.
+    pub(super) fn reopen_editor_windows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editors: Vec<_> = self.editors.values().cloned().collect();
+        for editor in editors {
+            self.open_editor_window(editor, window, cx);
+        }
     }
 
     fn on_editor_event(
@@ -131,22 +217,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            EditorPanelEvent::Activated(id) => {
-                self.set_active_tab(Some(CenterTab::Editor(*id)), window, cx);
-                cx.notify();
-            }
-            EditorPanelEvent::Closed(id) => {
-                self.editors.remove(id);
-                if self.active_tab == Some(CenterTab::Editor(*id)) {
-                    self.set_active_tab(None, window, cx);
-                }
-                cx.notify();
-            }
-            EditorPanelEvent::Changed(id) => {
-                if self.active_tab == Some(CenterTab::Editor(*id)) {
-                    cx.notify();
-                }
-            }
+            EditorPanelEvent::Changed(_) => cx.notify(),
             // The panes that show the file's folder show its new size and
             // time: for a remote file the SFTP tabs of its host, for a
             // local one every SFTP tab.
@@ -182,7 +253,16 @@ impl Workspace {
         };
         if editor.read(cx).is_dirty() {
             self.show_editor(&editor, window, cx);
-            editor.update(cx, |editor, cx| editor.confirm_close(window, cx));
+            // The question belongs to the editor's window, wherever the
+            // close was asked from.
+            match self.editor_windows.get(&action.0).copied() {
+                Some(handle) if handle.window_id() != window.window_handle().window_id() => {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        editor.update(cx, |editor, cx| editor.confirm_close(window, cx))
+                    });
+                }
+                _ => editor.update(cx, |editor, cx| editor.confirm_close(window, cx)),
+            }
         } else {
             self.remove_editor(action.0, window, cx);
         }
@@ -194,7 +274,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if action.command() == EditorCommand::CloseConfirmed {
+        if action.command() == EditorCommand::Close {
+            self.on_close_editor(&CloseEditor(action.editor()), window, cx);
+        } else if action.command() == EditorCommand::CloseConfirmed {
             self.remove_editor(action.editor(), window, cx);
         } else if let Some(editor) = self.editors.get(&action.editor()).cloned() {
             editor.update(cx, |editor, cx| {
@@ -215,21 +297,31 @@ impl Workspace {
             .find(|editor| editor.read(cx).contains_focus(window, cx))
             .cloned();
         if let Some(editor) = focused {
-            editor.update(cx, |editor, cx| editor.execute(action.0, window, cx));
+            if action.0 == EditorCommand::Close {
+                let id = editor.read(cx).id();
+                self.on_close_editor(&CloseEditor(id), window, cx);
+            } else {
+                editor.update(cx, |editor, cx| editor.execute(action.0, window, cx));
+            }
         }
     }
 
-    /// Close an editor tab without asking.
+    /// Close an editor and its window without asking.
     pub(super) fn remove_editor(
         &mut self,
         id: EditorId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(editor) = self.editors.get(&id).cloned() {
-            self.dock_area
-                .update(cx, |area, cx| area.remove_panel(editor, window, cx));
+        self.editors.remove(&id);
+        if let Some(handle) = self.editor_windows.remove(&id) {
+            if handle.window_id() == window.window_handle().window_id() {
+                window.remove_window();
+            } else {
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            }
         }
+        cx.notify();
     }
 
     /// The editors of remote files read and written through an SFTP tab.
@@ -289,7 +381,6 @@ impl Workspace {
         let mut explorers = Vec::new();
         for tab in &tabs {
             match tab {
-                CenterTab::Editor(id) => editors.push(*id),
                 CenterTab::Explorer(id) => {
                     editors.extend(self.editors_of(*id, cx));
                     explorers.push(*id);

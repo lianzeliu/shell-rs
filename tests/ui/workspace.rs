@@ -491,38 +491,50 @@ fn both_tabs_of_one_host_stay_closable(cx: &mut TestAppContext) {
     });
 }
 
-/// The layout is fixed: the host list stays in the right sidebar, and
-/// double-clicking a tab's title does not hide it.
+/// Double-clicking a tab's title closes it, through the same action as
+/// its ×; a single click only switches to it.
 #[gpui_kit::test]
-async fn double_clicking_a_tab_keeps_the_host_sidebar(cx: &mut TestAppContext) {
+async fn double_clicking_a_tab_closes_it(cx: &mut TestAppContext) {
     let (handle, _workspace) = open_workspace(cx);
     cx.run_until_parked();
-    let sidebar_shown = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window
-                .try_find("host-search")
-                .is_some_and(|search| search.visible())
-        })
-        .unwrap()
-    };
-    assert!(sidebar_shown(cx));
-    for _ in 0..2 {
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.double_click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        assert!(sidebar_shown(cx));
-    }
+    // A single click switches, and closes nothing.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click(("terminal-tab", INITIAL_STAGING_TERMINAL), cx);
     })
     .unwrap();
     cx.run_until_parked();
-    assert!(sidebar_shown(cx));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window
+                .find(("terminal-tab", INITIAL_WEB_TERMINAL))
+                .visible()
+        );
+        window.double_click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window
+                .try_find(("terminal-tab", INITIAL_WEB_TERMINAL))
+                .is_none()
+        );
+        assert!(
+            window
+                .find(("terminal-tab", INITIAL_STAGING_TERMINAL))
+                .visible()
+        );
+        // The host list stays in the right sidebar.
+        assert!(
+            window
+                .try_find("host-search")
+                .is_some_and(|search| search.visible())
+        );
+    })
+    .unwrap();
 }
 
 /// The sidebars are there on every launch, whatever an older settings

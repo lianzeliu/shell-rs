@@ -1048,6 +1048,17 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
         // The 设置 window closes the same way.
         KeyBinding::new("escape", CloseSettings, Some(SETTINGS_CONTEXT)),
         KeyBinding::new(primary!("w"), CloseSettings, Some(SETTINGS_CONTEXT)),
+        // The editor window closes the same way, asking about changes.
+        KeyBinding::new(
+            "escape",
+            EditorShortcut(EditorCommand::Close),
+            Some(EDITOR_CONTEXT),
+        ),
+        KeyBinding::new(
+            primary!("w"),
+            EditorShortcut(EditorCommand::Close),
+            Some(EDITOR_CONTEXT),
+        ),
     ];
     bindings.extend(terminal_key_bindings());
     bindings.extend(file_list_key_bindings());

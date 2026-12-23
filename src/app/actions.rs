@@ -706,7 +706,6 @@ pub enum CenterTab {
     LocalTerminal(LocalTerminalId),
     /// There is at most one settings tab.
     Settings,
-    Editor(EditorId),
     /// 状态; there is at most one.
     Status,
 }
@@ -1164,6 +1163,8 @@ pub enum EditorCommand {
     SaveAndClose,
     /// 放弃修改 in the close question: close without saving.
     CloseConfirmed,
+    /// Esc / Ctrl+W in the editor window: close it, asking about changes.
+    Close,
     CopyPath,
 }
 

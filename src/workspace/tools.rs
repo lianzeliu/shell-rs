@@ -274,7 +274,6 @@ impl Workspace {
         let id = match self.active_tab? {
             CenterTab::Terminal(id) => self.terminals.get(&id)?.read(cx).host_id(),
             CenterTab::Explorer(id) => self.explorers.get(&id)?.read(cx).host_id(),
-            CenterTab::Editor(id) => self.editors.get(&id)?.read(cx).host_id()?,
             CenterTab::LocalTerminal(_) | CenterTab::Settings | CenterTab::Status => return None,
         };
         self.store.read(cx).saved_host(id).map(|host| host.id)
@@ -883,12 +882,6 @@ impl Workspace {
                 self.explorers
                     .get(&id)
                     .and_then(|panel| self.terminal_of_host(panel.read(cx).host_id(), cx)),
-            ),
-            Some(CenterTab::Editor(id)) => FrontTab::HostFiles(
-                self.editors
-                    .get(&id)
-                    .and_then(|editor| editor.read(cx).host_id())
-                    .and_then(|host| self.terminal_of_host(host, cx)),
             ),
             _ => FrontTab::Other,
         };

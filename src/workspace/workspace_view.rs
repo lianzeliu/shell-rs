@@ -271,8 +271,11 @@ pub struct Workspace {
     /// Dispatch target for the title bar and start page: actions sent to it
     /// reach the workspace handlers whatever is focused.
     pub(super) focus_handle: FocusHandle,
-    /// Editor tabs, one per file.
+    /// Editors, one per file, each in its own window.
     pub(super) editors: HashMap<EditorId, Entity<EditorPanel>>,
+    /// The window each editor shows in, while it is open. Locking closes
+    /// the windows and keeps the editors; unlocking opens them again.
+    pub(super) editor_windows: HashMap<EditorId, WindowHandle<Root>>,
     pub(super) next_editor_id: u64,
     /// When each terminal last notified, of each kind, keyed by
     /// `notices::notice_tag` and the kind.
@@ -796,6 +799,7 @@ impl Workspace {
             Self::watch_idle_lock(lock.clone(), window, cx);
             subscriptions.push(cx.observe_in(&lock, window, |this, _, window, cx| {
                 if !crate::app_lock::is_locked(cx) {
+                    this.reopen_editor_windows(window, cx);
                     for link in std::mem::take(&mut this.locked_links) {
                         this.open_link(link, window, cx);
                     }
@@ -854,6 +858,7 @@ impl Workspace {
             active_prompt: None,
             focus_handle,
             editors: HashMap::new(),
+            editor_windows: HashMap::new(),
             next_editor_id: 1,
             notice_times: HashMap::new(),
             sidebar_widths: launch_settings.sidebar_widths,
@@ -1130,10 +1135,6 @@ impl Workspace {
                 .map(|panel| panel.read(cx).focus_handle(cx)),
             // Settings live in their own window, never a center tab.
             CenterTab::Settings => None,
-            CenterTab::Editor(id) => self
-                .editors
-                .get(&id)
-                .map(|panel| panel.read(cx).focus_handle(cx)),
             CenterTab::Status => self
                 .status_tab
                 .as_ref()
@@ -2260,10 +2261,6 @@ impl Workspace {
             }
             // Settings live in their own window, never a center tab.
             CenterTab::Settings => return None,
-            CenterTab::Editor(id) => {
-                let panel = self.editors.get(&id)?;
-                (panel.read(cx).tab_group(), panel.entity_id())
-            }
             CenterTab::Status => {
                 let panel = self.status_tab.as_ref()?;
                 (panel.read(cx).tab_group(), panel.entity_id())
@@ -2290,12 +2287,6 @@ impl Workspace {
                     .iter()
                     .find(|(_, entity)| is(entity.entity_id()))
                     .map(|(id, _)| CenterTab::LocalTerminal(*id))
-            })
-            .or_else(|| {
-                self.editors
-                    .iter()
-                    .find(|(_, entity)| is(entity.entity_id()))
-                    .map(|(id, _)| CenterTab::Editor(*id))
             })
             .or_else(|| {
                 self.status_tab
@@ -2453,10 +2444,7 @@ impl Workspace {
             CenterTab::LocalTerminal(id) => {
                 Some(self.local_terminals.get(&id)?.read(cx).terminal().clone())
             }
-            CenterTab::Explorer(_)
-            | CenterTab::Settings
-            | CenterTab::Editor(_)
-            | CenterTab::Status => None,
+            CenterTab::Explorer(_) | CenterTab::Settings | CenterTab::Status => None,
         }
     }
 
@@ -3465,28 +3453,6 @@ impl Render for Workspace {
                 Some(panel) => {
                     let panel = panel.read(cx);
                     WorkspaceStatus::Explorer(Some(panel.host().clone()), panel.status(cx))
-                }
-                None => WorkspaceStatus::Host(None, None),
-            },
-            // An editor of a remote file tells the connection of the SFTP
-            // tab its saves go through.
-            Some(CenterTab::Editor(id)) => match self.editors.get(&id) {
-                Some(editor) => {
-                    let editor = editor.read(cx);
-                    let remote = editor.explorer_id().map(|explorer| {
-                        let panel = self.explorers.get(&explorer).map(|panel| panel.read(cx));
-                        (
-                            panel.map(|panel| panel.host().clone()),
-                            panel.map_or(ConnectionState::Disconnected, |panel| {
-                                panel.connection_state()
-                            }),
-                        )
-                    });
-                    WorkspaceStatus::Editor {
-                        remote,
-                        cursor: editor.cursor_label(),
-                        format: editor.format_label(),
-                    }
                 }
                 None => WorkspaceStatus::Host(None, None),
             },

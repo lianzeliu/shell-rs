@@ -24,14 +24,6 @@ pub enum WorkspaceStatus {
     Local(TerminalStatus),
     /// An SFTP tab: its own connection and what went wrong in it.
     Explorer(Option<Host>, ExplorerStatus),
-    /// An editor: the connection of the SFTP tab a remote file goes through
-    /// (none for a local file), then where the cursor is and how the file
-    /// is encoded.
-    Editor {
-        remote: Option<(Option<Host>, ConnectionState)>,
-        cursor: String,
-        format: String,
-    },
 }
 
 /// The icon for a connection state; a dropped one, like a problem, in red.
@@ -109,42 +101,12 @@ impl RenderOnce for WorkspaceStatusBar {
         // Red when something is wrong: a dropped connection, or an SFTP
         // tab's directory that could not be read.
         let mut alarming = false;
-        // The right side: an editor tells its cursor and encoding instead
-        // of the terminal's.
-        let mut editor = None;
         let (text, icon, address, terminal): (
             SharedString,
             Icon,
             Option<String>,
             Option<TerminalStatus>,
         ) = match self.status {
-            WorkspaceStatus::Editor {
-                remote,
-                cursor,
-                format,
-            } => {
-                editor = Some((cursor, format));
-                match remote {
-                    Some((host, state)) => {
-                        alarming = state == ConnectionState::Disconnected;
-                        let name = host
-                            .as_ref()
-                            .map_or_else(|| "SFTP".into(), |host| host.name.clone());
-                        (
-                            connection_text(state, &name),
-                            state_icon(state, cx),
-                            host.map(|host| host.endpoint()),
-                            None,
-                        )
-                    }
-                    None => (
-                        t!("workspace.status.local_file"),
-                        Icon::new(CatalogIcon::Laptop).text_color(muted),
-                        None,
-                        None,
-                    ),
-                }
-            }
             WorkspaceStatus::Host(active, terminal) => match active {
                 Some((host, state)) => {
                     alarming = state == ConnectionState::Disconnected;
@@ -284,28 +246,9 @@ impl RenderOnce for WorkspaceStatusBar {
                 )
                 .right(Separator::vertical())
             })
-            .map(|bar| match editor {
-                Some((cursor, format)) => bar
-                    .right(
-                        div()
-                            .id("status-editor-cursor")
-                            .test_support()
-                            .aria_label(cursor.clone())
-                            .child(cursor),
-                    )
-                    .right(Separator::vertical())
-                    .right(
-                        div()
-                            .id("status-editor-format")
-                            .test_support()
-                            .aria_label(format.clone())
-                            .child(format),
-                    ),
-                None => bar
-                    .right(t!("workspace.status.encoding"))
-                    .right(Separator::vertical())
-                    .right(t!("workspace.status.terminal_type")),
-            })
+            .right(t!("workspace.status.encoding"))
+            .right(Separator::vertical())
+            .right(t!("workspace.status.terminal_type"))
             .when_some(terminal, |bar, terminal| {
                 let (columns, rows) = (terminal.columns(), terminal.rows());
                 let size = format!("{columns}×{rows}");
