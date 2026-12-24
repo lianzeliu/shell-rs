@@ -201,19 +201,17 @@ impl Default for FileSidebarSettings {
 /// 设置 always shows, as the way back here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleBarButton {
-    QuickConnect,
     TemporaryConnection,
     Theme,
 }
 
 impl TitleBarButton {
     /// In the title bar's order, all on the right.
-    pub const ALL: [Self; 3] = [Self::QuickConnect, Self::TemporaryConnection, Self::Theme];
+    pub const ALL: [Self; 2] = [Self::TemporaryConnection, Self::Theme];
 
     /// Its name in `settings.json`, which a release can't change.
     pub fn key(self) -> &'static str {
         match self {
-            Self::QuickConnect => "quick-connect",
             Self::TemporaryConnection => "temporary-connection",
             Self::Theme => "theme",
         }
@@ -1155,18 +1153,18 @@ mod tests {
         assert!(settings.title_bar.is_default());
 
         let mut buttons = TitleBarButtons::default();
-        buttons.set(TitleBarButton::QuickConnect, false);
+        buttons.set(TitleBarButton::Theme, false);
         buttons.set(TitleBarButton::TemporaryConnection, false);
         buttons.set(TitleBarButton::TemporaryConnection, false);
-        assert!(!buttons.shows(TitleBarButton::QuickConnect));
+        assert!(!buttons.shows(TitleBarButton::Theme));
         assert!(!buttons.shows(TitleBarButton::TemporaryConnection));
         assert!(buttons.shows(TitleBarButton::Theme));
         assert_eq!(
             serde_json::to_value(&buttons).unwrap(),
-            serde_json::json!({"hidden": ["quick-connect", "temporary-connection"]})
+            serde_json::json!({"hidden": ["theme", "temporary-connection"]})
         );
-        buttons.set(TitleBarButton::QuickConnect, true);
-        assert!(buttons.shows(TitleBarButton::QuickConnect));
+        buttons.set(TitleBarButton::Theme, true);
+        assert!(buttons.shows(TitleBarButton::Theme));
 
         // A key it doesn't know is kept, a value that is no name dropped,
         // and the rest of the settings read as ever.

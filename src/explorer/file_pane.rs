@@ -1151,18 +1151,19 @@ impl Render for FilePane {
             let color = if disabled { muted } else { foreground };
             Button::new(id)
                 .ghost()
-                .h(rems(3.25))
+                .h(rems(2.5))
                 .flex_1()
                 .min_w_0()
                 .px_0()
+                .py_0()
                 .accessibility_label(tip.clone())
                 .tooltip_with_action(tip, &shortcut, Some(context))
                 .disabled(disabled)
                 .child(
                     v_flex()
                         .items_center()
-                        .gap_0p5()
-                        .child(icon.large().text_color(color))
+                        .gap_0()
+                        .child(icon.text_color(color))
                         .child(div().text_xs().text_color(color).child(label)),
                 )
                 .on_click(move |_, window, cx| {
@@ -1176,7 +1177,7 @@ impl Render for FilePane {
         // A hairline between navigation items.
         let nav_sep = || {
             div()
-                .h(rems(1.75))
+                .h(rems(1.25))
                 .flex_shrink_0()
                 .border_l_1()
                 .border_color(border)
@@ -1204,7 +1205,7 @@ impl Render for FilePane {
         let frame = |row: Div| {
             div()
                 .px_2()
-                .py_1()
+                .py_0p5()
                 .border_b_1()
                 .border_color(cx.theme().border)
                 .child(row)
@@ -1219,7 +1220,7 @@ impl Render for FilePane {
         // 打开目录/书签 its manual-entry button, so neither needs an
         // item of its own. File operations live on the right-click
         // menu, not in a row of their own.
-        let navigation = toolbar(rems(3.25))
+        let navigation = toolbar(rems(2.5))
             .gap_0()
             .flex_nowrap()
             // `Select` fills its parent (`size_full`), so it needs a sized
@@ -1293,7 +1294,7 @@ impl Render for FilePane {
                 };
                 Button::new("hidden-files")
                     .ghost()
-                    .h(rems(3.25))
+                    .h(rems(2.5))
                     .flex_1()
                     .min_w_0()
                     .px_0()
@@ -1304,14 +1305,13 @@ impl Render for FilePane {
                     .child(
                         v_flex()
                             .items_center()
-                            .gap_0p5()
+                            .gap_0()
                             .child(
                                 Icon::new(if state.show_hidden {
                                     CatalogIcon::Eye
                                 } else {
                                     CatalogIcon::EyeOff
                                 })
-                                .large()
                                 .text_color(color),
                             )
                             .child(
@@ -1428,57 +1428,62 @@ impl Render for FilePane {
             );
         }
         let add_dispatch = self.dispatch.clone();
-        let favorites = div().px_2().py_1().border_b_1().border_color(border).child(
-            h_flex()
-                .id(("favorites", u64::from(remote)))
-                .test_support()
-                .aria_label(t!("explorer.favorites.bar"))
-                .h(rems(2.25))
-                .items_center()
-                .gap_1()
-                .px_2()
-                .rounded_lg()
-                .border_1()
-                .border_color(border)
-                .bg(cx.theme().muted.opacity(0.45))
-                .child(
-                    Icon::new(CatalogIcon::Star)
-                        .small()
-                        .flex_shrink_0()
-                        .text_color(cx.theme().warning),
-                )
-                .child(
-                    h_flex()
-                        .id(("favorite-chips", u64::from(remote)))
-                        .flex_1()
-                        .min_w_0()
-                        .items_center()
-                        .gap_1()
-                        .overflow_x_scroll()
-                        .children(chips),
-                )
-                .child(
-                    Button::new("favorite-add")
-                        .small()
-                        .ghost()
-                        .rounded_full()
-                        .flex_shrink_0()
-                        .icon(Icon::new(IconName::Plus))
-                        .accessibility_label(t!("explorer.favorites.add"))
-                        .tooltip(t!("explorer.favorites.add"))
-                        .disabled(!navigable || current_bookmarked)
-                        .on_click(move |_, window, cx| {
-                            add_dispatch.dispatch_explorer_action(
-                                &ExplorerAction::new(
-                                    sid,
-                                    ExplorerCommand::AddBookmark { remote, path: None },
-                                ),
-                                window,
-                                cx,
-                            )
-                        }),
-                ),
-        );
+        let favorites = div()
+            .px_2()
+            .py_0p5()
+            .border_b_1()
+            .border_color(border)
+            .child(
+                h_flex()
+                    .id(("favorites", u64::from(remote)))
+                    .test_support()
+                    .aria_label(t!("explorer.favorites.bar"))
+                    .h(rems(1.75))
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(border)
+                    .bg(cx.theme().muted.opacity(0.45))
+                    .child(
+                        Icon::new(CatalogIcon::Star)
+                            .small()
+                            .flex_shrink_0()
+                            .text_color(cx.theme().warning),
+                    )
+                    .child(
+                        h_flex()
+                            .id(("favorite-chips", u64::from(remote)))
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap_1()
+                            .overflow_x_scroll()
+                            .children(chips),
+                    )
+                    .child(
+                        Button::new("favorite-add")
+                            .small()
+                            .ghost()
+                            .rounded_full()
+                            .flex_shrink_0()
+                            .icon(Icon::new(IconName::Plus))
+                            .accessibility_label(t!("explorer.favorites.add"))
+                            .tooltip(t!("explorer.favorites.add"))
+                            .disabled(!navigable || current_bookmarked)
+                            .on_click(move |_, window, cx| {
+                                add_dispatch.dispatch_explorer_action(
+                                    &ExplorerAction::new(
+                                        sid,
+                                        ExplorerCommand::AddBookmark { remote, path: None },
+                                    ),
+                                    window,
+                                    cx,
+                                )
+                            }),
+                    ),
+            );
         let pane = cx.entity().downgrade();
         let menu_hit = self.menu_hit.clone();
         // One menu for rows, column titles and empty space, on the list,
@@ -1566,16 +1571,21 @@ impl Render for FilePane {
             .child(
                 // 搜索框: a full row under the favorites bar, over the
                 // breadcrumb; filters this directory's names as typed.
-                div().px_2().py_1().border_b_1().border_color(border).child(
-                    Input::new(&self.search)
-                        .id(SharedString::from(format!(
-                            "file-search-{}",
-                            if remote { "remote" } else { "local" }
-                        )))
-                        .small()
-                        .cleanable(true)
-                        .prefix(Icon::new(IconName::Search).small()),
-                ),
+                div()
+                    .px_2()
+                    .py_0p5()
+                    .border_b_1()
+                    .border_color(border)
+                    .child(
+                        Input::new(&self.search)
+                            .id(SharedString::from(format!(
+                                "file-search-{}",
+                                if remote { "remote" } else { "local" }
+                            )))
+                            .small()
+                            .cleanable(true)
+                            .prefix(Icon::new(IconName::Search).small()),
+                    ),
             )
             .child(self.render_path_label(window, cx))
             .child(list)

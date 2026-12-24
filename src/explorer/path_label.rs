@@ -85,7 +85,7 @@ impl FilePane {
             // The directory shown, once its listing is in.
             .when(!self.loading, |this| this.aria_value(self.path.clone()))
             .px_2()
-            .py_1()
+            .py_0p5()
             .border_b_1()
             .border_color(border);
 
@@ -105,7 +105,7 @@ impl FilePane {
             .relative()
             .flex_1()
             .min_w_0()
-            .h_7()
+            .h_6()
             .gap_1()
             .items_center()
             .overflow_hidden()

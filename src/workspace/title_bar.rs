@@ -6,7 +6,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::app::{CatalogIcon, NewTemporaryConnection, OpenSettings, QuickConnect, ToggleTheme};
+use crate::app::{CatalogIcon, NewTemporaryConnection, OpenSettings, ToggleTheme};
 use crate::i18n::t;
 use crate::settings::{CompactMode, TitleBarButton, TitleBarButtons};
 
@@ -59,12 +59,7 @@ pub fn render_title_bar(target: &FocusHandle, cx: &App) -> impl IntoElement {
         .cloned()
         .unwrap_or_default();
     let shows = |button| buttons.shows(button);
-    let (quick, temporary, theme, settings) = (
-        target.clone(),
-        target.clone(),
-        target.clone(),
-        target.clone(),
-    );
+    let (temporary, theme, settings) = (target.clone(), target.clone(), target.clone());
     // The title bar drags the window on mouse down; keep clicks on its
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
@@ -85,19 +80,6 @@ pub fn render_title_bar(target: &FocusHandle, cx: &App) -> impl IntoElement {
                     .when(!compact, |flex| flex.px_2())
                     .gap_1()
                     .on_mouse_down(MouseButton::Left, no_drag)
-                    .when(shows(TitleBarButton::QuickConnect), |bar| {
-                        bar.child(
-                            Button::new("title-quick-connect")
-                                .when(compact, |button| button.small())
-                                .ghost()
-                                .icon(IconName::Search)
-                                .tooltip(t!("workspace.title_bar.quick_connect"))
-                                .accessibility_label(t!("workspace.title_bar.quick_connect"))
-                                .on_click(move |_, window, cx| {
-                                    quick.dispatch_action(&QuickConnect, window, cx)
-                                }),
-                        )
-                    })
                     .when(shows(TitleBarButton::TemporaryConnection), |bar| {
                         // Saved hosts are made in the host list; up here is the
                         // quick way in, to a host that is not saved.

@@ -45,8 +45,6 @@ workspace.compose.refused:
 # The title bar.
 workspace.title_bar.credentials:
   zh-CN: 凭据
-workspace.title_bar.quick_connect:
-  zh-CN: 快速连接…
 workspace.title_bar.temporary_connection:
   zh-CN: 临时连接…
 workspace.title_bar.temporary_connection_tooltip:

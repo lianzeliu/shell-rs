@@ -164,8 +164,6 @@ settings.title_bar.click_to_hide:
   zh-CN: 点击即可从标题栏隐藏
 settings.title_bar.click_to_show:
   zh-CN: 点击即可在标题栏显示
-settings.title_bar.quick_connect:
-  zh-CN: 快速连接
 settings.title_bar.temporary_connection:
   zh-CN: 临时连接
 settings.title_bar.theme:

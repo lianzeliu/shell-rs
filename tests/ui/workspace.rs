@@ -229,13 +229,8 @@ async fn quick_connect_finds_saved_hosts_and_connects_one(cx: &mut TestAppContex
 
     in_frame(cx, handle, |window, cx| {
         // On the right the connections, the theme and 设置.
-        let controls = [
-            "title-quick-connect",
-            "temporary-connection",
-            "theme-toggle",
-            "open-settings",
-        ]
-        .map(|id| window.find(id).bounds());
+        let controls = ["temporary-connection", "theme-toggle", "open-settings"]
+            .map(|id| window.find(id).bounds());
         for pair in controls.windows(2) {
             assert!(pair[0].right() <= pair[1].left(), "{pair:?}");
             assert_eq!(pair[0].size, pair[1].size);
@@ -251,15 +246,12 @@ async fn quick_connect_finds_saved_hosts_and_connects_one(cx: &mut TestAppContex
                 .all(|button| button.bottom() <= sidebar.top())
         );
         assert!(controls[0].left() > sidebar.right());
-        assert_eq!(
-            window.find("title-quick-connect").label(),
-            Some("快速连接…")
-        );
+        assert!(window.try_find("title-quick-connect").is_none());
         assert_eq!(
             window.find("temporary-connection").label(),
             Some("临时连接…")
         );
-        window.click("title-quick-connect", cx)
+        window.click("recent-quick-connect", cx)
     });
     in_frame(cx, handle, |window, cx| {
         // Every saved host, by name while none has been connected to.
@@ -638,25 +630,25 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
         assert!(
             window
                 .within("title-bar-buttons-shown")
-                .try_find("title-bar-button-quick-connect")
+                .try_find("title-bar-button-theme")
                 .is_some()
         );
         assert!(window.try_find("title-bar-button-settings").is_none());
         assert!(!enabled(&window.find("title-bar-buttons-reset")));
-        window.click("title-bar-button-quick-connect", cx);
+        window.click("title-bar-button-theme", cx);
     });
     in_frame(cx, handle, |window, cx| {
         window.click("title-bar-button-temporary-connection", cx)
     });
     assert_eq!(
         hidden(cx),
-        serde_json::json!({"hidden": ["quick-connect", "temporary-connection"]})
+        serde_json::json!({"hidden": ["theme", "temporary-connection"]})
     );
     in_frame(cx, handle, |window, cx| {
         assert!(
             window
                 .within("title-bar-buttons-hidden")
-                .try_find("title-bar-button-quick-connect")
+                .try_find("title-bar-button-theme")
                 .is_some()
         );
         // Out of the title bar; the switch's tiles and 设置 stay.
@@ -673,15 +665,8 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     });
 
     // All of them out, the title bar keeps 设置.
-    in_frame(cx, handle, |window, cx| {
-        window.click("title-bar-button-theme", cx)
-    });
     in_frame(cx, handle, |window, _| {
-        for id in [
-            "title-quick-connect",
-            "temporary-connection",
-            "theme-toggle",
-        ] {
+        for id in ["temporary-connection", "theme-toggle"] {
             assert!(window.try_find(id).is_none(), "{id}");
         }
         assert!(window.find("open-settings").visible());
@@ -693,11 +678,7 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     });
     assert_eq!(hidden(cx), serde_json::json!({"hidden": []}));
     in_frame(cx, handle, |window, _| {
-        for id in [
-            "title-quick-connect",
-            "temporary-connection",
-            "theme-toggle",
-        ] {
+        for id in ["temporary-connection", "theme-toggle"] {
             assert!(window.find(id).visible(), "{id}");
         }
     });
@@ -727,7 +708,7 @@ fn the_title_bar_keeps_its_size_at_any_interface_font_size(cx: &mut TestAppConte
         cx.run_until_parked();
         in_frame(cx, handle, |window, _| {
             let below_bar = window.find("workspace-sidebar").bounds().top();
-            for id in ["title-quick-connect", "open-settings"] {
+            for id in ["temporary-connection", "open-settings"] {
                 let button = window.find(id).bounds();
                 assert_eq!(button.size, size(px(32.), px(32.)), "{id} at {font_size}");
                 assert!(button.bottom() <= below_bar, "{id} at {font_size}");

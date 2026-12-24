@@ -198,7 +198,6 @@ fn tile(
 /// The button's icon, the title bar's.
 fn icon(button: TitleBarButton, cx: &App) -> Icon {
     match button {
-        TitleBarButton::QuickConnect => IconName::Search.into(),
         TitleBarButton::TemporaryConnection => CatalogIcon::Zap.into(),
         TitleBarButton::Theme if cx.theme().is_dark() => IconName::Sun.into(),
         TitleBarButton::Theme => IconName::Moon.into(),
@@ -208,7 +207,6 @@ fn icon(button: TitleBarButton, cx: &App) -> Icon {
 /// The button's name, as its tooltip in the title bar has it.
 fn label(button: TitleBarButton) -> SharedString {
     match button {
-        TitleBarButton::QuickConnect => t!("settings.title_bar.quick_connect"),
         TitleBarButton::TemporaryConnection => t!("settings.title_bar.temporary_connection"),
         TitleBarButton::Theme => t!("settings.title_bar.theme"),
     }
