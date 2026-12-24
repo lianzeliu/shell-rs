@@ -384,7 +384,7 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
             window
                 .within("settings")
                 .within("group-4")
-                .within("item-1")
+                .within("item-2")
                 .find("btn")
                 .label(),
         );
@@ -3331,7 +3331,7 @@ async fn sftp_panes_swap_sides_when_remote_left_is_chosen(cx: &mut TestAppContex
             window
                 .within("settings")
                 .within("group-4")
-                .within("item-0")
+                .within("item-1")
                 .find("btn")
                 .label(),
         );

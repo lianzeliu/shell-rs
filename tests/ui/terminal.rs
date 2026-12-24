@@ -599,16 +599,16 @@ async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut Te
     in_frame(cx, handle, |window, cx| {
         let mut settings = window.within("settings");
         let mut group = settings.within("group-1");
-        assert_eq!(group.within("item-0").find("check").checked(), Some(false));
+        assert_eq!(group.within("item-1").find("check").checked(), Some(false));
         assert_eq!(
-            dropdown_value(group.within("item-1").find("btn").label()).as_deref(),
+            dropdown_value(group.within("item-2").find("btn").label()).as_deref(),
             Some("显示菜单")
         );
         assert_eq!(
-            dropdown_value(group.within("item-2").find("btn").label()).as_deref(),
+            dropdown_value(group.within("item-3").find("btn").label()).as_deref(),
             Some("无动作")
         );
-        group.within("item-0").click("check", cx);
+        group.within("item-1").click("check", cx);
     });
     cx.update(|cx| {
         assert!(
@@ -982,8 +982,8 @@ async fn the_terminal_font_setting_reaches_open_terminals_and_the_preview(cx: &m
                     .label(),
             )
         };
-        assert_eq!(field(window, 0), Some(format!("{default_family}（默认）")));
-        assert_eq!(field(window, 1).as_deref(), Some("16"));
+        assert_eq!(field(window, 1), Some(format!("{default_family}（默认）")));
+        assert_eq!(field(window, 2).as_deref(), Some("16"));
         assert_eq!(
             window.find("terminal-font-preview").label(),
             Some(format!("{default_family} 16 px，行高 1.5").as_str())

@@ -274,7 +274,7 @@ fn app_lock_idle_timeout_tracks_input_and_restarts_after_unlock(cx: &mut TestApp
         window
             .within("settings")
             .within("group-1")
-            .within("item-1")
+            .within("item-2")
             .click("increment", cx);
     });
     advance(50, cx);
@@ -335,7 +335,7 @@ fn app_lock_idle_timeout_tracks_input_and_restarts_after_unlock(cx: &mut TestApp
         window
             .within("settings")
             .within("group-1")
-            .within("item-1")
+            .within("item-2")
             .click("decrement", cx);
     });
     advance(120, cx);

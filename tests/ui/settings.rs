@@ -66,7 +66,7 @@ fn settings_open_in_their_own_window_once(cx: &mut TestAppContext) {
         assert_eq!(window.find("settings").focused(), Some(true));
         // Two columns: the first category, 外观, is shown until another is
         // picked. `Settings` names its category rows by position.
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
         assert!(window.try_find("terminal-font-preview").is_none());
         window.within("settings").click("0-1", cx);
     })
@@ -147,7 +147,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
     })
     .unwrap();
 
@@ -166,7 +166,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("深色"));
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("深色"));
         // The title bar's switch picks the other appearance outright.
         window.click("theme-toggle", cx);
     })
@@ -181,7 +181,7 @@ fn the_appearance_setting_drives_the_theme_and_the_title_bar_switch(cx: &mut Tes
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("浅色"));
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("浅色"));
     })
     .unwrap();
 }
@@ -270,14 +270,14 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
         window
             .within("settings")
             .within("group-2")
-            .within("item-0")
+            .within("item-1")
             .click("check", cx)
     };
     in_frame(cx, handle, |window, cx| {
         let on = window
             .within("settings")
             .within("group-2")
-            .within("item-0")
+            .within("item-1")
             .find("check")
             .checked();
         assert_eq!(on, Some(false));
@@ -496,7 +496,7 @@ fn a_background_image_is_chosen_for_one_appearance(cx: &mut TestAppContext) {
         window
             .within("settings")
             .within("group-4")
-            .within("item-0")
+            .within("item-1")
             .click("check", cx)
     });
     assert!(!dark(cx).enabled);
@@ -534,12 +534,12 @@ fn the_window_settings_are_on_until_turned_off(cx: &mut TestAppContext) {
         }
     };
     in_frame(cx, handle, |window, cx| {
-        assert_eq!(switch(0)(window), Some(true));
         assert_eq!(switch(1)(window), Some(true));
+        assert_eq!(switch(2)(window), Some(true));
         window
             .within("settings")
             .within("group-0")
-            .within("item-1")
+            .within("item-2")
             .click("check", cx);
     });
     let settings = window(cx);
@@ -559,7 +559,7 @@ fn closing_to_the_tray_is_off_and_offered_only_on_windows(cx: &mut TestAppContex
         let offered = gpui_kit::base::test_support::snapshots(window)
             .iter()
             .any(|element| {
-                ["settings", "group-0", "item-4"]
+                ["settings", "group-0", "item-5"]
                     .iter()
                     .all(|id| element.path().contains(&ElementId::from(*id)))
             });
@@ -572,7 +572,7 @@ fn closing_to_the_tray_is_off_and_offered_only_on_windows(cx: &mut TestAppContex
                 window
                     .within("settings")
                     .within("group-0")
-                    .within("item-4")
+                    .within("item-5")
                     .find("check")
                     .checked(),
                 Some(false)
@@ -580,7 +580,7 @@ fn closing_to_the_tray_is_off_and_offered_only_on_windows(cx: &mut TestAppContex
             window
                 .within("settings")
                 .within("group-0")
-                .within("item-4")
+                .within("item-5")
                 .click("check", cx);
         });
         cx.update(|cx| {
@@ -653,7 +653,7 @@ fn terminal_cursor_settings_apply_to_open_and_restarted_terminals(cx: &mut TestA
         let mut group = page.within("group-1");
         assert_eq!(
             group
-                .within("item-3")
+                .within("item-4")
                 .within("terminal-cursor-style")
                 .find(0usize)
                 .checked(),
@@ -661,7 +661,7 @@ fn terminal_cursor_settings_apply_to_open_and_restarted_terminals(cx: &mut TestA
         );
         let bounds = [0usize, 1, 2].map(|ix| {
             let item = group
-                .within("item-3")
+                .within("item-4")
                 .within("terminal-cursor-style")
                 .find(ix);
             assert!(item.visible());
@@ -673,12 +673,12 @@ fn terminal_cursor_settings_apply_to_open_and_restarted_terminals(cx: &mut TestA
         }
         assert!(bounds[0].right() <= bounds[1].left());
         assert!(bounds[1].right() <= bounds[2].left());
-        let mut row = group.within("item-4");
+        let mut row = group.within("item-5");
         assert!(row.find("check").visible());
         assert_eq!(row.find("check").checked(), Some(true));
         row.click("check", cx);
         // 关闭标签前确认, which the fixture turns off.
-        assert_eq!(group.within("item-5").find("check").checked(), Some(false));
+        assert_eq!(group.within("item-6").find("check").checked(), Some(false));
     });
     assert_cursor(CursorShape::Block, false, cx);
     cx.update(|cx| {
@@ -803,7 +803,7 @@ fn the_interface_font_size_is_set_on_the_appearance_page(cx: &mut TestAppContext
     });
     in_frame(cx, handle, |window, _| {
         assert_eq!(
-            appearance_dropdown(window, 1),
+            appearance_dropdown(window, 2),
             Some(format!("{DEFAULT_INTERFACE_FONT_SIZE}（默认）"))
         )
     });
@@ -817,7 +817,7 @@ fn the_interface_font_size_is_set_on_the_appearance_page(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     in_frame(cx, handle, |window, _| {
-        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("18"))
+        assert_eq!(appearance_dropdown(window, 2).as_deref(), Some("18"))
     });
     cx.update(|cx| assert_eq!(cx.theme().font_size.as_f32(), 18.));
 }
@@ -839,7 +839,7 @@ fn compact_mode_is_off_until_switched_on_in_the_appearance_page(cx: &mut TestApp
             window
                 .within("settings")
                 .within("group-0")
-                .within("item-3")
+                .within("item-4")
                 .find("check")
                 .checked(),
             Some(false)
@@ -849,7 +849,7 @@ fn compact_mode_is_off_until_switched_on_in_the_appearance_page(cx: &mut TestApp
         window
             .within("settings")
             .within("group-0")
-            .within("item-3")
+            .within("item-4")
             .click("check", cx);
     });
     cx.run_until_parked();
@@ -870,7 +870,7 @@ fn compact_mode_is_off_until_switched_on_in_the_appearance_page(cx: &mut TestApp
             window
                 .within("settings")
                 .within("group-0")
-                .within("item-3")
+                .within("item-4")
                 .find("check")
                 .checked(),
             Some(true)
@@ -896,12 +896,12 @@ fn the_system_title_bar_is_a_choice_on_linux_only(cx: &mut TestAppContext) {
         let item = window
             .within("settings")
             .within("group-0")
-            .try_find("item-4");
+            .try_find("item-5");
         item.map(|_| {
             window
                 .within("settings")
                 .within("group-0")
-                .within("item-4")
+                .within("item-5")
                 .find("check")
                 .checked()
         })
@@ -916,7 +916,7 @@ fn the_system_title_bar_is_a_choice_on_linux_only(cx: &mut TestAppContext) {
         window
             .within("settings")
             .within("group-0")
-            .within("item-4")
+            .within("item-5")
             .click("check", cx);
     });
     cx.run_until_parked();
@@ -951,7 +951,7 @@ fn the_sftp_page_says_how_many_files_move_at_once(cx: &mut TestAppContext) {
             window
                 .within("settings")
                 .within("group-0")
-                .within("item-0")
+                .within("item-1")
                 .find("btn")
                 .label(),
         )
@@ -1061,13 +1061,13 @@ async fn highlight_rules_are_edited_in_place_on_their_page(cx: &mut TestAppConte
         let switch = window
             .within("settings")
             .within("group-0")
-            .within("item-0")
+            .within("item-1")
             .find("check");
         assert_eq!(switch.checked(), Some(false));
         window
             .within("settings")
             .within("group-0")
-            .within("item-0")
+            .within("item-1")
             .click("check", cx);
     });
     cx.run_until_parked();
@@ -1201,7 +1201,7 @@ fn a_stored_english_language_still_shows_chinese(cx: &mut TestAppContext) {
     cx.update_window(settings_window.into(), |_, window, cx| {
         window.render_frame(cx);
         // 外观 › 常规 starts with the appearance, not a language.
-        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("跟随系统"));
+        assert_eq!(appearance_dropdown(window, 1).as_deref(), Some("跟随系统"));
     })
     .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
