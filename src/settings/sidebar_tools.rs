@@ -22,6 +22,7 @@ use crate::app::ToolKind;
 use crate::i18n::t;
 
 use super::SettingsStore;
+use super::section::section_with_description;
 use super::settings_panel::keywords;
 
 /// How far a press may move and still be a click: GPUI's own drag
@@ -132,10 +133,11 @@ pub(super) fn sidebar_tools_group(
             });
         },
     );
-    SettingGroup::new()
-        .title(t!("settings.sidebar_tools.title"))
-        .description(t!("settings.sidebar_tools.description"))
-        .item(item)
+    section_with_description(
+        t!("settings.sidebar_tools.title"),
+        t!("settings.sidebar_tools.description"),
+    )
+    .item(item)
 }
 
 /// Offer `tool`, or not: written to the settings at once, as every field

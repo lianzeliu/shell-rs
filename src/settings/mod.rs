@@ -9,6 +9,7 @@ mod highlight_rules;
 mod local_folder_editor;
 mod model;
 mod network_page;
+mod section;
 mod settings_panel;
 mod shortcuts_editor;
 mod sidebar_tools;

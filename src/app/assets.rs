@@ -45,6 +45,7 @@ icon_assets!(
         FileSymlink,
         FilePlus,
         Bookmark,
+        Star,
         SquarePen,
         Settings,
         Palette,

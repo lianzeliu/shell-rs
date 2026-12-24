@@ -510,6 +510,14 @@ explorer.open_directory.choose:
   zh-CN: 选择要打开的目录
 explorer.bookmarks.none:
   zh-CN: 暂无书签
+explorer.favorites.bar:
+  zh-CN: 收藏
+explorer.favorites.add:
+  zh-CN: 收藏当前目录
+explorer.favorites.remove:
+  zh-CN: 删除收藏
+explorer.search.placeholder:
+  zh-CN: 搜索文件
 
 explorer.command.edit:
   zh-CN: 编辑

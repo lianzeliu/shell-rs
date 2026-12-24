@@ -299,6 +299,24 @@ pub fn in_frame<R>(
     result
 }
 
+/// Scroll the settings page: the sidebar lists the categories only, so
+/// a section below the fold is reached by scrolling, not by a submenu.
+pub fn scroll_settings(window: &mut gpui_kit::Window, by: f32, cx: &mut App) {
+    let bounds = window.find("settings").bounds();
+    let position = point(bounds.right() - px(120.), bounds.center().y);
+    window.dispatch_event(
+        gpui_kit::ScrollEvent {
+            position,
+            delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(by))),
+            modifiers: gpui_kit::Modifiers::default(),
+            touch_phase: gpui_kit::TouchPhase::Moved,
+            source: gpui_kit::ScrollSource::Pointer,
+        }
+        .to_platform_input(),
+        cx,
+    );
+}
+
 /// Dispatch `action` from the workspace's focus, wherever the focus is, as
 /// a tab's menu does: what its item would do, without opening the menu.
 pub fn dispatch_from_workspace(

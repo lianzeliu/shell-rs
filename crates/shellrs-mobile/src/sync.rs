@@ -112,8 +112,6 @@ pub enum Attention {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum PasswordProblem {
     Missing,
-    /// A new one shorter than [`min_sync_password_length`].
-    TooShort,
     /// A new one typed differently the second time.
     Mismatch,
 }
@@ -289,12 +287,6 @@ pub struct S3Login {
     pub path_style: bool,
     pub access_key: String,
     pub secret_key: String,
-}
-
-/// The shortest new sync password, in characters.
-#[uniffi::export]
-pub fn min_sync_password_length() -> u32 {
-    hosts_sync::MIN_PASSWORD as u32
 }
 
 /// What is wrong with a new sync password, typed twice; `None` for
@@ -648,8 +640,8 @@ impl SyncService {
         .await
     }
 
-    /// Set sync up at `location` with a new sync password, at least
-    /// [`min_sync_password_length`] characters. A server's or a bucket's
+    /// Set sync up at `location` with a new sync password, of any
+    /// length. A server's or a bucket's
     /// `login` is kept in the keychain. Then [`Self::sync_now`].
     pub async fn create(
         &self,
@@ -997,7 +989,6 @@ impl From<hosts_sync::PasswordError> for PasswordProblem {
     fn from(error: hosts_sync::PasswordError) -> Self {
         match error {
             hosts_sync::PasswordError::Missing => Self::Missing,
-            hosts_sync::PasswordError::TooShort => Self::TooShort,
             hosts_sync::PasswordError::Mismatch => Self::Mismatch,
         }
     }
@@ -1225,9 +1216,9 @@ mod tests {
                 Err(SyncFailure::NotSetUp)
             ));
             assert!(matches!(
-                sync.create(location.clone(), None, "short".into()).await,
+                sync.create(location.clone(), None, "".into()).await,
                 Err(SyncFailure::Password {
-                    problem: PasswordProblem::TooShort
+                    problem: PasswordProblem::Missing
                 })
             ));
             sync.create(location.clone(), None, PASSWORD.into())

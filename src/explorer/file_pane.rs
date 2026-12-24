@@ -21,6 +21,8 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
+    input::{Input, InputEvent, InputState},
+    menu::ContextMenuExt as _,
     searchable_list::{SearchableGroup, SearchableListItem, SearchableVec},
     select::{Select, SelectEvent, SelectState},
     switch::Switch,
@@ -171,6 +173,8 @@ pub struct FilePane {
     /// The pane WinSCP calls current: the one used last.
     pub(super) current: bool,
     path_select: Entity<SelectState<PathChoices>>,
+    /// The search box over the list: filters this directory's names.
+    pub(super) search: Entity<InputState>,
     selection: Selection,
     menu_hit: Rc<RefCell<Option<MenuHit>>>,
     /// Where the list and its rows are, and the selection rectangle.
@@ -244,6 +248,8 @@ impl FilePane {
                 .cell_selectable(false)
         });
         let path_select = cx.new(|cx| SelectState::new(PathChoices::new(vec![]), None, window, cx));
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t!("explorer.search.placeholder")));
         let subscriptions = vec![
             cx.subscribe_in(
                 &path_select,
@@ -266,6 +272,16 @@ impl FilePane {
             cx.subscribe(&table, |_, table, event: &TableEvent, cx| {
                 if let TableEvent::ColumnWidthsChanged(widths) = event {
                     table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
+                }
+            }),
+            cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let query = search.read(cx).value().to_string();
+                    this.table.update(cx, |table, cx| {
+                        table.delegate_mut().set_query(&query);
+                        table.refresh(cx);
+                    });
+                    this.update_selection(cx, |selection, order| selection.retain(order));
                 }
             }),
             cx.observe(&store, |_, _, cx| cx.notify()),
@@ -292,6 +308,7 @@ impl FilePane {
             label_width: Rc::default(),
             current: side == PaneSide::Remote,
             path_select,
+            search,
             selection: Selection::default(),
             menu_hit: Rc::default(),
             marquee: ListMarquee::default(),
@@ -855,6 +872,14 @@ impl FilePane {
                 if listing.path() != self.path {
                     self.selection.clear();
                     self.hovered_part = None;
+                    // A new directory starts unsearched.
+                    if !self.search.read(cx).value().is_empty() {
+                        self.search
+                            .update(cx, |search, cx| search.set_value("", window, cx));
+                    }
+                    self.table.update(cx, |table, _| {
+                        table.delegate_mut().set_query("");
+                    });
                 }
                 self.path = listing.path().into();
                 self.listed = true;
@@ -1346,6 +1371,114 @@ impl Render for FilePane {
                 )
             });
         let navigation = frame(navigation);
+        // 收藏横栏: this host's bookmarks for this side as chips under
+        // the navigation, always there at the same height so the list
+        // never jumps. A chip goes to its directory; right-click
+        // removes it; `+` bookmarks the directory in front (already
+        // bookmarked, it is disabled, so no duplicates).
+        let bookmarks = state.bookmarks.clone();
+        let current_bookmarked = bookmarks.contains(&self.path);
+        let mut chips: Vec<AnyElement> = Vec::new();
+        for (ix, path) in bookmarks.into_iter().enumerate() {
+            let dispatch = self.dispatch.clone();
+            let remove_path = path.clone();
+            let label: SharedString = path.clone().into();
+            let chip = Button::new(("favorite", ix))
+                .small()
+                .outline()
+                .rounded_full()
+                .flex_shrink_0()
+                .selected(path == self.path)
+                .accessibility_label(label.clone())
+                .tooltip(label.clone())
+                .child(div().max_w_40().truncate().child(label))
+                .disabled(!navigable)
+                .on_click(move |_, window, cx| {
+                    dispatch.dispatch_explorer_action(
+                        &ExplorerAction::new(
+                            sid,
+                            ExplorerCommand::Navigate {
+                                remote,
+                                path: path.clone(),
+                            },
+                        ),
+                        window,
+                        cx,
+                    )
+                });
+            chips.push(
+                div()
+                    .id(("favorite-menu", ix))
+                    .flex_shrink_0()
+                    .context_menu(move |menu, _, _| {
+                        menu.menu_with_icon(
+                            t!("explorer.favorites.remove"),
+                            Icon::new(CatalogIcon::Trash),
+                            Box::new(ExplorerAction::new(
+                                sid,
+                                ExplorerCommand::RemoveBookmark {
+                                    remote,
+                                    path: remove_path.clone(),
+                                },
+                            )),
+                        )
+                    })
+                    .child(chip)
+                    .into_any_element(),
+            );
+        }
+        let add_dispatch = self.dispatch.clone();
+        let favorites = div().px_2().py_1().border_b_1().border_color(border).child(
+            h_flex()
+                .id(("favorites", u64::from(remote)))
+                .test_support()
+                .aria_label(t!("explorer.favorites.bar"))
+                .h(rems(2.25))
+                .items_center()
+                .gap_1()
+                .px_2()
+                .rounded_lg()
+                .border_1()
+                .border_color(border)
+                .bg(cx.theme().muted.opacity(0.45))
+                .child(
+                    Icon::new(CatalogIcon::Star)
+                        .small()
+                        .flex_shrink_0()
+                        .text_color(cx.theme().warning),
+                )
+                .child(
+                    h_flex()
+                        .id(("favorite-chips", u64::from(remote)))
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .gap_1()
+                        .overflow_x_scroll()
+                        .children(chips),
+                )
+                .child(
+                    Button::new("favorite-add")
+                        .small()
+                        .ghost()
+                        .rounded_full()
+                        .flex_shrink_0()
+                        .icon(Icon::new(IconName::Plus))
+                        .accessibility_label(t!("explorer.favorites.add"))
+                        .tooltip(t!("explorer.favorites.add"))
+                        .disabled(!navigable || current_bookmarked)
+                        .on_click(move |_, window, cx| {
+                            add_dispatch.dispatch_explorer_action(
+                                &ExplorerAction::new(
+                                    sid,
+                                    ExplorerCommand::AddBookmark { remote, path: None },
+                                ),
+                                window,
+                                cx,
+                            )
+                        }),
+                ),
+        );
         let pane = cx.entity().downgrade();
         let menu_hit = self.menu_hit.clone();
         // One menu for rows, column titles and empty space, on the list,
@@ -1429,6 +1562,21 @@ impl Render for FilePane {
             .size_full()
             .min_w_0()
             .child(navigation)
+            .child(favorites)
+            .child(
+                // 搜索框: a full row under the favorites bar, over the
+                // breadcrumb; filters this directory's names as typed.
+                div().px_2().py_1().border_b_1().border_color(border).child(
+                    Input::new(&self.search)
+                        .id(SharedString::from(format!(
+                            "file-search-{}",
+                            if remote { "remote" } else { "local" }
+                        )))
+                        .small()
+                        .cleanable(true)
+                        .prefix(Icon::new(IconName::Search).small()),
+                ),
+            )
             .child(self.render_path_label(window, cx))
             .child(list)
             .child(self.render_status(file_count, selected, cx))

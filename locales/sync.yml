@@ -101,8 +101,6 @@ sync.dialog.joining:
   zh-CN: 正在加入同步…
 sync.dialog.changing:
   zh-CN: 正在更换…
-sync.dialog.too_short:
-  zh-CN: 同步密码至少要 %{count} 个字符。
 sync.dialog.mismatch:
   zh-CN: 两次输入的同步密码不一样。
 sync.dialog.password_missing:

@@ -15,6 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use shellrs_sync::RemoteDevice;
 
+use super::section::{section, section_with_description};
 use super::settings_panel::keywords;
 use crate::app::{
     CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, RemoveSyncDevice, ReviewSync, SetUpS3Sync,
@@ -39,30 +40,29 @@ pub(super) fn sync_groups(sync: &Entity<SyncService>, cx: &App) -> Vec<SettingGr
         .map(|device| device.name.clone())
         .unwrap_or_default();
     let busy = snapshot.busy;
-    let this_computer = SettingGroup::new()
-        .title(t!("settings.sync.this_computer"))
-        .description(t!("settings.sync.this_computer_description", name = name))
-        .items(
-            [status_item(snapshot.clone())]
-                .into_iter()
-                .chain(location_items(&location, busy))
-                .chain([command_item(
-                    t!("settings.sync.turn_off"),
-                    t!("settings.sync.turn_off_description"),
-                    ("turn-off-sync", t!("settings.sync.turn_off_button")),
-                    busy,
-                    || Box::new(TurnOffSync),
-                )]),
-        );
-    let password = SettingGroup::new()
-        .title(t!("settings.sync.password"))
-        .items([command_item(
-            t!("settings.sync.change_password"),
-            t!("settings.sync.change_password_description"),
-            ("change-sync-password", t!("settings.sync.change")),
-            busy,
-            || Box::new(ChangeSyncPassword),
-        )]);
+    let this_computer = section_with_description(
+        t!("settings.sync.this_computer"),
+        t!("settings.sync.this_computer_description", name = name),
+    )
+    .items(
+        [status_item(snapshot.clone())]
+            .into_iter()
+            .chain(location_items(&location, busy))
+            .chain([command_item(
+                t!("settings.sync.turn_off"),
+                t!("settings.sync.turn_off_description"),
+                ("turn-off-sync", t!("settings.sync.turn_off_button")),
+                busy,
+                || Box::new(TurnOffSync),
+            )]),
+    );
+    let password = section(t!("settings.sync.password")).items([command_item(
+        t!("settings.sync.change_password"),
+        t!("settings.sync.change_password_description"),
+        ("change-sync-password", t!("settings.sync.change")),
+        busy,
+        || Box::new(ChangeSyncPassword),
+    )]);
     [
         Some(this_computer),
         show_code_group(&location, snapshot.available),
@@ -81,48 +81,43 @@ fn set_up_group(available: bool) -> SettingGroup {
     } else {
         JobError::Unavailable.message()
     };
-    SettingGroup::new()
-        .title(t!("settings.sync.set_up"))
-        .description(description)
-        .items([
-            command_item(
-                t!("settings.sync.folder_option"),
-                t!("settings.sync.folder_option_description"),
-                ("sync-set-up", t!("settings.sync.choose_folder")),
-                !available,
-                || Box::new(SetUpSync),
-            )
-            .keywords(keywords(t!("settings.sync.keywords"))),
-            command_item(
-                t!("settings.sync.webdav_option"),
-                t!("settings.sync.webdav_option_description"),
-                ("sync-set-up-webdav", t!("settings.sync.connect_webdav")),
-                !available,
-                || Box::new(SetUpWebDavSync),
-            ),
-            command_item(
-                t!("settings.sync.s3_option"),
-                t!("settings.sync.s3_option_description"),
-                ("sync-set-up-s3", t!("settings.sync.connect_s3")),
-                !available,
-                || Box::new(SetUpS3Sync),
-            ),
-        ])
+    section_with_description(t!("settings.sync.set_up"), description).items([
+        command_item(
+            t!("settings.sync.folder_option"),
+            t!("settings.sync.folder_option_description"),
+            ("sync-set-up", t!("settings.sync.choose_folder")),
+            !available,
+            || Box::new(SetUpSync),
+        )
+        .keywords(keywords(t!("settings.sync.keywords"))),
+        command_item(
+            t!("settings.sync.webdav_option"),
+            t!("settings.sync.webdav_option_description"),
+            ("sync-set-up-webdav", t!("settings.sync.connect_webdav")),
+            !available,
+            || Box::new(SetUpWebDavSync),
+        ),
+        command_item(
+            t!("settings.sync.s3_option"),
+            t!("settings.sync.s3_option_description"),
+            ("sync-set-up-s3", t!("settings.sync.connect_s3")),
+            !available,
+            || Box::new(SetUpS3Sync),
+        ),
+    ])
 }
 
 /// 配置码, while sync is off: joining the sync another device is in with
 /// the code it shows. A group of its own, apart from the places above:
 /// those ask for an address and a login, this for neither.
 fn join_code_group(available: bool) -> SettingGroup {
-    SettingGroup::new()
-        .title(t!("settings.sync.code"))
-        .items([command_item(
-            t!("settings.sync.code_join"),
-            t!("settings.sync.code_join_description"),
-            ("sync-set-up-code", t!("settings.sync.enter_code")),
-            !available,
-            || Box::new(SetUpSyncWithCode),
-        )])
+    section(t!("settings.sync.code")).items([command_item(
+        t!("settings.sync.code_join"),
+        t!("settings.sync.code_join_description"),
+        ("sync-set-up-code", t!("settings.sync.enter_code")),
+        !available,
+        || Box::new(SetUpSyncWithCode),
+    )])
 }
 
 /// 配置码, while sync is on: the code another device joins this sync with,
@@ -130,15 +125,13 @@ fn join_code_group(available: bool) -> SettingGroup {
 /// beside a round as well. A folder has none: its path is this computer's.
 fn show_code_group(location: &SyncLocation, available: bool) -> Option<SettingGroup> {
     location.signs_in().then(|| {
-        SettingGroup::new()
-            .title(t!("settings.sync.code"))
-            .items([command_item(
-                t!("settings.sync.code_show"),
-                t!("settings.sync.code_show_description"),
-                ("show-sync-setup-code", t!("settings.sync.show_code")),
-                !available,
-                || Box::new(ShowSyncSetupCode),
-            )])
+        section(t!("settings.sync.code")).items([command_item(
+            t!("settings.sync.code_show"),
+            t!("settings.sync.code_show_description"),
+            ("show-sync-setup-code", t!("settings.sync.show_code")),
+            !available,
+            || Box::new(ShowSyncSetupCode),
+        )])
     })
 }
 
@@ -325,10 +318,13 @@ fn path_item(id: &'static str, title: SharedString, path: SharedString) -> Setti
 
 /// 其他设备: each with its system and version, when it last wrote, and 移除.
 fn devices_group(snapshot: &SyncSnapshot) -> SettingGroup {
-    let group = SettingGroup::new().title(t!("settings.sync.devices"));
     if snapshot.devices.is_empty() {
-        return group.description(t!("settings.sync.devices_empty"));
+        return section_with_description(
+            t!("settings.sync.devices"),
+            t!("settings.sync.devices_empty"),
+        );
     }
+    let group = section(t!("settings.sync.devices"));
     let mut devices = snapshot.devices.clone();
     devices.sort_by(|a, b| a.info.name.cmp(&b.info.name).then(a.id.cmp(&b.id)));
     let busy = snapshot.busy;

@@ -87,6 +87,9 @@ pub struct FileListing {
     /// are not shown.
     rows: Vec<FileEntry>,
     show_hidden: bool,
+    /// The search box's text: only names containing it show, whatever
+    /// their case. Empty shows everything.
+    query: String,
     /// The column sorted by, by its key: a column keeps its sort when a
     /// drag of its title moves it.
     sort: Option<(SharedString, ColumnSort)>,
@@ -142,6 +145,7 @@ impl FileListing {
             listed: Vec::new(),
             rows: Vec::new(),
             show_hidden: false,
+            query: String::new(),
             sort: None,
             side,
             compact: false,
@@ -238,7 +242,23 @@ impl FileListing {
 
     /// How many hidden files are left out.
     pub fn hidden_count(&self) -> usize {
-        self.listed.len() - self.rows.len()
+        if self.show_hidden {
+            0
+        } else {
+            self.listed.iter().filter(|entry| entry.is_hidden()).count()
+        }
+    }
+
+    /// Search this directory's names, as the search box is typed in.
+    pub fn set_query(&mut self, query: &str) {
+        if self.query != query {
+            self.query = query.to_string();
+            self.filter();
+        }
+    }
+
+    pub fn query(&self) -> &str {
+        &self.query
     }
 
     /// Row names in display order, `..` included.
@@ -373,10 +393,14 @@ impl FileListing {
 
     fn filter(&mut self) {
         let show_hidden = self.show_hidden;
+        let query = self.query.to_lowercase();
         self.rows = self
             .listed
             .iter()
             .filter(|entry| show_hidden || !entry.is_hidden())
+            .filter(|entry| {
+                query.is_empty() || entry.is_parent() || entry.name.to_lowercase().contains(&query)
+            })
             .cloned()
             .collect();
         self.apply_sort();
@@ -851,5 +875,26 @@ impl Render for FileDragPreview {
             .test_support()
             .aria_label(text)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FileEntry, FileListing, PaneSide};
+    use crate::explorer::FileKind;
+
+    #[test]
+    fn the_search_box_filters_names_by_substring_whatever_the_case() {
+        let mut listing = FileListing::new(PaneSide::Remote);
+        listing.set_rows(vec![
+            FileEntry::parent(),
+            FileEntry::new("Config", FileKind::Dir),
+            FileEntry::new("app.conf", FileKind::File),
+            FileEntry::new("notes.txt", FileKind::File),
+        ]);
+        listing.set_query("CONF");
+        assert_eq!(listing.order(), ["..", "Config", "app.conf"]);
+        listing.set_query("");
+        assert_eq!(listing.order(), ["..", "Config", "app.conf", "notes.txt"]);
     }
 }

@@ -216,14 +216,11 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
     assert_eq!(in_effect(cx), "shellrs-light");
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
     // 外观 is the first category; its third group holds both columns,
-    // below 常规 and 标题栏功能, under the fold: the group's entry in the left
-    // column scrolls to it.
+    // below 常规 and 标题栏功能, under the fold: scroll to it.
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-0", cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-0-2", cx)
-    });
+    in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("terminal-theme-light-shellrs-light").checked(),
@@ -351,11 +348,9 @@ fn a_dark_theme_can_be_chosen_for_the_light_appearance(cx: &mut TestAppContext) 
             cx,
         );
     };
-    // The cards below the fold, by the group's entry in the left column,
+    // The cards below the fold, by scrolling,
     // then the light column to its end, where the dark themes are.
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-0-2", cx)
-    });
+    in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("terminal-theme-light-shellrs-light").checked(),

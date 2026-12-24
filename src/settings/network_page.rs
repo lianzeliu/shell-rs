@@ -1,5 +1,6 @@
 //! 应用 › 网络: the proxy ShellRS's own requests go through (issue #204).
 
+use super::section::section;
 use super::{Choice as _, SettingsStore};
 use crate::app::{EditProxyServer, SetProxyMode};
 use crate::i18n::t;
@@ -50,9 +51,7 @@ pub(super) fn network_group(store: &Entity<SettingsStore>, cx: &App) -> SettingG
         ),
     )
     .description(t!("settings.network.proxy_description"));
-    let group = SettingGroup::new()
-        .title(t!("settings.network.title"))
-        .item(proxy);
+    let group = section(t!("settings.network.title")).item(proxy);
     let Some(server) = network.manual() else {
         return group;
     };

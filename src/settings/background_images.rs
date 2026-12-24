@@ -21,6 +21,7 @@ use gpui_kit::*;
 
 use crate::i18n::t;
 
+use super::section::section_with_description;
 use super::settings_panel::keywords;
 use super::terminal_themes::{column_id, sample_lines};
 use super::{DEFAULT_BACKGROUND_OPACITY, SettingsStore};
@@ -294,40 +295,33 @@ pub(super) fn background_group(
     let (opacity_editor, opacity_store, opacity_reset) =
         (editor.clone(), store.clone(), editor.clone());
     let (preview_editor, preview_store) = (editor.clone(), store.clone());
-    SettingGroup::new()
-        .title(title)
-        .description(description)
-        .items([
-            SettingItem::new(
-                t!("settings.background.enabled"),
-                SettingField::switch(
-                    move |cx| {
-                        reader
-                            .read(cx)
-                            .settings()
-                            .terminal_background
-                            .for_mode(mode)
-                            .enabled
-                    },
-                    move |on, cx| {
-                        writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| {
-                                    settings.terminal_background.for_mode_mut(mode).enabled = on
-                                },
-                                cx,
-                            )
-                        });
-                    },
-                )
-                .default_value(false),
+    section_with_description(title, description).items([
+        SettingItem::new(
+            t!("settings.background.enabled"),
+            SettingField::switch(
+                move |cx| {
+                    reader
+                        .read(cx)
+                        .settings()
+                        .terminal_background
+                        .for_mode(mode)
+                        .enabled
+                },
+                move |on, cx| {
+                    writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.terminal_background.for_mode_mut(mode).enabled = on,
+                            cx,
+                        )
+                    });
+                },
             )
-            .keywords(words.clone()),
-            SettingItem::new(
-                t!("settings.background.image"),
-                SettingField::render(move |_, window, cx| {
-                    image_field(&image_editor, mode, window, cx)
-                })
+            .default_value(false),
+        )
+        .keywords(words.clone()),
+        SettingItem::new(
+            t!("settings.background.image"),
+            SettingField::render(move |_, window, cx| image_field(&image_editor, mode, window, cx))
                 .on_reset(
                     move |cx| {
                         image_store
@@ -340,34 +334,34 @@ pub(super) fn background_group(
                     },
                     move |_, cx| image_reset.update(cx, |editor, cx| editor.clear(mode, cx)),
                 ),
-            )
-            .keywords(words.clone()),
-            SettingItem::new(
-                t!("settings.background.opacity"),
-                SettingField::render(move |_, _, cx| opacity_field(&opacity_editor, mode, cx))
-                    .on_reset(
-                        move |cx| {
-                            opacity_store
-                                .read(cx)
-                                .settings()
-                                .terminal_background
-                                .for_mode(mode)
-                                .opacity
-                                != DEFAULT_BACKGROUND_OPACITY
-                        },
-                        move |window, cx| {
-                            opacity_reset
-                                .update(cx, |editor, cx| editor.reset_opacity(mode, window, cx))
-                        },
-                    ),
-            )
-            .description(t!("settings.background.opacity_description"))
-            .keywords(words.clone()),
-            SettingItem::render(move |_, window, cx| {
-                preview(&preview_editor, &preview_store, mode, window, cx)
-            })
-            .keywords(words),
-        ])
+        )
+        .keywords(words.clone()),
+        SettingItem::new(
+            t!("settings.background.opacity"),
+            SettingField::render(move |_, _, cx| opacity_field(&opacity_editor, mode, cx))
+                .on_reset(
+                    move |cx| {
+                        opacity_store
+                            .read(cx)
+                            .settings()
+                            .terminal_background
+                            .for_mode(mode)
+                            .opacity
+                            != DEFAULT_BACKGROUND_OPACITY
+                    },
+                    move |window, cx| {
+                        opacity_reset
+                            .update(cx, |editor, cx| editor.reset_opacity(mode, window, cx))
+                    },
+                ),
+        )
+        .description(t!("settings.background.opacity_description"))
+        .keywords(words.clone()),
+        SettingItem::render(move |_, window, cx| {
+            preview(&preview_editor, &preview_store, mode, window, cx)
+        })
+        .keywords(words),
+    ])
 }
 
 /// The picture's name, or 未选择, then 选择图片… and, with a picture, 清除.

@@ -19,6 +19,7 @@ use crate::app::{
 use crate::i18n::t;
 
 use super::SettingsStore;
+use super::section::section;
 
 /// The page's state: the shortcut whose new keys are being pressed, if any.
 pub struct ShortcutsEditor {
@@ -139,7 +140,7 @@ pub(super) fn shortcut_groups(editor: &Entity<ShortcutsEditor>, cx: &App) -> Vec
     ShortcutGroup::ALL
         .into_iter()
         .map(|group| {
-            SettingGroup::new().title(group.title()).items(
+            section(group.title()).items(
                 Shortcut::in_group(group)
                     .map(|shortcut| shortcut_item(editor, shortcut, &overrides)),
             )

@@ -4,7 +4,7 @@
 use gpui_kit::SharedString;
 use shellrs_sync::{CertificateProblem, StoreError, SyncError};
 
-use super::{JobError, LoginError, MIN_PASSWORD, PasswordError};
+use super::{JobError, LoginError, PasswordError};
 use crate::host::ErrorMessage;
 use crate::i18n::{t, tn};
 
@@ -28,7 +28,6 @@ impl ErrorMessage for PasswordError {
     fn message(&self) -> SharedString {
         match self {
             Self::Missing => t!("sync.dialog.password_missing"),
-            Self::TooShort => t!("sync.dialog.too_short", count = MIN_PASSWORD),
             Self::Mismatch => t!("sync.dialog.mismatch"),
         }
     }
@@ -110,10 +109,6 @@ mod tests {
         assert_eq!(
             JobError::Keychain(SecretError::Unavailable).message(),
             SecretError::Unavailable.message()
-        );
-        assert_eq!(
-            PasswordError::TooShort.message(),
-            "同步密码至少要 12 个字符。"
         );
         let untrusted = JobError::Sync(SyncError::Store(StoreError::Certificate(
             CertificateProblem::Untrusted,

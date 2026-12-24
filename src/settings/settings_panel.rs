@@ -18,9 +18,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CloseSettings, OpenWebsite, RemoveSyncDevice,
-    ReviewSync, SETTINGS_CONTEXT, SetUpS3Sync, SetUpSync, SetUpSyncWithCode, SetUpWebDavSync,
-    ShowSyncSetupCode, SyncNow, TurnOffSync,
+    CatalogIcon, ChangeAppLockPassword, ChangeSyncLogin, ChangeSyncPassword, CloseSettings,
+    DisableAppLock, EditProxyServer, EnableAppLock, LockApp, OpenWebsite, RemoveSyncDevice,
+    ReviewSync, SETTINGS_CONTEXT, SetProxyMode, SetUpS3Sync, SetUpSync, SetUpSyncWithCode,
+    SetUpWebDavSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
@@ -37,6 +38,7 @@ use super::background_images::{BackgroundImagesEditor, background_group};
 use super::external_editor_editor::{ExternalEditorEditor, external_editor_field};
 use super::highlight_rules::HighlightRulesEditor;
 use super::local_folder_editor::{LocalFolder, LocalFolderEditor, local_folder_field};
+use super::section::{section, section_with_description};
 use super::shortcuts_editor::{ShortcutsEditor, shortcut_groups};
 use super::sidebar_tools::{DragLanding, sidebar_tools_group};
 use super::terminal_themes::{app_follows_item, terminal_theme_item};
@@ -59,7 +61,7 @@ pub struct SettingsPanel {
     /// this window is its own, so an action dispatched here never reaches
     /// the workspace's handlers in the main window. The workspace gives
     /// the way across when it opens the window.
-    dispatch: Option<Rc<dyn Fn(Box<dyn Action>, &mut App)>>,
+    dispatch: Option<Rc<dyn Fn(Box<dyn Action>, AnyWindowHandle, &mut App)>>,
     /// Where sync stands, for 同步.
     sync: Entity<SyncService>,
     /// The rule table of 关键字高亮, whose fields keep their state across
@@ -165,13 +167,19 @@ impl SettingsPanel {
     /// Take the focus, when the window opens or is brought forward.
     /// The way across to the workspace's command handlers, for the
     /// buttons of 云同步 and 关于 whose actions it handles.
-    pub fn set_dispatch(&mut self, dispatch: Rc<dyn Fn(Box<dyn Action>, &mut App)>) {
+    pub fn set_dispatch(
+        &mut self,
+        dispatch: Rc<dyn Fn(Box<dyn Action>, AnyWindowHandle, &mut App)>,
+    ) {
         self.dispatch = Some(dispatch);
     }
 
-    fn forward(&self, action: Box<dyn Action>, cx: &mut App) {
+    /// Hand a command to the workspace, with this window: its dialogs
+    /// open here, in front of the settings, not in the main window
+    /// behind them.
+    fn forward(&self, action: Box<dyn Action>, window: &Window, cx: &mut App) {
         if let Some(dispatch) = &self.dispatch {
-            dispatch(action, cx);
+            dispatch(action, window.window_handle(), cx);
         }
     }
 
@@ -182,50 +190,38 @@ impl SettingsPanel {
 
 impl Render for SettingsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The commands the workspace handles, forwarded with this window.
+        macro_rules! forward {
+            ($action:ty) => {
+                cx.listener(|this, action: &$action, window, cx| {
+                    this.forward(action.boxed_clone(), window, cx)
+                })
+            };
+        }
         v_flex()
             .id("settings")
             .test_support()
             .key_context(SETTINGS_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|_, _: &CloseSettings, window, _| window.remove_window()))
-            .on_action(
-                cx.listener(|this, action: &SetUpSync, _, cx| {
-                    this.forward(action.boxed_clone(), cx)
-                }),
-            )
-            .on_action(cx.listener(|this, action: &SetUpWebDavSync, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &SetUpS3Sync, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &SetUpSyncWithCode, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &ShowSyncSetupCode, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &ChangeSyncLogin, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &ChangeSyncPassword, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &TurnOffSync, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(
-                cx.listener(|this, action: &SyncNow, _, cx| this.forward(action.boxed_clone(), cx)),
-            )
-            .on_action(cx.listener(|this, action: &ReviewSync, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &RemoveSyncDevice, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
-            .on_action(cx.listener(|this, action: &OpenWebsite, _, cx| {
-                this.forward(action.boxed_clone(), cx)
-            }))
+            .on_action(forward!(SetUpSync))
+            .on_action(forward!(SetUpWebDavSync))
+            .on_action(forward!(SetUpS3Sync))
+            .on_action(forward!(SetUpSyncWithCode))
+            .on_action(forward!(ShowSyncSetupCode))
+            .on_action(forward!(ChangeSyncLogin))
+            .on_action(forward!(ChangeSyncPassword))
+            .on_action(forward!(TurnOffSync))
+            .on_action(forward!(SyncNow))
+            .on_action(forward!(ReviewSync))
+            .on_action(forward!(RemoveSyncDevice))
+            .on_action(forward!(OpenWebsite))
+            .on_action(forward!(EnableAppLock))
+            .on_action(forward!(ChangeAppLockPassword))
+            .on_action(forward!(DisableAppLock))
+            .on_action(forward!(LockApp))
+            .on_action(forward!(EditProxyServer))
+            .on_action(forward!(SetProxyMode))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
@@ -350,43 +346,41 @@ impl Category {
 fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     let store = &panel.store;
     let (compact_reader, compact_writer) = (store.clone(), store.clone());
-    let interface = SettingGroup::new()
-        .title(t!("settings.appearance.interface"))
-        .items([
-            SettingItem::new(
-                t!("settings.appearance.mode"),
-                choice_field(
-                    store,
-                    |settings| settings.appearance,
-                    |settings, appearance| settings.appearance = appearance,
-                ),
+    let interface = section(t!("settings.appearance.interface")).items([
+        SettingItem::new(
+            t!("settings.appearance.mode"),
+            choice_field(
+                store,
+                |settings| settings.appearance,
+                |settings, appearance| settings.appearance = appearance,
             ),
-            SettingItem::new(
-                t!("settings.appearance.font_size"),
-                font_size_field(
-                    store,
-                    INTERFACE_FONT_SIZE_RANGE,
-                    |settings| settings.interface.font_size,
-                    |settings, size| settings.interface.font_size = size,
-                ),
+        ),
+        SettingItem::new(
+            t!("settings.appearance.font_size"),
+            font_size_field(
+                store,
+                INTERFACE_FONT_SIZE_RANGE,
+                |settings| settings.interface.font_size,
+                |settings, size| settings.interface.font_size = size,
+            ),
+        )
+        .description(t!("settings.appearance.font_size_description"))
+        .keywords(keywords(t!("settings.appearance.font_size_keywords"))),
+        SettingItem::new(
+            t!("settings.appearance.compact_mode"),
+            SettingField::switch(
+                move |cx| compact_reader.read(cx).settings().interface.compact_mode,
+                move |on, cx| {
+                    compact_writer.update(cx, |store, cx| {
+                        store.update(|settings| settings.interface.compact_mode = on, cx)
+                    });
+                },
             )
-            .description(t!("settings.appearance.font_size_description"))
-            .keywords(keywords(t!("settings.appearance.font_size_keywords"))),
-            SettingItem::new(
-                t!("settings.appearance.compact_mode"),
-                SettingField::switch(
-                    move |cx| compact_reader.read(cx).settings().interface.compact_mode,
-                    move |on, cx| {
-                        compact_writer.update(cx, |store, cx| {
-                            store.update(|settings| settings.interface.compact_mode = on, cx)
-                        });
-                    },
-                )
-                .default_value(false),
-            )
-            .description(t!("settings.appearance.compact_mode_description"))
-            .keywords(keywords(t!("settings.appearance.compact_mode_keywords"))),
-        ]);
+            .default_value(false),
+        )
+        .description(t!("settings.appearance.compact_mode_description"))
+        .keywords(keywords(t!("settings.appearance.compact_mode_keywords"))),
+    ]);
     // Only Linux lets an app draw its frame or leave it to the desktop;
     // elsewhere the choice means nothing.
     let interface = if cfg!(target_os = "linux") {
@@ -397,10 +391,11 @@ fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     vec![
         interface,
         title_bar_group(store),
-        SettingGroup::new()
-            .title(t!("settings.appearance.theme"))
-            .description(t!("settings.appearance.theme_description"))
-            .items([app_follows_item(store), terminal_theme_item(store)]),
+        section_with_description(
+            t!("settings.appearance.theme"),
+            t!("settings.appearance.theme_description"),
+        )
+        .items([app_follows_item(store), terminal_theme_item(store)]),
         background_group(&panel.background_images, store, ThemeMode::Light),
         background_group(&panel.background_images, store, ThemeMode::Dark),
     ]
@@ -447,58 +442,56 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     let store = &panel.store;
     let defaults = AppSettings::default().terminal_font;
     vec![
-        SettingGroup::new()
-            .title(t!("settings.terminal.font"))
-            .items([
-                SettingItem::new(t!("settings.terminal.family"), font_family_field(panel, cx))
-                    .description(t!("settings.terminal.family_description")),
-                SettingItem::new(
-                    t!("settings.terminal.size"),
-                    font_size_field(
-                        store,
-                        FONT_SIZE_RANGE,
-                        |settings| settings.terminal_font.size,
-                        |settings, size| settings.terminal_font.size = size,
-                    ),
+        section(t!("settings.terminal.font")).items([
+            SettingItem::new(t!("settings.terminal.family"), font_family_field(panel, cx))
+                .description(t!("settings.terminal.family_description")),
+            SettingItem::new(
+                t!("settings.terminal.size"),
+                font_size_field(
+                    store,
+                    FONT_SIZE_RANGE,
+                    |settings| settings.terminal_font.size,
+                    |settings, size| settings.terminal_font.size = size,
+                ),
+            )
+            .description(t!("settings.terminal.size_description")),
+            SettingItem::new(
+                t!("settings.terminal.line_height"),
+                number_field(
+                    store,
+                    NumberFieldOptions {
+                        min: *LINE_HEIGHT_RANGE.start() as f64,
+                        max: *LINE_HEIGHT_RANGE.end() as f64,
+                        step: 0.1,
+                    },
+                    |settings| settings.terminal_font.line_height,
+                    |settings, line_height| settings.terminal_font.line_height = line_height,
                 )
-                .description(t!("settings.terminal.size_description")),
-                SettingItem::new(
-                    t!("settings.terminal.line_height"),
-                    number_field(
-                        store,
-                        NumberFieldOptions {
-                            min: *LINE_HEIGHT_RANGE.start() as f64,
-                            max: *LINE_HEIGHT_RANGE.end() as f64,
-                            step: 0.1,
-                        },
-                        |settings| settings.terminal_font.line_height,
-                        |settings, line_height| settings.terminal_font.line_height = line_height,
+                .default_value(defaults.line_height as f64),
+            )
+            .description(t!("settings.terminal.line_height_description")),
+            SettingItem::render(|_, _, cx| {
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(div().text_sm().child(t!("settings.preview")))
+                    .child(
+                        div()
+                            .w_full()
+                            .p_3()
+                            .rounded(cx.theme().radius)
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(TerminalColors::current(cx).background())
+                            .overflow_hidden()
+                            .child(TerminalFontPreview::new(
+                                "terminal-font-preview",
+                                PREVIEW_LINES,
+                            )),
                     )
-                    .default_value(defaults.line_height as f64),
-                )
-                .description(t!("settings.terminal.line_height_description")),
-                SettingItem::render(|_, _, cx| {
-                    v_flex()
-                        .w_full()
-                        .gap_2()
-                        .child(div().text_sm().child(t!("settings.preview")))
-                        .child(
-                            div()
-                                .w_full()
-                                .p_3()
-                                .rounded(cx.theme().radius)
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .bg(TerminalColors::current(cx).background())
-                                .overflow_hidden()
-                                .child(TerminalFontPreview::new(
-                                    "terminal-font-preview",
-                                    PREVIEW_LINES,
-                                )),
-                        )
-                })
-                .keywords(keywords(t!("settings.terminal.preview_keywords"))),
-            ]),
+            })
+            .keywords(keywords(t!("settings.terminal.preview_keywords"))),
+        ]),
         interaction_group(store),
         quick_bar_group(store),
         gutter_group(store),
@@ -513,21 +506,19 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
 /// own switch; the snippets themselves are 命令片段's.
 fn quick_bar_group(store: &Entity<SettingsStore>) -> SettingGroup {
     let (reader, writer) = (store.clone(), store.clone());
-    SettingGroup::new()
-        .title(t!("settings.quick_bar.title"))
-        .items([SettingItem::new(
-            t!("settings.quick_bar.enabled"),
-            SettingField::switch(
-                move |cx| reader.read(cx).settings().terminal_quick_bar.enabled,
-                move |enabled, cx| {
-                    writer.update(cx, |store, cx| {
-                        store.update(|settings| settings.terminal_quick_bar.enabled = enabled, cx)
-                    });
-                },
-            )
-            .default_value(true),
+    section(t!("settings.quick_bar.title")).items([SettingItem::new(
+        t!("settings.quick_bar.enabled"),
+        SettingField::switch(
+            move |cx| reader.read(cx).settings().terminal_quick_bar.enabled,
+            move |enabled, cx| {
+                writer.update(cx, |store, cx| {
+                    store.update(|settings| settings.terminal_quick_bar.enabled = enabled, cx)
+                });
+            },
         )
-        .description(t!("settings.quick_bar.enabled_description"))])
+        .default_value(true),
+    )
+    .description(t!("settings.quick_bar.enabled_description"))])
 }
 
 /// 终端 → 时间戳行号: the timestamp and line-number gutter at the
@@ -536,121 +527,117 @@ fn quick_bar_group(store: &Entity<SettingsStore>) -> SettingGroup {
 /// and this page brings in line with the saved choice when it opens.
 fn gutter_group(store: &Entity<SettingsStore>) -> SettingGroup {
     let (reader, writer) = (store.clone(), store.clone());
-    SettingGroup::new()
-        .title(t!("settings.gutter.title"))
-        .items([SettingItem::new(
-            t!("settings.gutter.enabled"),
-            SettingField::switch(
-                move |cx| reader.read(cx).settings().terminal_gutter.enabled,
-                move |enabled, cx| {
-                    writer.update(cx, |store, cx| {
-                        store.update(|settings| settings.terminal_gutter.enabled = enabled, cx)
-                    });
-                    cx.set_global(TerminalGutter(enabled));
-                },
-            )
-            .default_value(true),
+    section(t!("settings.gutter.title")).items([SettingItem::new(
+        t!("settings.gutter.enabled"),
+        SettingField::switch(
+            move |cx| reader.read(cx).settings().terminal_gutter.enabled,
+            move |enabled, cx| {
+                writer.update(cx, |store, cx| {
+                    store.update(|settings| settings.terminal_gutter.enabled = enabled, cx)
+                });
+                cx.set_global(TerminalGutter(enabled));
+            },
         )
-        .description(t!("settings.gutter.enabled_description"))
-        .keywords(keywords(t!("settings.gutter.keywords")))])
+        .default_value(true),
+    )
+    .description(t!("settings.gutter.enabled_description"))
+    .keywords(keywords(t!("settings.gutter.keywords")))])
 }
 
 fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
     let (reader, writer) = (store.clone(), store.clone());
     let (cursor_reader, cursor_writer) = (store.clone(), store.clone());
     let (close_reader, close_writer) = (store.clone(), store.clone());
-    SettingGroup::new()
-        .title(t!("settings.interaction.title"))
-        .items([
-            SettingItem::new(
-                t!("settings.interaction.copy_on_select"),
-                SettingField::switch(
-                    move |cx| {
-                        reader
-                            .read(cx)
-                            .settings()
-                            .terminal_interaction
-                            .copy_on_select
-                    },
-                    move |on, cx| {
-                        writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.terminal_interaction.copy_on_select = on,
-                                cx,
-                            )
-                        });
-                    },
-                )
-                .default_value(false),
+    section(t!("settings.interaction.title")).items([
+        SettingItem::new(
+            t!("settings.interaction.copy_on_select"),
+            SettingField::switch(
+                move |cx| {
+                    reader
+                        .read(cx)
+                        .settings()
+                        .terminal_interaction
+                        .copy_on_select
+                },
+                move |on, cx| {
+                    writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.terminal_interaction.copy_on_select = on,
+                            cx,
+                        )
+                    });
+                },
             )
-            .description(t!("settings.interaction.copy_on_select_description")),
-            SettingItem::new(
-                t!("settings.interaction.right_click"),
-                choice_field(
-                    store,
-                    |settings| settings.terminal_interaction.right_click,
-                    |settings, action| settings.terminal_interaction.right_click = action,
-                ),
-            )
-            .description(t!("settings.interaction.right_click_description")),
-            SettingItem::new(
-                t!("settings.interaction.middle_click"),
-                choice_field(
-                    store,
-                    |settings| settings.terminal_interaction.middle_click,
-                    |settings, action| settings.terminal_interaction.middle_click = action,
-                ),
-            )
-            .description(t!("settings.interaction.middle_click_description")),
-            SettingItem::new(
-                t!("settings.interaction.cursor_style"),
-                cursor_style_field(store),
-            )
-            .description(t!("settings.interaction.cursor_style_description")),
-            SettingItem::new(
-                t!("settings.interaction.cursor_blinking"),
-                SettingField::switch(
-                    move |cx| {
-                        cursor_reader
-                            .read(cx)
-                            .settings()
-                            .terminal_interaction
-                            .cursor_blinking
-                    },
-                    move |on, cx| {
-                        cursor_writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.terminal_interaction.cursor_blinking = on,
-                                cx,
-                            )
-                        });
-                    },
-                )
-                .default_value(true),
+            .default_value(false),
+        )
+        .description(t!("settings.interaction.copy_on_select_description")),
+        SettingItem::new(
+            t!("settings.interaction.right_click"),
+            choice_field(
+                store,
+                |settings| settings.terminal_interaction.right_click,
+                |settings, action| settings.terminal_interaction.right_click = action,
             ),
-            SettingItem::new(
-                t!("settings.interaction.confirm_close"),
-                SettingField::switch(
-                    move |cx| {
-                        close_reader
-                            .read(cx)
-                            .settings()
-                            .terminal_interaction
-                            .confirm_close
-                    },
-                    move |on, cx| {
-                        close_writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.terminal_interaction.confirm_close = on,
-                                cx,
-                            )
-                        });
-                    },
-                )
-                .default_value(true),
+        )
+        .description(t!("settings.interaction.right_click_description")),
+        SettingItem::new(
+            t!("settings.interaction.middle_click"),
+            choice_field(
+                store,
+                |settings| settings.terminal_interaction.middle_click,
+                |settings, action| settings.terminal_interaction.middle_click = action,
+            ),
+        )
+        .description(t!("settings.interaction.middle_click_description")),
+        SettingItem::new(
+            t!("settings.interaction.cursor_style"),
+            cursor_style_field(store),
+        )
+        .description(t!("settings.interaction.cursor_style_description")),
+        SettingItem::new(
+            t!("settings.interaction.cursor_blinking"),
+            SettingField::switch(
+                move |cx| {
+                    cursor_reader
+                        .read(cx)
+                        .settings()
+                        .terminal_interaction
+                        .cursor_blinking
+                },
+                move |on, cx| {
+                    cursor_writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.terminal_interaction.cursor_blinking = on,
+                            cx,
+                        )
+                    });
+                },
             )
-            .description(t!("settings.interaction.confirm_close_description")),
-        ])
+            .default_value(true),
+        ),
+        SettingItem::new(
+            t!("settings.interaction.confirm_close"),
+            SettingField::switch(
+                move |cx| {
+                    close_reader
+                        .read(cx)
+                        .settings()
+                        .terminal_interaction
+                        .confirm_close
+                },
+                move |on, cx| {
+                    close_writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.terminal_interaction.confirm_close = on,
+                            cx,
+                        )
+                    });
+                },
+            )
+            .default_value(true),
+        )
+        .description(t!("settings.interaction.confirm_close_description")),
+    ])
 }
 
 fn cursor_style_field(store: &Entity<SettingsStore>) -> SettingField<SharedString> {
@@ -738,24 +725,25 @@ fn notification_group(store: &Entity<SettingsStore>) -> SettingGroup {
         )
         .default_value(true)
     };
-    SettingGroup::new()
-        .title(t!("settings.notifications.title"))
-        .description(t!("settings.notifications.description"))
-        .items([
-            SettingItem::new(
-                t!("settings.notifications.programs"),
-                switch(
-                    |settings| settings.programs,
-                    |settings, on| settings.programs = on,
-                ),
-            )
-            .description(t!("settings.notifications.programs_description")),
-            SettingItem::new(
-                t!("settings.notifications.bell"),
-                switch(|settings| settings.bell, |settings, on| settings.bell = on),
-            )
-            .description(t!("settings.notifications.bell_description")),
-        ])
+    section_with_description(
+        t!("settings.notifications.title"),
+        t!("settings.notifications.description"),
+    )
+    .items([
+        SettingItem::new(
+            t!("settings.notifications.programs"),
+            switch(
+                |settings| settings.programs,
+                |settings, on| settings.programs = on,
+            ),
+        )
+        .description(t!("settings.notifications.programs_description")),
+        SettingItem::new(
+            t!("settings.notifications.bell"),
+            switch(|settings| settings.bell, |settings, on| settings.bell = on),
+        )
+        .description(t!("settings.notifications.bell_description")),
+    ])
 }
 
 /// What the SFTP preview lists after a plain folder and a plain file: a file
@@ -795,22 +783,16 @@ fn sftp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
         panel.store.clone(),
     );
     vec![
-        SettingGroup::new()
-            .title(t!("settings.sftp.transfers"))
-            .items([SettingItem::new(
-                t!("settings.sftp.parallel"),
-                parallel_transfers_field(&panel.store),
-            )
-            .description(t!("settings.sftp.parallel_description"))
-            .keywords(keywords(t!("settings.sftp.parallel_keywords")))]),
+        section(t!("settings.sftp.transfers")).items([SettingItem::new(
+            t!("settings.sftp.parallel"),
+            parallel_transfers_field(&panel.store),
+        )
+        .description(t!("settings.sftp.parallel_description"))
+        .keywords(keywords(t!("settings.sftp.parallel_keywords")))]),
         // The row stacks, so a long path has the page's width.
-        SettingGroup::new()
-            .title(t!("settings.sftp.local_folder"))
-            .items([SettingItem::new(
-                t!("settings.local_folder.title"),
-                SettingField::render(move |options, _, cx| {
-                    local_folder_field(&folder, options, cx)
-                })
+        section(t!("settings.sftp.local_folder")).items([SettingItem::new(
+            t!("settings.local_folder.title"),
+            SettingField::render(move |options, _, cx| local_folder_field(&folder, options, cx))
                 .on_reset(
                     move |cx| {
                         LocalFolder::Start
@@ -821,160 +803,153 @@ fn sftp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
                         folder_reset.update(cx, |editor, cx| editor.choose(None, window, cx));
                     },
                 ),
-            )
-            .description(t!("settings.local_folder.description"))
-            .layout(Axis::Vertical)
-            .keywords(keywords(t!("settings.local_folder.keywords")))]),
+        )
+        .description(t!("settings.local_folder.description"))
+        .layout(Axis::Vertical)
+        .keywords(keywords(t!("settings.local_folder.keywords")))]),
         // As above, for a path with its arguments.
-        SettingGroup::new()
-            .title(t!("settings.sftp.open_files"))
-            .items([
-                SettingItem::new(
-                    t!("settings.external_editor.title"),
-                    SettingField::render(move |options, _, cx| {
-                        external_editor_field(&editor, options, cx)
-                    })
-                    .on_reset(
-                        move |cx| {
-                            editor_store
-                                .read(cx)
-                                .settings()
-                                .external_editor
-                                .command
-                                .is_some()
-                        },
-                        move |window, cx| {
-                            reset.update(cx, |editor, cx| editor.choose(None, window, cx));
-                        },
-                    ),
-                )
-                .description(t!("settings.external_editor.description"))
-                .layout(Axis::Vertical)
-                .keywords(keywords(t!("settings.external_editor.keywords"))),
-                SettingItem::new(
-                    t!("settings.temporary_folder.title"),
-                    SettingField::render(move |options, _, cx| {
-                        local_folder_field(&temporary, options, cx)
-                    })
-                    .on_reset(
-                        move |cx| {
-                            LocalFolder::Temporary
-                                .stored(&temporary_store.read(cx).settings())
-                                .is_some()
-                        },
-                        move |window, cx| {
-                            temporary_reset
-                                .update(cx, |editor, cx| editor.choose(None, window, cx));
-                        },
-                    ),
-                )
-                .description(t!("settings.temporary_folder.description"))
-                .layout(Axis::Vertical)
-                .keywords(keywords(t!("settings.temporary_folder.keywords"))),
-            ]),
-        SettingGroup::new()
-            .title(t!("settings.sftp.file_sidebar"))
-            .items([SettingItem::new(
-                t!("settings.sftp.detect_follow"),
-                SettingField::switch(
+        section(t!("settings.sftp.open_files")).items([
+            SettingItem::new(
+                t!("settings.external_editor.title"),
+                SettingField::render(move |options, _, cx| {
+                    external_editor_field(&editor, options, cx)
+                })
+                .on_reset(
                     move |cx| {
-                        follow_reader
+                        editor_store
                             .read(cx)
                             .settings()
-                            .file_sidebar
-                            .detect_directory_follow
+                            .external_editor
+                            .command
+                            .is_some()
                     },
-                    move |on, cx| {
-                        follow_writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.file_sidebar.detect_directory_follow = on,
-                                cx,
-                            )
-                        });
+                    move |window, cx| {
+                        reset.update(cx, |editor, cx| editor.choose(None, window, cx));
                     },
-                )
-                .default_value(true),
+                ),
             )
-            .description(t!("settings.sftp.detect_follow_description"))
-            .keywords(keywords(t!("settings.sftp.follow_keywords")))]),
-        SettingGroup::new()
-            .title(t!("settings.sftp.file_list"))
-            .items([
-                SettingItem::new(
-                    t!("settings.sftp.pane_layout"),
-                    choice_field(
-                        &panel.store,
-                        |settings| settings.sftp_pane_layout,
-                        |settings, layout| settings.sftp_pane_layout = layout,
-                    ),
-                )
-                .description(t!("settings.sftp.pane_layout_description"))
-                .keywords(keywords(t!("settings.sftp.pane_layout_keywords"))),
-                SettingItem::new(
-                    t!("settings.sftp.icon_style"),
-                    choice_field(
-                        &panel.store,
-                        |settings| settings.file_icon_style,
-                        |settings, style| settings.file_icon_style = style,
-                    ),
-                )
-                .description(t!("settings.sftp.icon_style_description")),
-                SettingItem::render(|_, _, cx| {
-                    let row = |id: &str, label: SharedString, icon: FileIcon, hidden: bool| {
-                        h_flex()
-                            .id(ElementId::Name(format!("preview:{id}").into()))
-                            .min_w_0()
-                            .gap_2()
-                            .when(hidden, |row| row.text_color(cx.theme().muted_foreground))
-                            .child(icon.dimmed(hidden))
-                            .child(div().min_w_0().truncate().child(label))
-                            .test_support()
-                    };
-                    // The plain ones first, side by side, called what they
-                    // are. Named nothing, they get the plain icons whatever
-                    // the label says.
-                    let plain = [
-                        (
-                            "folder",
-                            t!("settings.sftp.preview_folder"),
-                            FileIconKind::Folder,
-                        ),
-                        ("file", t!("settings.sftp.preview_file"), FileIconKind::File),
-                    ]
-                    .into_iter()
-                    .map(|(id, label, kind)| row(id, label, FileIcon::new("", kind), false));
-                    let named = FILE_ICON_PREVIEW.iter().map(|&name| {
-                        row(
-                            name,
-                            name.into(),
-                            FileIcon::new(name, FileIconKind::File),
-                            name.starts_with('.'),
+            .description(t!("settings.external_editor.description"))
+            .layout(Axis::Vertical)
+            .keywords(keywords(t!("settings.external_editor.keywords"))),
+            SettingItem::new(
+                t!("settings.temporary_folder.title"),
+                SettingField::render(move |options, _, cx| {
+                    local_folder_field(&temporary, options, cx)
+                })
+                .on_reset(
+                    move |cx| {
+                        LocalFolder::Temporary
+                            .stored(&temporary_store.read(cx).settings())
+                            .is_some()
+                    },
+                    move |window, cx| {
+                        temporary_reset.update(cx, |editor, cx| editor.choose(None, window, cx));
+                    },
+                ),
+            )
+            .description(t!("settings.temporary_folder.description"))
+            .layout(Axis::Vertical)
+            .keywords(keywords(t!("settings.temporary_folder.keywords"))),
+        ]),
+        section(t!("settings.sftp.file_sidebar")).items([SettingItem::new(
+            t!("settings.sftp.detect_follow"),
+            SettingField::switch(
+                move |cx| {
+                    follow_reader
+                        .read(cx)
+                        .settings()
+                        .file_sidebar
+                        .detect_directory_follow
+                },
+                move |on, cx| {
+                    follow_writer.update(cx, |store, cx| {
+                        store.update(
+                            |settings| settings.file_sidebar.detect_directory_follow = on,
+                            cx,
                         )
                     });
-                    v_flex()
-                        .w_full()
+                },
+            )
+            .default_value(true),
+        )
+        .description(t!("settings.sftp.detect_follow_description"))
+        .keywords(keywords(t!("settings.sftp.follow_keywords")))]),
+        section(t!("settings.sftp.file_list")).items([
+            SettingItem::new(
+                t!("settings.sftp.pane_layout"),
+                choice_field(
+                    &panel.store,
+                    |settings| settings.sftp_pane_layout,
+                    |settings, layout| settings.sftp_pane_layout = layout,
+                ),
+            )
+            .description(t!("settings.sftp.pane_layout_description"))
+            .keywords(keywords(t!("settings.sftp.pane_layout_keywords"))),
+            SettingItem::new(
+                t!("settings.sftp.icon_style"),
+                choice_field(
+                    &panel.store,
+                    |settings| settings.file_icon_style,
+                    |settings, style| settings.file_icon_style = style,
+                ),
+            )
+            .description(t!("settings.sftp.icon_style_description")),
+            SettingItem::render(|_, _, cx| {
+                let row = |id: &str, label: SharedString, icon: FileIcon, hidden: bool| {
+                    h_flex()
+                        .id(ElementId::Name(format!("preview:{id}").into()))
+                        .min_w_0()
                         .gap_2()
-                        .child(div().text_sm().child(t!("settings.preview")))
-                        .child(
-                            div()
-                                .id("file-icon-preview")
-                                .test_support()
-                                .w_full()
-                                .grid()
-                                .grid_cols(2)
-                                .gap_x_4()
-                                .gap_y_1()
-                                .p_3()
-                                .rounded(cx.theme().radius)
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .bg(cx.theme().tokens.table)
-                                .text_sm()
-                                .children(plain.chain(named)),
-                        )
-                })
-                .keywords(keywords(t!("settings.sftp.keywords"))),
-            ]),
+                        .when(hidden, |row| row.text_color(cx.theme().muted_foreground))
+                        .child(icon.dimmed(hidden))
+                        .child(div().min_w_0().truncate().child(label))
+                        .test_support()
+                };
+                // The plain ones first, side by side, called what they
+                // are. Named nothing, they get the plain icons whatever
+                // the label says.
+                let plain = [
+                    (
+                        "folder",
+                        t!("settings.sftp.preview_folder"),
+                        FileIconKind::Folder,
+                    ),
+                    ("file", t!("settings.sftp.preview_file"), FileIconKind::File),
+                ]
+                .into_iter()
+                .map(|(id, label, kind)| row(id, label, FileIcon::new("", kind), false));
+                let named = FILE_ICON_PREVIEW.iter().map(|&name| {
+                    row(
+                        name,
+                        name.into(),
+                        FileIcon::new(name, FileIconKind::File),
+                        name.starts_with('.'),
+                    )
+                });
+                v_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(div().text_sm().child(t!("settings.preview")))
+                    .child(
+                        div()
+                            .id("file-icon-preview")
+                            .test_support()
+                            .w_full()
+                            .grid()
+                            .grid_cols(2)
+                            .gap_x_4()
+                            .gap_y_1()
+                            .p_3()
+                            .rounded(cx.theme().radius)
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(cx.theme().tokens.table)
+                            .text_sm()
+                            .children(plain.chain(named)),
+                    )
+            })
+            .keywords(keywords(t!("settings.sftp.keywords"))),
+        ]),
     ]
 }
 
@@ -1003,59 +978,57 @@ fn highlight_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
         .len();
     let editor = panel.highlight_rules.clone();
     vec![
-        SettingGroup::new()
-            .title(t!("settings.highlight.options"))
-            .items([
-                SettingItem::new(
-                    t!("settings.highlight.semantic_enabled"),
-                    SettingField::switch(
-                        move |cx| {
-                            semantic_reader
-                                .read(cx)
-                                .settings()
-                                .terminal_semantic_highlight
-                                .enabled
-                        },
-                        move |enabled, cx| {
-                            semantic_writer.update(cx, |store, cx| {
-                                store.update(
-                                    |settings| {
-                                        settings.terminal_semantic_highlight.enabled = enabled
-                                    },
-                                    cx,
-                                )
-                            });
-                        },
-                    )
-                    .default_value(true),
+        section(t!("settings.highlight.options")).items([
+            SettingItem::new(
+                t!("settings.highlight.semantic_enabled"),
+                SettingField::switch(
+                    move |cx| {
+                        semantic_reader
+                            .read(cx)
+                            .settings()
+                            .terminal_semantic_highlight
+                            .enabled
+                    },
+                    move |enabled, cx| {
+                        semantic_writer.update(cx, |store, cx| {
+                            store.update(
+                                |settings| settings.terminal_semantic_highlight.enabled = enabled,
+                                cx,
+                            )
+                        });
+                    },
                 )
-                .description(t!("settings.highlight.semantic_enabled_description")),
-                SettingItem::new(
-                    t!("settings.highlight.enabled"),
-                    SettingField::switch(
-                        move |cx| reader.read(cx).settings().terminal_highlight.enabled,
-                        move |enabled, cx| {
-                            writer.update(cx, |store, cx| {
-                                store.update(
-                                    |settings| settings.terminal_highlight.enabled = enabled,
-                                    cx,
-                                )
-                            });
-                        },
-                    )
-                    .default_value(true),
+                .default_value(true),
+            )
+            .description(t!("settings.highlight.semantic_enabled_description")),
+            SettingItem::new(
+                t!("settings.highlight.enabled"),
+                SettingField::switch(
+                    move |cx| reader.read(cx).settings().terminal_highlight.enabled,
+                    move |enabled, cx| {
+                        writer.update(cx, |store, cx| {
+                            store.update(
+                                |settings| settings.terminal_highlight.enabled = enabled,
+                                cx,
+                            )
+                        });
+                    },
                 )
-                .description(t!("settings.highlight.enabled_description")),
-            ]),
-        SettingGroup::new()
-            .title(t!("settings.preview"))
-            .description(t!("settings.highlight.preview_description"))
-            .items([highlight_preview_item()]),
-        SettingGroup::new()
-            .title(t!("settings.highlight.rules", count = count))
-            .description(t!("settings.highlight.rules_description"))
-            .items([SettingItem::render(move |_, _, _| editor.clone())
-                .keywords(keywords(t!("settings.highlight.rules_keywords")))]),
+                .default_value(true),
+            )
+            .description(t!("settings.highlight.enabled_description")),
+        ]),
+        section_with_description(
+            t!("settings.preview"),
+            t!("settings.highlight.preview_description"),
+        )
+        .items([highlight_preview_item()]),
+        section_with_description(
+            t!("settings.highlight.rules", count = count),
+            t!("settings.highlight.rules_description"),
+        )
+        .items([SettingItem::render(move |_, _, _| editor.clone())
+            .keywords(keywords(t!("settings.highlight.rules_keywords")))]),
     ]
 }
 
@@ -1124,38 +1097,36 @@ fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
             )
             .default_value(default)
         };
-    let window_group = SettingGroup::new()
-        .title(t!("settings.window.title"))
-        .items([
-            SettingItem::new(
-                t!("settings.window.remember_size"),
-                switch(
-                    |window| window.remember_size,
-                    |window, on| window.remember_size = on,
-                    true,
-                ),
-            )
-            .description(t!("settings.window.remember_size_description")),
-            SettingItem::new(
-                t!("settings.window.remember_position"),
-                switch(
-                    |window| window.remember_position,
-                    |window, on| window.remember_position = on,
-                    true,
-                ),
-            )
-            .description(t!("settings.window.remember_position_description")),
-            sidebar_widths_item(store),
-            SettingItem::new(
-                t!("settings.window.confirm_quit"),
-                switch(
-                    |window| window.confirm_quit,
-                    |window, on| window.confirm_quit = on,
-                    true,
-                ),
-            )
-            .description(t!("settings.window.confirm_quit_description")),
-        ]);
+    let window_group = section(t!("settings.window.title")).items([
+        SettingItem::new(
+            t!("settings.window.remember_size"),
+            switch(
+                |window| window.remember_size,
+                |window, on| window.remember_size = on,
+                true,
+            ),
+        )
+        .description(t!("settings.window.remember_size_description")),
+        SettingItem::new(
+            t!("settings.window.remember_position"),
+            switch(
+                |window| window.remember_position,
+                |window, on| window.remember_position = on,
+                true,
+            ),
+        )
+        .description(t!("settings.window.remember_position_description")),
+        sidebar_widths_item(store),
+        SettingItem::new(
+            t!("settings.window.confirm_quit"),
+            switch(
+                |window| window.confirm_quit,
+                |window, on| window.confirm_quit = on,
+                true,
+            ),
+        )
+        .description(t!("settings.window.confirm_quit_description")),
+    ]);
     let window_group = if cfg!(windows) {
         window_group.item(
             SettingItem::new(
@@ -1208,7 +1179,6 @@ fn sidebar_widths_item(store: &Entity<SettingsStore>) -> SettingItem {
 }
 
 fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
-    use crate::app::{ChangeAppLockPassword, DisableAppLock, EnableAppLock, LockApp};
     let lock = crate::app_lock::AppLock::global(cx);
     let enabled = lock.as_ref().is_some_and(|lock| lock.read(cx).is_enabled());
     let available = lock.is_some();
@@ -1307,13 +1277,13 @@ fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
             .keywords(keywords(t!("app_lock.keywords"))),
         );
     }
-    SettingGroup::new().title(t!("app_lock.title")).items(items)
+    section(t!("app_lock.title")).items(items)
 }
 
 /// 关于: the version, and the website.
 fn about_groups(_panel: &SettingsPanel, _cx: &App) -> Vec<SettingGroup> {
     vec![
-        SettingGroup::new().title("ShellRS").items([
+        section("ShellRS").items([
             current_version_item(),
             SettingItem::new(
                 t!("settings.about.website"),

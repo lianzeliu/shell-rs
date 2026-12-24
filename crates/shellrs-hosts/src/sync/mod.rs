@@ -18,6 +18,6 @@ pub use round::{
     Attention, Blocking, MakeClient, OpenStore, RoundEnd, RoundHost, SyncServices, run_round,
 };
 pub use setup::{
-    LoginError, MIN_PASSWORD, PasswordError, S3Form, WebDavForm, check_new_password,
-    check_password, random_password,
+    LoginError, PasswordError, S3Form, WebDavForm, check_new_password, check_password,
+    random_password,
 };

@@ -424,11 +424,8 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
         in_frame(cx, handle, |window, cx| {
             window.within("settings").click("0-1", cx)
         });
-        // The group's entry under 终端 in the left column, which scrolls to
-        // it: the page draws only the groups near the view.
-        in_frame(cx, handle, |window, cx| {
-            window.within("settings").click("0-1-2", cx)
-        });
+        // Scroll to the group: the page draws only the groups near the view.
+        in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     };
     let row_of = |window: &mut gpui_kit::Window, tool: &str| {
         let id = format!("sidebar-tool-{tool}");
@@ -523,11 +520,8 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
         in_frame(cx, handle, |window, cx| {
             window.within("settings").click("0-1", cx)
         });
-        // The group's entry under 终端 in the left column, which scrolls to
-        // it: the page draws only the groups near the view.
-        in_frame(cx, handle, |window, cx| {
-            window.within("settings").click("0-1-2", cx)
-        });
+        // Scroll to the group: the page draws only the groups near the view.
+        in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     };
     open(cx);
     in_frame(cx, handle, |window, _| {
@@ -673,9 +667,7 @@ fn open_sidebar_tools(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Wo
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-1", cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-1-2", cx)
-    });
+    in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     (handle, workspace)
 }
 

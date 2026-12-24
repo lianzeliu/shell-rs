@@ -1149,19 +1149,27 @@ fn the_sync_buttons_work_from_the_settings_window(cx: &mut TestAppContext) {
     in_frame(cx, settings, |window, cx| {
         window.within("settings").click("0-5", cx)
     });
-    // 连接 WebDAV… opens its dialog, in the main window.
+    // The sidebar is one level: no submenu under 云同步.
+    in_frame(cx, settings, |window, _| {
+        assert!(window.try_find("0-5-0").is_none());
+    });
+    // 连接 WebDAV… opens its dialog in the settings window, in front of
+    // the settings, not in the main window behind them.
     in_frame(cx, settings, |window, cx| {
         window.click("sync-set-up-webdav", cx)
     });
-    in_frame(cx, desk.handle, |window, _| {
+    in_frame(cx, settings, |window, _| {
         assert!(window.find("remote-commit").visible());
     });
-    in_frame(cx, desk.handle, |window, cx| window.press("escape", cx));
-    // 输入配置码… opens its dialog too.
+    in_frame(cx, desk.handle, |window, _| {
+        assert!(window.try_find("remote-commit").is_none());
+    });
+    in_frame(cx, settings, |window, cx| window.press("escape", cx));
+    // 输入配置码… opens its dialog there too.
     in_frame(cx, settings, |window, cx| {
         window.click("sync-set-up-code", cx)
     });
-    in_frame(cx, desk.handle, |window, _| {
+    in_frame(cx, settings, |window, _| {
         assert!(window.find("sync-code").visible());
     });
 }

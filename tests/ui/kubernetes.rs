@@ -1327,9 +1327,7 @@ async fn kubernetes_sidebar_setting_hides_stops_and_reopens_the_tool(cx: &mut Te
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-1", cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-1-2", cx)
-    });
+    in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     in_frame(cx, handle, |window, cx| {
         window
             .within("sidebar-tools-shown")
@@ -1368,9 +1366,7 @@ async fn kubernetes_sidebar_setting_hides_stops_and_reopens_the_tool(cx: &mut Te
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-1", cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-1-2", cx)
-    });
+    in_frame(cx, handle, |window, cx| scroll_settings(window, -2000., cx));
     in_frame(cx, handle, |window, cx| {
         window
             .within("sidebar-tools-hidden")

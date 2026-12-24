@@ -29,19 +29,22 @@ use super::front::follow_focus;
 use super::legacy::LegacyTab;
 use crate::app::ExplorerDispatch as _;
 use crate::app::{
-    CenterTab, ClearTerminal, CloseActiveTab, CloseEndedTerminal, CloseExplorer, CloseSettings,
-    CloseTabs, CloseTerminal, CollapseAllGroups, ConnectGroup, ConnectHost, CopyHostAddress,
-    CopyHostId, CopyTerminal, DeleteGroup, DeleteHost, DisconnectTerminal, DismissTerminalFind,
-    DuplicateFrontTerminal, DuplicateHost, DuplicateTerminal, EditHost, ExpandAllGroups,
-    ExplorerAction, ExplorerCommand, ExplorerShortcut, FindInTerminal, FindNextInTerminal,
-    FindPreviousInTerminal, MaximizeWindow, MoveHostNode, NewChildGroup, NewGroup, NewHost,
-    NewHostInGroup, NewTemporaryConnection, OpenExplorer, OpenFrontTerminalSftp, OpenSettings,
-    OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal, QuickConnect,
-    ReconnectFrontTerminal, ReconnectTerminal, RenameExplorer, RenameGroup, RenameTerminal,
-    RestoreWindow, RevealHost, ScrollTerminalPageDown, ScrollTerminalPageUp, SelectAllTerminal,
-    SendBreak, SetFileSizeFormat, ShowOrHideApp, ToggleFrontSyncBrowsing, ToggleHiddenFiles,
-    ToggleHostDetails, ToggleHostPanel, ToggleTheme, ToolKind, ZoomIn, ZoomOut, ZoomReset,
-    ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
+    CenterTab, ChangeAppLockPassword, ChangeSyncLogin, ChangeSyncPassword, ClearTerminal,
+    CloseActiveTab, CloseEndedTerminal, CloseExplorer, CloseSettings, CloseTabs, CloseTerminal,
+    CollapseAllGroups, ConnectGroup, ConnectHost, CopyHostAddress, CopyHostId, CopyTerminal,
+    DeleteGroup, DeleteHost, DisableAppLock, DisconnectTerminal, DismissTerminalFind,
+    DuplicateFrontTerminal, DuplicateHost, DuplicateTerminal, EditHost, EditProxyServer,
+    EnableAppLock, ExpandAllGroups, ExplorerAction, ExplorerCommand, ExplorerShortcut,
+    FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, LockApp, MaximizeWindow,
+    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, NewTemporaryConnection,
+    OpenExplorer, OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal,
+    OpenWebsite, PasteTerminal, QuickConnect, ReconnectFrontTerminal, ReconnectTerminal,
+    RemoveSyncDevice, RenameExplorer, RenameGroup, RenameTerminal, RestoreWindow, RevealHost,
+    ReviewSync, ScrollTerminalPageDown, ScrollTerminalPageUp, SelectAllTerminal, SendBreak,
+    SetFileSizeFormat, SetProxyMode, SetUpS3Sync, SetUpSync, SetUpSyncWithCode, SetUpWebDavSync,
+    ShowOrHideApp, ShowSyncSetupCode, SyncNow, ToggleFrontSyncBrowsing, ToggleHiddenFiles,
+    ToggleHostDetails, ToggleHostPanel, ToggleTheme, ToolKind, TurnOffSync, ZoomIn, ZoomOut,
+    ZoomReset, ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
 };
 use crate::connection::{
     ConnectionPrompt, ConnectionPromptField, ConnectionPromptKind, ConnectionPromptReply,
@@ -1499,14 +1502,17 @@ impl Workspace {
         // 云同步's buttons dispatch actions the workspace handles: from
         // the settings window they would reach nobody, so the panel is
         // given the way back across, deferred out of its own update.
-        let main_window = window.window_handle();
-        let focus = self.focus_handle.clone();
-        let dispatch: std::rc::Rc<dyn Fn(Box<dyn Action>, &mut App)> =
-            std::rc::Rc::new(move |action, cx| {
-                let focus = focus.clone();
+        // The handler runs in the settings window, so its dialogs open
+        // in front of the settings, not in the main window behind them.
+        let workspace = cx.weak_entity();
+        let dispatch: std::rc::Rc<dyn Fn(Box<dyn Action>, AnyWindowHandle, &mut App)> =
+            std::rc::Rc::new(move |action, origin, cx| {
+                let workspace = workspace.clone();
                 cx.defer(move |cx| {
-                    let _ = main_window.update(cx, |_, window, cx| {
-                        focus.dispatch_action(&*action, window, cx)
+                    let _ = origin.update(cx, |_, window, cx| {
+                        let _ = workspace.update(cx, |workspace, cx| {
+                            workspace.handle_settings_action(action, window, cx)
+                        });
                     });
                 });
             });
@@ -1524,6 +1530,47 @@ impl Workspace {
             (Err(error), _) => window.push_notification(Notification::error(error.to_string()), cx),
             (Ok(_), None) => {}
         }
+    }
+
+    /// A command from the settings window, handled here but in that
+    /// window: what it opens (a sync dialog, a confirmation) belongs in
+    /// front of the settings the user is looking at. The same commands
+    /// from the main window reach the same handlers through the
+    /// element tree, with the main window.
+    fn handle_settings_action(
+        &mut self,
+        action: Box<dyn Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        macro_rules! dispatch {
+            ($($action:ty => $handler:ident),* $(,)?) => {$(
+                if let Some(action) = action.as_any().downcast_ref::<$action>() {
+                    self.$handler(action, window, cx);
+                    return;
+                }
+            )*};
+        }
+        dispatch!(
+            SetUpSync => on_set_up_sync,
+            SetUpWebDavSync => on_set_up_webdav_sync,
+            SetUpS3Sync => on_set_up_s3_sync,
+            SetUpSyncWithCode => on_set_up_sync_with_code,
+            ShowSyncSetupCode => on_show_sync_setup_code,
+            ChangeSyncLogin => on_change_sync_login,
+            ChangeSyncPassword => on_change_sync_password,
+            TurnOffSync => on_turn_off_sync,
+            SyncNow => on_sync_now,
+            ReviewSync => on_review_sync,
+            RemoveSyncDevice => on_remove_sync_device,
+            OpenWebsite => on_open_website,
+            EnableAppLock => on_enable_app_lock,
+            ChangeAppLockPassword => on_change_app_lock_password,
+            DisableAppLock => on_disable_app_lock,
+            LockApp => on_lock_app,
+            EditProxyServer => on_edit_proxy_server,
+            SetProxyMode => on_set_proxy_mode,
+        );
     }
 
     pub(super) fn on_close_settings(

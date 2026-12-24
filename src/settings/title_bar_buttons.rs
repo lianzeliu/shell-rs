@@ -18,6 +18,7 @@ use gpui_kit::*;
 use crate::app::CatalogIcon;
 use crate::i18n::t;
 
+use super::section::section_with_description;
 use super::settings_panel::keywords;
 use super::{SettingsStore, TitleBarButton};
 
@@ -78,10 +79,11 @@ pub(super) fn title_bar_group(store: &Entity<SettingsStore>) -> SettingGroup {
             });
         },
     );
-    SettingGroup::new()
-        .title(t!("settings.title_bar.title"))
-        .description(t!("settings.title_bar.description"))
-        .item(item)
+    section_with_description(
+        t!("settings.title_bar.title"),
+        t!("settings.title_bar.description"),
+    )
+    .item(item)
 }
 
 /// A row: the buttons that are `shown`, or those that are not, in the

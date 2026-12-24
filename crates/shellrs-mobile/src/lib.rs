@@ -59,8 +59,7 @@ pub use store::{
 pub use sync::{
     Attention, CheckedLogin, LoginProblem, PasswordProblem, S3Login, StorageProblem, SyncDevice,
     SyncFailure, SyncLocation, SyncOutcome, SyncService, SyncStatus, check_new_sync_password,
-    check_s3_login, check_sync_password, check_webdav_login, min_sync_password_length,
-    random_sync_password,
+    check_s3_login, check_sync_password, check_webdav_login, random_sync_password,
 };
 pub use terminal::{Terminal, TerminalEvent, TerminalOptions};
 pub use update::{

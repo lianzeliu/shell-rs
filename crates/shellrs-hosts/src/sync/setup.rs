@@ -6,24 +6,19 @@ use zeroize::Zeroizing;
 
 use super::SyncLocation;
 
-/// The shortest new sync password, in characters: it guards every secret
-/// in the folder against anyone who gets a copy of it.
-pub const MIN_PASSWORD: usize = 12;
-
 /// What is wrong with a sync password as typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasswordError {
     Missing,
-    /// A new one shorter than [`MIN_PASSWORD`].
-    TooShort,
     /// A new one typed differently the second time.
     Mismatch,
 }
 
-/// Check a new sync password, typed twice.
+/// Check a new sync password, typed twice. Any length goes, as long as
+/// it is not empty: the length is the user's call.
 pub fn check_new_password(password: &str, repeat: &str) -> Result<(), PasswordError> {
-    if password.chars().count() < MIN_PASSWORD {
-        Err(PasswordError::TooShort)
+    if password.is_empty() {
+        Err(PasswordError::Missing)
     } else if repeat != password {
         Err(PasswordError::Mismatch)
     } else {
@@ -152,7 +147,6 @@ mod tests {
     fn a_random_password_is_long_and_plain_to_read() {
         let one = random_password();
         assert_eq!(one.len(), 23);
-        assert!(one.chars().count() >= MIN_PASSWORD);
         assert!(check_new_password(&one, &one).is_ok());
         assert_eq!(one.split('-').count(), 4);
         assert!(!one.contains(['0', 'o', '1', 'l', 'i']));
@@ -160,18 +154,13 @@ mod tests {
     }
 
     #[test]
-    fn a_new_password_is_long_enough_and_typed_alike_twice() {
+    fn a_new_password_is_typed_alike_twice_and_not_empty() {
         assert_eq!(check_password(""), Err(PasswordError::Missing));
         assert_eq!(check_password("x"), Ok(()));
-        assert_eq!(
-            check_new_password("short", "short"),
-            Err(PasswordError::TooShort)
-        );
-        // Counted in characters, not bytes.
-        assert_eq!(
-            check_new_password("同步密码同步密码同步密", "同步密码同步密码同步密"),
-            Err(PasswordError::TooShort)
-        );
+        // No minimum length: a short one is the user's call.
+        assert_eq!(check_new_password("x", "x"), Ok(()));
+        assert_eq!(check_new_password("short", "short"), Ok(()));
+        assert_eq!(check_new_password("", ""), Err(PasswordError::Missing));
         assert_eq!(
             check_new_password("correct horse", "correct house"),
             Err(PasswordError::Mismatch)
