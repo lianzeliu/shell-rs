@@ -615,18 +615,17 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(OpenSettings), cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-0", cx)
-    });
-    in_frame(cx, handle, |window, cx| {
-        window.within("settings").click("0-0-1", cx)
-    });
+    cx.run_until_parked();
+    let settings = settings_handle(cx, &workspace);
+    cx.simulate_window_resize(settings.into(), size(px(980.), px(1600.)));
     let hidden = |cx: &mut TestAppContext| {
         workspace.read_with(cx, |workspace, cx| {
             serde_json::to_value(workspace.settings().read(cx).settings().title_bar).unwrap()
         })
     };
-    in_frame(cx, handle, |window, cx| {
+    // 外观 is the first category, shown on open; its page carries the
+    // title-bar buttons group.
+    in_frame(cx, settings, |window, cx| {
         assert!(
             window
                 .within("title-bar-buttons-shown")
@@ -637,23 +636,26 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
         assert!(!enabled(&window.find("title-bar-buttons-reset")));
         window.click("title-bar-button-theme", cx);
     });
-    in_frame(cx, handle, |window, cx| {
+    in_frame(cx, settings, |window, cx| {
         window.click("title-bar-button-temporary-connection", cx)
     });
     assert_eq!(
         hidden(cx),
         serde_json::json!({"hidden": ["theme", "temporary-connection"]})
     );
-    in_frame(cx, handle, |window, cx| {
+    in_frame(cx, settings, |window, _| {
         assert!(
             window
                 .within("title-bar-buttons-hidden")
                 .try_find("title-bar-button-theme")
                 .is_some()
         );
-        // Out of the title bar; the switch's tiles and 设置 stay.
+    });
+    // Out of the title bar; the switch's tiles and 设置 stay.
+    in_frame(cx, handle, |window, cx| {
         assert!(window.try_find("title-quick-connect").is_none());
         assert!(window.try_find("temporary-connection").is_none());
+        assert!(window.try_find("theme-toggle").is_none());
         assert!(window.find("show-credentials").visible());
         assert!(window.find("open-settings").visible());
         window.click("show-credentials", cx);
@@ -664,16 +666,8 @@ fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
         assert!(window.find("credential-search").visible());
     });
 
-    // All of them out, the title bar keeps 设置.
-    in_frame(cx, handle, |window, _| {
-        for id in ["temporary-connection", "theme-toggle"] {
-            assert!(window.try_find(id).is_none(), "{id}");
-        }
-        assert!(window.find("open-settings").visible());
-    });
-
     // 恢复默认.
-    in_frame(cx, handle, |window, cx| {
+    in_frame(cx, settings, |window, cx| {
         window.click("title-bar-buttons-reset", cx)
     });
     assert_eq!(hidden(cx), serde_json::json!({"hidden": []}));
