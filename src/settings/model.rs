@@ -1158,7 +1158,6 @@ mod tests {
         buttons.set(TitleBarButton::TemporaryConnection, false);
         assert!(!buttons.shows(TitleBarButton::Theme));
         assert!(!buttons.shows(TitleBarButton::TemporaryConnection));
-        assert!(buttons.shows(TitleBarButton::Theme));
         assert_eq!(
             serde_json::to_value(&buttons).unwrap(),
             serde_json::json!({"hidden": ["theme", "temporary-connection"]})
