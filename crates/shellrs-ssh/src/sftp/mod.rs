@@ -17,6 +17,7 @@ mod meter;
 mod model;
 mod operations;
 mod parallel;
+mod scp;
 mod speed;
 mod sync;
 mod upload;

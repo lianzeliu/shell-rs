@@ -3,9 +3,10 @@
 //! threads.
 
 use super::{
-    DirectoryListing, EngineEvent, EventSink, FileBytes, FileStamp, ReadFailure, RemotePath,
-    SaveFailure, SftpChannelOpener, SftpCommand, SftpWorker, TerminalNotConnected, TextFile,
-    TransferProgress, TransferQuestion, describe_disconnect, describe_reason, describe_reason_link,
+    DirectoryListing, EngineEvent, EventSink, FileBytes, FileMode, FileStamp, ReadFailure,
+    RemotePath, SaveFailure, SftpChannelOpener, SftpCommand, SftpWorker, TerminalNotConnected,
+    TextFile, TransferProgress, TransferQuestion, describe_disconnect, describe_reason,
+    describe_reason_link,
 };
 use crate::{
     connection::{ConnectionPrompt, Latency, LogEntry, RememberedSecrets},
@@ -27,6 +28,8 @@ pub enum SftpEvent {
     Connecting,
     Connected {
         home: RemotePath,
+        /// SFTP, or SCP on a server without an SFTP subsystem.
+        mode: FileMode,
     },
     Disconnected(String),
     /// The login failed on a server of old algorithms only, which it did
@@ -170,7 +173,7 @@ impl SftpTransport for SshSftpTransport {
 fn app_event(event: EngineEvent) -> SftpEvent {
     match event {
         EngineEvent::Connecting => SftpEvent::Connecting,
-        EngineEvent::Connected { home } => SftpEvent::Connected { home },
+        EngineEvent::Connected { home, mode } => SftpEvent::Connected { home, mode },
         EngineEvent::Disconnected(why) => SftpEvent::Disconnected(describe_disconnect(&why)),
         EngineEvent::Prompt(prompt) => SftpEvent::Prompt(prompt),
         EngineEvent::Log(entry) => SftpEvent::Log(entry),
@@ -215,6 +218,17 @@ fn app_event(event: EngineEvent) -> SftpEvent {
 impl SftpChannelOpener for TerminalChannels {
     fn open(&self) -> BoxFuture<'static, Result<SftpChannel>> {
         let answer = self.open_sftp();
+        Box::pin(async move {
+            answer
+                .await
+                .map_err(|_| TerminalNotConnected)?
+                .map_err(|refusal| anyhow!(refusal))
+        })
+    }
+    /// An exec channel beside the shell, for the SCP fallback when the
+    /// server has no SFTP subsystem.
+    fn open_exec(&self, command: String) -> BoxFuture<'static, Result<SftpChannel>> {
+        let answer = self.open_exec_channel(command);
         Box::pin(async move {
             answer
                 .await

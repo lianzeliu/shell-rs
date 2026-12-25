@@ -18,9 +18,9 @@ use crate::{
     host::{BookmarkSide, ConnectionState, Host, HostId, HostLogin, HostOs, HostStore},
     i18n::t,
     sftp::{
-        DownloadRequest, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport,
-        SharedLocalDirectoryProvider, SharedSftpTransportProvider, TextFile, TransferDirection,
-        TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
+        DownloadRequest, FileMode, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute,
+        SftpTransport, SharedLocalDirectoryProvider, SharedSftpTransportProvider, TextFile,
+        TransferDirection, TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
     },
     shared::{
         ClosableTabTitle, ConnectionLog, HostMark, LatencyLabel, LogLineKind, RenamableTab,
@@ -845,8 +845,18 @@ impl ExplorerPanel {
                 self.remote.update(cx, |pane, cx| pane.clear_banner(cx));
                 cx.emit(ExplorerPanelEvent::StateChanged(self.id, self.host_id));
             }
-            SftpEvent::Connected { home } => {
-                self.log(LogLineKind::SftpReady, cx);
+            SftpEvent::Connected { home, mode } => {
+                self.log(
+                    if mode == FileMode::Scp {
+                        LogLineKind::ScpReady
+                    } else {
+                        LogLineKind::SftpReady
+                    },
+                    cx,
+                );
+                let scp = mode == FileMode::Scp;
+                self.remote
+                    .update(cx, |pane, cx| pane.set_scp_mode(scp, cx));
                 self.state = ConnectionState::Connected;
                 self.copies_reconnected();
                 let first = self.remote.read(cx).home().is_empty();

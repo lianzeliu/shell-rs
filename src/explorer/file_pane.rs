@@ -218,6 +218,9 @@ pub struct FilePane {
     /// A remote pane on a Windows host: its folders are no place for a
     /// `cd` typed for a Unix shell, so the menus offer no terminal.
     windows_host: bool,
+    /// The remote side speaks SCP, the server having no SFTP subsystem:
+    /// said in the status line, so the mode is never a guess.
+    scp_mode: bool,
     /// A file operation on this pane is running.
     busy: bool,
     store: Entity<HostStore>,
@@ -334,6 +337,7 @@ impl FilePane {
             follow: None,
             sync_browsing: None,
             windows_host: false,
+            scp_mode: false,
             busy: false,
             store,
             dispatch,
@@ -487,6 +491,14 @@ impl FilePane {
     }
     pub fn expanded_path(&self, path: &str) -> String {
         super::expand_path(path, &self.path, &self.home, self.is_remote())
+    }
+    /// Whether the remote side speaks SCP rather than SFTP, shown in
+    /// the status line.
+    pub fn set_scp_mode(&mut self, scp: bool, cx: &mut Context<Self>) {
+        if self.scp_mode != scp {
+            self.scp_mode = scp;
+            cx.notify();
+        }
     }
     pub fn set_home(&mut self, home: String) {
         if self.home.is_empty() {
@@ -663,6 +675,9 @@ impl FilePane {
             }
             if selected > 0 {
                 parts.push(tn!("explorer.status.selected", selected));
+            }
+            if self.scp_mode {
+                parts.push("SCP".into());
             }
             parts.join(" · ").into()
         };

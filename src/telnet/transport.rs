@@ -268,6 +268,7 @@ impl TelnetTransport {
                     Some(
                         TerminalTransportCommand::Exec(_)
                         | TerminalTransportCommand::OpenSftp(_)
+                        | TerminalTransportCommand::OpenExecChannel(_)
                         | TerminalTransportCommand::PromptReply { .. },
                     ) => {}
                 },

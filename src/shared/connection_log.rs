@@ -47,6 +47,8 @@ pub enum LogLineKind {
     ShellOpened,
     /// SFTP is up.
     SftpReady,
+    /// SCP is up, on a server without an SFTP subsystem.
+    ScpReady,
     /// The connection did not come up, and why, in words.
     Failed(String),
     /// The connection went away, and why, in words.
@@ -101,6 +103,7 @@ impl LogLineKind {
             }
             Self::ShellOpened => t!("shared.connection_log.shell_opened"),
             Self::SftpReady => t!("shared.connection_log.sftp_ready"),
+            Self::ScpReady => t!("shared.connection_log.scp_ready"),
             Self::Failed(error) => t!("shared.connection_log.failed", error = error),
             Self::Lost(reason) => t!("shared.connection_log.lost", reason = reason),
             Self::Exited { code, signal: None } => {

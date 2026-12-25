@@ -57,6 +57,16 @@ impl std::fmt::Display for RemotePath {
     }
 }
 
+/// How a connection reaches the host's files: the SFTP subsystem, or SCP
+/// and shell commands on a server that has no SFTP subsystem, as a
+/// dropbear router without `openssh-sftp-server` has not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FileMode {
+    #[default]
+    Sftp,
+    Scp,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryKind {
     File,

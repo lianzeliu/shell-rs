@@ -1,10 +1,14 @@
 use super::{
-    DirectoryEntry, DirectoryListing, EntryKind, FileMetadata, RemotePath, SftpChannelOpener,
-    SftpError,
+    DirectoryEntry, DirectoryListing, EntryKind, FileMetadata, FileMode, RemotePath,
+    SftpChannelOpener, SftpError, scp::ScpClient,
 };
-use crate::{Latency, SshConnectionConfig, SshConnector, SshHandle, SshPrompts};
+use crate::{
+    ChannelError, Latency, SftpChannel, SshConnectionConfig, SshConnector, SshHandle, SshPrompts,
+    open_exec_channel, open_sftp_channel,
+};
 use anyhow::{Result, anyhow, bail};
 use futures::StreamExt as _;
+use futures::future::BoxFuture;
 use russh_sftp::{
     client::{RawSftpSession, error::Error},
     protocol::{FileAttributes, OpenFlags, StatusCode},
@@ -15,7 +19,7 @@ use std::{
     task::{Context, Poll},
 };
 use tokio::{
-    io::{AsyncRead, AsyncWrite, ReadBuf},
+    io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadBuf},
     sync::watch,
 };
 
@@ -71,23 +75,21 @@ pub(crate) trait RemoteFs {
 
 pub(crate) struct SftpClient {
     raw: RawSftpSession,
-    ssh: Option<SshHandle>,
+    ssh: Option<Arc<SshHandle>>,
     /// Turns true once the server side of the SFTP stream has ended.
     closed: watch::Receiver<bool>,
     fingerprint: String,
 }
 impl SftpClient {
-    pub async fn connect(
-        connector: &SshConnector,
-        config: &SshConnectionConfig,
-        prompts: Arc<SshPrompts>,
-    ) -> Result<Self> {
-        let (ssh, fingerprint) = connector.connect(config, prompts).await?;
-        tokio::time::timeout(std::time::Duration::from_secs(15), async {
-            let channel = ssh.channel_open_session().await?;
-            channel.request_subsystem(true, "sftp").await?;
-            Self::initialize(channel.into_stream(), Some(ssh), fingerprint).await
-        })
+    /// Start SFTP on a connection of our own. A server that refuses the
+    /// subsystem is answered at once, not after the init timeout, so the
+    /// SCP fallback in [`RemoteClient::connect`] is not kept waiting.
+    async fn on_connection(ssh: Arc<SshHandle>, fingerprint: String) -> Result<Self> {
+        let stream = open_sftp_channel(&ssh, std::time::Duration::from_secs(15)).await?;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            Self::initialize(stream, Some(ssh), fingerprint),
+        )
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
     }
@@ -103,7 +105,11 @@ impl SftpClient {
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
     }
-    async fn initialize<S>(stream: S, ssh: Option<SshHandle>, fingerprint: String) -> Result<Self>
+    async fn initialize<S>(
+        stream: S,
+        ssh: Option<Arc<SshHandle>>,
+        fingerprint: String,
+    ) -> Result<Self>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
@@ -152,7 +158,7 @@ impl SftpClient {
     /// The SSH connection's round trip, measured as a terminal's is. `None`
     /// for the tests' local sftp-server, which has no SSH connection.
     pub async fn round_trip(&self) -> Option<Latency> {
-        Some(crate::round_trip(self.ssh.as_ref()?).await)
+        Some(crate::round_trip(self.ssh.as_deref()?).await)
     }
     /// Resolves once the server side of the SFTP session has gone, which
     /// russh-sftp otherwise only tells the next request. It does not hold on
@@ -267,6 +273,218 @@ impl SftpClient {
         Ok(entries)
     }
 }
+
+/// A connection to the host's files, whichever way it speaks: SFTP where
+/// the server has the subsystem, SCP and shell commands where it has not
+/// (a dropbear router without `openssh-sftp-server`). The fallback is
+/// taken only when SFTP will not start and exec channels demonstrably
+/// run, so a dropped network or a refused login still says what it said.
+pub(crate) enum RemoteClient {
+    Sftp(SftpClient),
+    Scp(ScpClient),
+}
+
+impl RemoteClient {
+    pub async fn connect(
+        connector: &SshConnector,
+        config: &SshConnectionConfig,
+        prompts: Arc<SshPrompts>,
+    ) -> Result<Self> {
+        let (ssh, fingerprint) = connector.connect(config, prompts).await?;
+        let ssh = Arc::new(ssh);
+        match SftpClient::on_connection(ssh.clone(), fingerprint.clone()).await {
+            Ok(client) => Ok(Self::Sftp(client)),
+            Err(original) => {
+                let opener = Arc::new(LoginOpener {
+                    ssh: ssh.clone(),
+                    fingerprint: fingerprint.clone(),
+                });
+                let scp = ScpClient::new(opener, fingerprint, Some(ssh));
+                match scp.probe().await {
+                    Ok(()) => Ok(Self::Scp(scp)),
+                    Err(_) => Err(original),
+                }
+            }
+        }
+    }
+
+    pub async fn on_channel(opener: Arc<dyn SftpChannelOpener>) -> Result<Self> {
+        match SftpClient::on_channel(opener.as_ref()).await {
+            Ok(client) => Ok(Self::Sftp(client)),
+            Err(original) => {
+                // No connection to open a channel on is retried as the
+                // terminal comes back; SCP has nothing to ride on either.
+                if original
+                    .chain()
+                    .any(|cause| cause.is::<TerminalNotConnected>())
+                {
+                    return Err(original);
+                }
+                // Probe exec first, which also learns the fingerprint the
+                // connection checked; only then is the fallback taken.
+                let channel = opener
+                    .open_exec("printf shellrs-scp".to_string())
+                    .await
+                    .map_err(|_| original)?;
+                let fingerprint = channel.fingerprint.clone();
+                let mut stream = channel.stream;
+                stream.shutdown().await.ok();
+                let mut output = Vec::new();
+                let read = tokio::time::timeout(
+                    std::time::Duration::from_secs(15),
+                    stream.read_to_end(&mut output),
+                )
+                .await;
+                match read {
+                    Ok(Ok(_)) if output.windows(11).any(|w| w == b"shellrs-scp") => {
+                        Ok(Self::Scp(ScpClient::new(opener, fingerprint, None)))
+                    }
+                    _ => Err(anyhow!(ChannelError::SftpRefused)),
+                }
+            }
+        }
+    }
+
+    pub fn mode(&self) -> FileMode {
+        match self {
+            Self::Sftp(_) => FileMode::Sftp,
+            Self::Scp(_) => FileMode::Scp,
+        }
+    }
+    pub fn fingerprint(&self) -> &str {
+        match self {
+            Self::Sftp(client) => client.fingerprint(),
+            Self::Scp(client) => client.fingerprint(),
+        }
+    }
+    pub async fn round_trip(&self) -> Option<Latency> {
+        match self {
+            Self::Sftp(client) => client.round_trip().await,
+            Self::Scp(client) => client.round_trip().await,
+        }
+    }
+    pub fn closed(&self) -> impl Future<Output = ()> + Send + 'static {
+        match self {
+            Self::Sftp(client) => futures::future::Either::Left(client.closed()),
+            // An SCP connection has no stream whose end says it dropped;
+            // the next request finds out, as a listing's failure does.
+            Self::Scp(_) => futures::future::Either::Right(std::future::pending()),
+        }
+    }
+    pub async fn canonicalize(&self, path: &RemotePath) -> Result<RemotePath> {
+        match self {
+            Self::Sftp(client) => client.canonicalize(path).await,
+            Self::Scp(client) => client.canonicalize(path).await,
+        }
+    }
+    pub async fn list(&self, path: &RemotePath) -> Result<DirectoryListing> {
+        match self {
+            Self::Sftp(client) => client.list(path).await,
+            Self::Scp(client) => client.list(path).await,
+        }
+    }
+}
+
+/// Exec channels on a login of our own, for the SCP fallback.
+struct LoginOpener {
+    ssh: Arc<SshHandle>,
+    fingerprint: String,
+}
+
+impl SftpChannelOpener for LoginOpener {
+    fn open(&self) -> BoxFuture<'static, Result<SftpChannel>> {
+        Box::pin(async { Err(anyhow!(ChannelError::SftpRefused)) })
+    }
+    fn open_exec(&self, command: String) -> BoxFuture<'static, Result<SftpChannel>> {
+        let ssh = self.ssh.clone();
+        let fingerprint = self.fingerprint.clone();
+        Box::pin(async move {
+            let stream =
+                open_exec_channel(&ssh, &command, std::time::Duration::from_secs(15)).await?;
+            Ok(SftpChannel {
+                stream,
+                fingerprint,
+            })
+        })
+    }
+}
+
+macro_rules! dispatch {
+    ($self:ident, $method:ident($($arg:expr),*)) => {
+        match $self {
+            Self::Sftp(client) => client.$method($($arg),*).await,
+            Self::Scp(client) => client.$method($($arg),*).await,
+        }
+    };
+}
+
+impl RemoteFs for RemoteClient {
+    async fn metadata(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
+        dispatch!(self, metadata(path))
+    }
+    async fn stat(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
+        dispatch!(self, stat(path))
+    }
+    async fn read_dir(&self, path: &RemotePath) -> Result<Vec<DirectoryEntry>> {
+        dispatch!(self, read_dir(path))
+    }
+    async fn open(&self, path: &RemotePath, create: bool) -> Result<String> {
+        dispatch!(self, open(path, create))
+    }
+    async fn open_replace(&self, path: &RemotePath) -> Result<String> {
+        dispatch!(self, open_replace(path))
+    }
+    async fn open_read(&self, path: &RemotePath) -> Result<String> {
+        dispatch!(self, open_read(path))
+    }
+    async fn read(&self, handle: &str, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
+        dispatch!(self, read(handle, offset, len))
+    }
+    async fn write(&self, handle: &str, offset: u64, bytes: Vec<u8>) -> Result<()> {
+        dispatch!(self, write(handle, offset, bytes))
+    }
+    async fn close(&self, handle: &str) -> Result<()> {
+        dispatch!(self, close(handle))
+    }
+    async fn attributes(
+        &self,
+        path: &RemotePath,
+        modified: Option<u32>,
+        permissions: Option<u32>,
+    ) -> Result<()> {
+        dispatch!(self, attributes(path, modified, permissions))
+    }
+    async fn mkdir(&self, path: &RemotePath) -> Result<()> {
+        dispatch!(self, mkdir(path))
+    }
+    async fn symlink(&self, target: &str, path: &RemotePath) -> Result<()> {
+        dispatch!(self, symlink(target, path))
+    }
+    async fn readlink(&self, path: &RemotePath) -> Result<String> {
+        dispatch!(self, readlink(path))
+    }
+    async fn rename(&self, from: &RemotePath, to: &RemotePath) -> Result<()> {
+        dispatch!(self, rename(from, to))
+    }
+    async fn remove(&self, path: &RemotePath) -> Result<()> {
+        dispatch!(self, remove(path))
+    }
+    async fn rmdir(&self, path: &RemotePath) -> Result<()> {
+        dispatch!(self, rmdir(path))
+    }
+    async fn set_properties(
+        &self,
+        path: &RemotePath,
+        permissions: Option<u32>,
+        ids: Option<(u32, u32)>,
+    ) -> Result<()> {
+        dispatch!(self, set_properties(path, permissions, ids))
+    }
+    async fn ids(&self, path: &RemotePath) -> Result<Option<(u32, u32)>> {
+        dispatch!(self, ids(path))
+    }
+}
+
 impl RemoteFs for SftpClient {
     async fn metadata(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
         match self.raw.lstat(path.as_str()).await {
@@ -637,7 +855,7 @@ mod network_error_tests {
 #[cfg(test)]
 mod lossy_name_tests {
     use super::*;
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
+    use tokio::io::DuplexStream;
 
     /// 中文.txt in GBK.
     const GBK_NAME: &[u8] = b"\xd6\xd0\xce\xc4.txt";

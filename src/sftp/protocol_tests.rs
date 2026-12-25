@@ -383,7 +383,7 @@ fn worker_uses_sftp_without_shell_and_reconnects_after_interrupted_write() {
         let worker = worker(server.port, temp.path());
         let home = loop {
             match next(&worker).await {
-                SftpEvent::Connected { home } => break home,
+                SftpEvent::Connected { home, .. } => break home,
                 SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
                 _ => {}
             }
@@ -581,7 +581,7 @@ fn reconnect_exhaustion_waits_for_manual_resume_and_resets_budget() {
         };
         let worker = worker(server.port, temp.path());
         let home = loop {
-            if let SftpEvent::Connected { home } = next(&worker).await {
+            if let SftpEvent::Connected { home, .. } = next(&worker).await {
                 break home;
             }
         };
@@ -642,7 +642,7 @@ fn worker_downloads_and_resumes_after_an_interrupted_read() {
         let worker = worker(server.port, temp.path());
         let home = loop {
             match next(&worker).await {
-                SftpEvent::Connected { home } => break home,
+                SftpEvent::Connected { home, .. } => break home,
                 SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
                 _ => {}
             }
@@ -705,7 +705,7 @@ fn scp_style_transfers_land_where_scp_would_put_them() {
         let worker = worker(server.port, temp.path());
         let home = loop {
             match next(&worker).await {
-                SftpEvent::Connected { home } => break home,
+                SftpEvent::Connected { home, .. } => break home,
                 SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
                 _ => {}
             }
@@ -765,7 +765,7 @@ fn uploads_and_saves_get_past_a_bastion_host_that_refuses_fsetstat_and_extension
         let worker = worker(server.port, temp.path());
         let home = loop {
             match next(&worker).await {
-                SftpEvent::Connected { home } => break home,
+                SftpEvent::Connected { home, .. } => break home,
                 SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
                 _ => {}
             }
@@ -973,7 +973,7 @@ fn sftp_beside_a_terminal_rides_its_connection() {
         );
         let home = loop {
             match next_quiet(&worker).await {
-                SftpEvent::Connected { home } => break home,
+                SftpEvent::Connected { home, .. } => break home,
                 SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
                 _ => {}
             }

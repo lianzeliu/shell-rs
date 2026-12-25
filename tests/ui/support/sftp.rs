@@ -140,6 +140,7 @@ impl SftpTransport for FakeSftpTransport {
             match opened {
                 Ok(()) => events.send_blocking(SftpEvent::Connected {
                     home: RemotePath::new(home)?,
+                    mode: Default::default(),
                 })?,
                 Err(reason) => events.send_blocking(SftpEvent::Disconnected(reason))?,
             }

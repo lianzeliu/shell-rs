@@ -153,6 +153,40 @@ pub async fn open_sftp_channel(
     .unwrap_or_else(|_| Err(anyhow!(ChannelError::SftpTimeout)))
 }
 
+/// Open a channel and run `command` on it, giving back its stream for a
+/// protocol spoken over the command, as SCP is. Gives up after `timeout`;
+/// the command itself may then run as long as it takes.
+pub async fn open_exec_channel(
+    handle: &SshHandle,
+    command: &str,
+    timeout: Duration,
+) -> Result<Box<dyn ChannelStream>> {
+    tokio::time::timeout(timeout, async {
+        let mut channel = handle
+            .channel_open_session()
+            .await
+            .map_err(|_| anyhow!(ChannelError::ExecChannelFailed))?;
+        channel
+            .exec(true, command)
+            .await
+            .map_err(|_| anyhow!(ChannelError::ExecSendFailed))?;
+        // As with SFTP, russh does not wait for the answer: a server that
+        // refuses exec says so here rather than ending the stream.
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::Success) => break,
+                Some(ChannelMsg::Failure | ChannelMsg::Eof | ChannelMsg::Close) | None => {
+                    return Err(anyhow!(ChannelError::ExecRefused));
+                }
+                _ => {}
+            }
+        }
+        Ok(Box::new(channel.into_stream()) as Box<dyn ChannelStream>)
+    })
+    .await
+    .unwrap_or_else(|_| Err(anyhow!(ChannelError::ExecTimeout)))
+}
+
 /// Open a channel and run one probe command on it (see
 /// [`HostOsProbe`](super::probe::HostOsProbe)). Best effort throughout: a
 /// server that refuses the channel or the command gives `None`.

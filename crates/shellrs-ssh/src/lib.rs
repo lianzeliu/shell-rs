@@ -57,7 +57,7 @@ pub use prompt::{
 pub use proxy_command::program_search_path;
 pub use secret::{RememberedSecrets, SecretRef, SecretSource, SharedSecretSource, read_secret};
 pub use session::{
-    ChannelStream, PtySize, SftpChannel, open_probe, open_sftp_channel, open_shell, resize_pty,
-    run_exec, write_shell,
+    ChannelStream, PtySize, SftpChannel, open_exec_channel, open_probe, open_sftp_channel,
+    open_shell, resize_pty, run_exec, write_shell,
 };
 pub use x11::{X11Forwarding, X11Location};

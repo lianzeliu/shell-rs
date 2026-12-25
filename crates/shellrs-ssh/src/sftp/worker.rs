@@ -6,7 +6,7 @@ use super::{
     Disconnect, EngineEvent, EntryKind, EventSink, Reason, RemotePath, SftpCommand, SftpError,
     TransferDetail, TransferDirection, TransferPhase, TransferProgress,
     client::RemoteFs as _,
-    client::{SftpClient, is_network_error},
+    client::{RemoteClient, is_network_error},
     control::{Cancelled, TransferControl},
     download::DownloadBatch,
     edit::{self, ReadFailure, SaveFailure},
@@ -99,13 +99,13 @@ impl TransferBatch {
     fn set_note(&mut self, note: SftpError) {
         self.meter().progress.note = Some(Reason::new(note));
     }
-    async fn run(&mut self, client: &SftpClient, control: &TransferControl) -> Result<()> {
+    async fn run(&mut self, client: &RemoteClient, control: &TransferControl) -> Result<()> {
         match self {
             Self::Upload(batch) => batch.run(client, control).await,
             Self::Download(batch) => batch.run(client, control).await,
         }
     }
-    async fn discard(&self, client: &SftpClient) -> Result<()> {
+    async fn discard(&self, client: &RemoteClient) -> Result<()> {
         match self {
             Self::Upload(batch) => batch.discard(client).await,
             Self::Download(batch) => batch.discard().await,
@@ -118,8 +118,8 @@ impl SftpWorker {
         prompts: Arc<SshPrompts>,
         events: &EventSink,
         shutdown: &watch::Receiver<bool>,
-        shared: &RwLock<Option<Arc<SftpClient>>>,
-    ) -> Result<Arc<SftpClient>> {
+        shared: &RwLock<Option<Arc<RemoteClient>>>,
+    ) -> Result<Arc<RemoteClient>> {
         events.send(EngineEvent::Connecting).await?;
         let mut stop = shutdown.clone();
         // A terminal's channel measures no latency: the terminal already
@@ -127,10 +127,14 @@ impl SftpWorker {
         let client = async {
             match &self.route {
                 SftpRoute::Login(login) => {
-                    SftpClient::connect(&self.connector, &SshConnectionConfig::from(login), prompts)
-                        .await
+                    RemoteClient::connect(
+                        &self.connector,
+                        &SshConnectionConfig::from(login),
+                        prompts,
+                    )
+                    .await
                 }
-                SftpRoute::Channel { opener, .. } => SftpClient::on_channel(opener.as_ref()).await,
+                SftpRoute::Channel { opener, .. } => RemoteClient::on_channel(opener.clone()).await,
             }
         };
         let client = tokio::select! {
@@ -139,7 +143,8 @@ impl SftpWorker {
         };
         let home = client.canonicalize(&RemotePath::new(".")?).await?;
         *shared.write().await = Some(client.clone());
-        events.send(EngineEvent::Connected { home }).await?;
+        let mode = client.mode();
+        events.send(EngineEvent::Connected { home, mode }).await?;
         Ok(client)
     }
 
@@ -161,7 +166,7 @@ impl SftpWorker {
                 log_events.try_send(EngineEvent::Log(entry));
             })),
         );
-        let client: Arc<RwLock<Option<Arc<SftpClient>>>> = Arc::new(RwLock::new(None));
+        let client: Arc<RwLock<Option<Arc<RemoteClient>>>> = Arc::new(RwLock::new(None));
         let busy = Arc::new(AtomicBool::new(false));
         let router = {
             let prompts = prompts.clone();
@@ -762,7 +767,7 @@ impl SftpWorker {
 /// to it resolved; made when it is not there, in a folder that is, as scp
 /// would. Never the root: a sync with `--delete` would empty the server.
 async fn sync_target(
-    fs: &SftpClient,
+    fs: &RemoteClient,
     destination: &RemotePath,
     control: &TransferControl,
 ) -> Result<RemotePath> {
@@ -808,7 +813,7 @@ async fn sync_target(
 /// at once, transfers or not. The client is held only for a ping, and let go
 /// as soon as it is no longer the one in use, so 断开 still closes the
 /// connection at once.
-async fn measure_latency(shared: Arc<RwLock<Option<Arc<SftpClient>>>>, events: EventSink) {
+async fn measure_latency(shared: Arc<RwLock<Option<Arc<RemoteClient>>>>, events: EventSink) {
     let mut measured = Weak::new();
     let mut last = Instant::now();
     loop {
@@ -836,7 +841,7 @@ async fn measure_latency(shared: Arc<RwLock<Option<Arc<SftpClient>>>>, events: E
 }
 
 /// Resolves once `connected` is no longer the client in use.
-async fn replaced(shared: &RwLock<Option<Arc<SftpClient>>>, connected: &Arc<SftpClient>) {
+async fn replaced(shared: &RwLock<Option<Arc<RemoteClient>>>, connected: &Arc<RemoteClient>) {
     loop {
         tokio::time::sleep(LATENCY_POLL).await;
         let current = shared.read().await;
@@ -851,8 +856,8 @@ async fn replaced(shared: &RwLock<Option<Arc<SftpClient>>>, connected: &Arc<Sftp
 
 /// A request failed: if the connection broke, `forget` it.
 async fn drop_broken(
-    shared: &RwLock<Option<Arc<SftpClient>>>,
-    connected: &Arc<SftpClient>,
+    shared: &RwLock<Option<Arc<RemoteClient>>>,
+    connected: &Arc<RemoteClient>,
     events: &EventSink,
     error: &anyhow::Error,
 ) {
@@ -864,8 +869,8 @@ async fn drop_broken(
 /// The connection is gone: forget that client (unless a newer one already
 /// replaced it) and tell the panel once.
 async fn forget(
-    shared: &RwLock<Option<Arc<SftpClient>>>,
-    connected: &Arc<SftpClient>,
+    shared: &RwLock<Option<Arc<RemoteClient>>>,
+    connected: &Arc<RemoteClient>,
     events: &EventSink,
 ) {
     let mut current = shared.write().await;

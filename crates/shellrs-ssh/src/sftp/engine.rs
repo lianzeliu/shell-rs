@@ -3,8 +3,8 @@
 //! an event is a [`Reason`], for whoever shows it to word.
 
 use super::{
-    DirectoryListing, DownloadRequest, FileBytes, FileStamp, OwnerEdit, PermissionEdit, Reason,
-    RemotePath, TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
+    DirectoryListing, DownloadRequest, FileBytes, FileMode, FileStamp, OwnerEdit, PermissionEdit,
+    Reason, RemotePath, TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
     edit::{ReadFailure, SaveFailure},
 };
 use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, LogEntry, SftpChannel};
@@ -159,6 +159,8 @@ pub enum EngineEvent {
     Connecting,
     Connected {
         home: RemotePath,
+        /// SFTP, or SCP on a server without an SFTP subsystem.
+        mode: FileMode,
     },
     Disconnected(Disconnect),
     Prompt(ConnectionPrompt),
@@ -280,4 +282,10 @@ pub trait SftpChannelOpener: Send + Sync + 'static {
     /// [`TerminalNotConnected`](super::TerminalNotConnected) while there is
     /// no connection to open it on, which is retried like a dropped one.
     fn open(&self) -> BoxFuture<'static, Result<SftpChannel>>;
+    /// A channel running `command`, for the SCP fallback on a server
+    /// without an SFTP subsystem. The default opens none, so a worker
+    /// whose opener cannot run commands stays SFTP-only.
+    fn open_exec(&self, _command: String) -> BoxFuture<'static, Result<SftpChannel>> {
+        Box::pin(async { Err(anyhow::anyhow!("exec channels are not available")) })
+    }
 }

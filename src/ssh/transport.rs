@@ -4,17 +4,17 @@ use super::describe::{
 use super::{
     ChannelError, ConnectError, HostOsProbe, LATENCY_INTERVAL, ProbeOutcome, PtySize,
     SshConnectionConfig, SshConnector, SshHandle, SshPrompts, hang_up,
-    host_needs_legacy_algorithms, open_probe, open_sftp_channel, open_shell, resize_pty,
-    round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
+    host_needs_legacy_algorithms, open_exec_channel, open_probe, open_sftp_channel, open_shell,
+    resize_pty, round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
 };
 use crate::{
     connection::{Latency, RememberedSecrets},
     host::{HostLogin, HostOs},
     i18n::t,
     terminal::{
-        ExecRequest, RemoteTerminalTransportProvider, SftpChannel, SftpChannelRequest,
-        SharedTerminalTransportFactory, TerminalSize, TerminalTransport, TerminalTransportCommand,
-        TerminalTransportEvent, TerminalTransportFactory, X11Status,
+        ExecChannelRequest, ExecRequest, RemoteTerminalTransportProvider, SftpChannel,
+        SftpChannelRequest, SharedTerminalTransportFactory, TerminalSize, TerminalTransport,
+        TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory, X11Status,
     },
 };
 use anyhow::{Result, anyhow, bail};
@@ -240,6 +240,17 @@ impl SshTerminalTransport {
                             request,
                         )));
                     }
+                    Some(TerminalTransportCommand::OpenExecChannel(request)) if shell_only => {
+                        let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnlySftp)));
+                    }
+                    Some(TerminalTransportCommand::OpenExecChannel(request)) => {
+                        side_queue.push_back(Box::pin(answer_exec_channel(
+                            &handle,
+                            fingerprint.clone(),
+                            leases.subscribe(),
+                            request,
+                        )));
+                    }
                     Some(TerminalTransportCommand::PromptReply { .. })
                     | Some(TerminalTransportCommand::SendBreak) => {}
                 },
@@ -422,6 +433,28 @@ async fn answer_sftp(
         })
         .map_err(|error| describe_error(&error));
     // The asker may have stopped waiting.
+    let _ = request.reply.send(result);
+}
+
+/// Open an exec channel beside the shell and answer its request with
+/// the channel's stream, as [`answer_sftp`] does: the file panel's SCP
+/// fallback speaks over it when the server has no SFTP subsystem.
+async fn answer_exec_channel(
+    handle: &SshHandle,
+    fingerprint: String,
+    lease: watch::Receiver<()>,
+    request: ExecChannelRequest,
+) {
+    let result = open_exec_channel(handle, &request.command, EXEC_TIMEOUT)
+        .await
+        .map(|stream| SftpChannel {
+            stream: Box::new(Leased {
+                stream,
+                _lease: lease,
+            }),
+            fingerprint,
+        })
+        .map_err(|error| describe_error(&error));
     let _ = request.reply.send(result);
 }
 

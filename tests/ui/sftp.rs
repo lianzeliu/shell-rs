@@ -3604,6 +3604,7 @@ impl SftpTransport for OldSftpLogin {
         if self.0 {
             events.send_blocking(SftpEvent::Connected {
                 home: RemotePath::new("/root")?,
+                mode: Default::default(),
             })?;
         } else {
             events.send_blocking(SftpEvent::NeedsLegacyAlgorithms)?;

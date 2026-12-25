@@ -503,7 +503,7 @@ fn sink(
             EngineEvent::Operated { request_id, result } => {
                 replies.answer(request_id, Reply::Operated(result));
             }
-            EngineEvent::Connected { home } => match take_ready() {
+            EngineEvent::Connected { home, .. } => match take_ready() {
                 Some(ready) => {
                     let _ = ready.send(Ok(home.to_string()));
                 }

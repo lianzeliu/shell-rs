@@ -74,13 +74,14 @@ pub use terminal_view::{
 pub use theme::{TerminalColors, TerminalTheme};
 pub(crate) use transport::send_event;
 pub use transport::{
-    ChannelStream, ExecOutput, ExecRequest, ExecResult, FixedRemoteTerminalTransportProvider,
-    FixedSerialTerminalTransportProvider, FixedTelnetTerminalTransportProvider,
-    HostTerminalTransports, RemoteTerminalTransportProvider, SerialTerminalTransportProvider,
-    SftpChannel, SftpChannelRequest, SharedRemoteTerminalTransportProvider,
-    SharedSerialTerminalTransportProvider, SharedTelnetTerminalTransportProvider,
-    SharedTerminalTransportFactory, TelnetTerminalTransportProvider, TerminalChannels,
-    TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
+    ChannelStream, ExecChannelRequest, ExecOutput, ExecRequest, ExecResult,
+    FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
+    FixedTelnetTerminalTransportProvider, HostTerminalTransports, RemoteTerminalTransportProvider,
+    SerialTerminalTransportProvider, SftpChannel, SftpChannelRequest,
+    SharedRemoteTerminalTransportProvider, SharedSerialTerminalTransportProvider,
+    SharedTelnetTerminalTransportProvider, SharedTerminalTransportFactory,
+    TelnetTerminalTransportProvider, TerminalChannels, TerminalTransport, TerminalTransportCommand,
+    TerminalTransportEvent, TerminalTransportFactory,
 };
 pub use words::{command_words, quote_word, typed_paths};
 pub use xmodem::ModemTransfer;

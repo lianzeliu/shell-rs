@@ -26,6 +26,10 @@ pub enum TerminalTransportCommand {
     /// Open an SFTP channel beside the shell, for the right sidebar's
     /// 文件. Dropped like `Exec` by a transport without a connection.
     OpenSftp(SftpChannelRequest),
+    /// Open an exec channel beside the shell running one command, for
+    /// the file panel's SCP fallback. Dropped like `OpenSftp` by a
+    /// transport without a connection.
+    OpenExecChannel(ExecChannelRequest),
     /// 发送 Break: a serial transport holds its line in the break condition
     /// for a moment, a Telnet one sends Telnet's break (which a console
     /// server passes on to its line). SSH has none and drops it.
@@ -63,6 +67,13 @@ pub struct SftpChannelRequest {
     pub reply: oneshot::Sender<Result<SftpChannel, String>>,
 }
 
+/// Answered like [`SftpChannelRequest`], with a channel running
+/// `command` on the terminal's connection.
+pub struct ExecChannelRequest {
+    pub command: String,
+    pub reply: oneshot::Sender<Result<SftpChannel, String>>,
+}
+
 /// Where a terminal's channels beside the shell are opened: whichever
 /// connection the terminal has now. Each launch and restart attaches its
 /// own, so a handle given out once keeps reaching the current one.
@@ -95,6 +106,26 @@ impl TerminalChannels {
         }
         answer
     }
+
+    /// Ask for an exec channel running `command`, answered as
+    /// [`open_sftp`](Self::open_sftp) is.
+    pub fn open_exec_channel(
+        &self,
+        command: String,
+    ) -> oneshot::Receiver<Result<SftpChannel, String>> {
+        let (reply, answer) = oneshot::channel();
+        if let Some(commands) = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+        {
+            let _ = commands.send(TerminalTransportCommand::OpenExecChannel(
+                ExecChannelRequest { command, reply },
+            ));
+        }
+        answer
+    }
 }
 
 impl std::fmt::Debug for TerminalTransportCommand {
@@ -116,6 +147,10 @@ impl std::fmt::Debug for TerminalTransportCommand {
                 .field(&request.command.len())
                 .finish(),
             Self::OpenSftp(_) => formatter.write_str("OpenSftp"),
+            Self::OpenExecChannel(request) => formatter
+                .debug_tuple("OpenExecChannel")
+                .field(&request.command.len())
+                .finish(),
             Self::SendBreak => formatter.write_str("SendBreak"),
             Self::Shutdown => formatter.write_str("Shutdown"),
         }
