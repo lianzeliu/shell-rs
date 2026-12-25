@@ -3,7 +3,7 @@ name = "shellrs"
 version = "0.1.25"
 edition = "2024"
 publish = false
-description = "SSH client and host manager: terminal, SFTP, port forwarding"
+description = "SSH client and host manager: terminal and SFTP"
 license = "GPL-3.0-only"
 repository = "https://github.com/since2006/shell-rs"
 default-run = "shellrs"
@@ -52,17 +52,7 @@ gpui-kit = { version = "0.12.0", features = [
     # list stays short.
     "tree-sitter",
     "tree-sitter-bash",
-    "tree-sitter-css",
     "tree-sitter-diff",
-    "tree-sitter-go",
-    "tree-sitter-html",
-    "tree-sitter-javascript",
-    "tree-sitter-lua",
-    "tree-sitter-make",
-    "tree-sitter-markdown",
-    "tree-sitter-php",
-    "tree-sitter-python",
-    "tree-sitter-sql",
     "tree-sitter-toml",
     "tree-sitter-yaml",
 ] }
@@ -74,8 +64,6 @@ tree-sitter-properties = "0.3"
 tree-sitter-xml = "0.7"
 alacritty_terminal = "0.26"
 anyhow = "1"
-argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
-subtle = "2"
 async-channel = "2"
 # A terminal's parser thread waits for output only until a synchronized
 # update has to be drawn.
@@ -139,8 +127,6 @@ zmodem2 = "=0.7.3"
 # 显示或隐藏 ShellRS, the shortcut that works in any app: the system's
 # hot keys (Carbon on macOS, RegisterHotKey on Windows, X11 on Linux).
 global-hotkey = "0.9"
-# 导入主机 from Tabby, whose config is YAML: read as a tree, no serde.
-yaml-rust2 = { version = "0.13", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -253,21 +239,11 @@ blake2 = { opt-level = 3 }
 # The editor parses whole files of up to 5 MB to highlight them.
 tree-sitter = { opt-level = 3 }
 tree-sitter-bash = { opt-level = 3 }
-tree-sitter-css = { opt-level = 3 }
 tree-sitter-diff = { opt-level = 3 }
-tree-sitter-go = { opt-level = 3 }
-tree-sitter-html = { opt-level = 3 }
 tree-sitter-ini = { opt-level = 3 }
-tree-sitter-javascript = { opt-level = 3 }
 tree-sitter-json = { opt-level = 3 }
-tree-sitter-lua = { opt-level = 3 }
-tree-sitter-make = { opt-level = 3 }
-tree-sitter-md = { opt-level = 3 }
 tree-sitter-nginx = { opt-level = 3 }
-tree-sitter-php = { opt-level = 3 }
 tree-sitter-properties = { opt-level = 3 }
-tree-sitter-python = { opt-level = 3 }
-tree-sitter-sequel = { opt-level = 3 }
 tree-sitter-toml-ng = { opt-level = 3 }
 tree-sitter-xml = { opt-level = 3 }
 tree-sitter-yaml = { opt-level = 3 }

@@ -93,8 +93,6 @@ pub struct AppSettings {
     pub window: WindowSettings,
     /// 应用 → 网络.
     pub network: NetworkSettings,
-    /// 应用 → 应用锁: zero disables locking after inactivity.
-    pub app_lock_idle_minutes: u32,
     /// 键盘快捷键: what the user changed of them.
     pub shortcuts: ShortcutOverrides,
 }
@@ -1050,17 +1048,23 @@ mod tests {
     fn a_file_missing_a_setting_keeps_its_default() {
         let settings: AppSettings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
         assert_eq!(settings.appearance, Appearance::Dark);
-        assert_eq!(settings.app_lock_idle_minutes, 0);
         assert_eq!(settings.language, InterfaceLanguage::default());
         let settings: AppSettings = serde_json::from_str(r#"{"later":1}"#).unwrap();
         assert_eq!(settings, AppSettings::default());
-        // The 状态 tab this fork removed left its settings in older files:
-        // they load, ignored.
+        // The 状态 tab and the 应用锁 this fork removed left their settings
+        // in older files: they load, ignored, and are not written back.
         let settings: AppSettings = serde_json::from_str(
-            r#"{"status":{"open":true,"rings":{"load":true},"group":"all","view":"table"}}"#,
+            r#"{"status":{"open":true,"rings":{"load":true},"group":"all","view":"table"},
+                "app_lock_idle_minutes":15}"#,
         )
         .unwrap();
         assert_eq!(settings, AppSettings::default());
+        assert!(
+            serde_json::to_value(&settings)
+                .unwrap()
+                .get("app_lock_idle_minutes")
+                .is_none()
+        );
         assert_eq!(settings.file_size_format, FileSizeFormat::Kilobytes);
         let settings: AppSettings =
             serde_json::from_str(r#"{"file_size_format":"short"}"#).unwrap();

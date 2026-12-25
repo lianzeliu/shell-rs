@@ -29,13 +29,12 @@ use super::front::follow_focus;
 use super::legacy::LegacyTab;
 use crate::app::ExplorerDispatch as _;
 use crate::app::{
-    CenterTab, ChangeAppLockPassword, ChangeSyncLogin, ChangeSyncPassword, ClearTerminal,
-    CloseActiveTab, CloseEndedTerminal, CloseExplorer, CloseSettings, CloseTabs, CloseTerminal,
-    CollapseAllGroups, ConnectGroup, ConnectHost, CopyHostAddress, CopyHostId, CopyTerminal,
-    DeleteGroup, DeleteHost, DisableAppLock, DisconnectTerminal, DismissTerminalFind,
-    DuplicateFrontTerminal, DuplicateHost, DuplicateTerminal, EditHost, EditProxyServer,
-    EnableAppLock, ExpandAllGroups, ExplorerAction, ExplorerCommand, ExplorerShortcut,
-    FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, LockApp, MaximizeWindow,
+    CenterTab, ChangeSyncLogin, ChangeSyncPassword, ClearTerminal, CloseActiveTab,
+    CloseEndedTerminal, CloseExplorer, CloseSettings, CloseTabs, CloseTerminal, CollapseAllGroups,
+    ConnectGroup, ConnectHost, CopyHostAddress, CopyHostId, CopyTerminal, DeleteGroup, DeleteHost,
+    DisconnectTerminal, DismissTerminalFind, DuplicateFrontTerminal, DuplicateHost,
+    DuplicateTerminal, EditHost, EditProxyServer, ExpandAllGroups, ExplorerAction, ExplorerCommand,
+    ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, MaximizeWindow,
     MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, NewTemporaryConnection,
     OpenExplorer, OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal,
     OpenWebsite, PasteTerminal, QuickConnect, ReconnectFrontTerminal, ReconnectTerminal,
@@ -200,7 +199,6 @@ pub struct Workspace {
     /// Hears a second launch handing over its link. Production only: UI
     /// tests never listen on the real socket.
     pub(super) instance_server: Option<InstanceServer>,
-    pub(super) locked_links: Vec<crate::instance::OpenLink>,
     /// 同步. Without services in UI tests, so it never reaches a folder
     /// unless a test hands it a store.
     pub(super) sync: Entity<SyncService>,
@@ -232,8 +230,7 @@ pub struct Workspace {
     pub(super) focus_handle: FocusHandle,
     /// Editors, one per file, each in its own window.
     pub(super) editors: HashMap<EditorId, Entity<EditorPanel>>,
-    /// The window each editor shows in, while it is open. Locking closes
-    /// the windows and keeps the editors; unlocking opens them again.
+    /// The window each editor shows in, while it is open.
     pub(super) editor_windows: HashMap<EditorId, WindowHandle<Root>>,
     pub(super) next_editor_id: u64,
     /// When each terminal last notified, of each kind, keyed by
@@ -246,10 +243,6 @@ pub struct Workspace {
     /// `sidebar_widths.rs`.
     pub(super) sidebar_widths: crate::settings::SidebarWidths,
     pub(super) sidebar_widths_save: Option<Task<()>>,
-    /// Where 导入 reads `~/.ssh/config` and `known_hosts`. Production only:
-    /// UI tests hand in a temporary one, so nothing reads the home
-    /// directory.
-    pub(super) ssh_dir: Option<PathBuf>,
     /// The folder the last recording went into, this run: the next one
     /// is offered there.
     pub(super) recording_folder: Option<PathBuf>,
@@ -273,7 +266,7 @@ impl Workspace {
         Self::new_with_instance_server(store, settings, None, window, cx)
     }
 
-    /// Take over the activation listener reserved by the startup password gate.
+    /// Take over the activation listener reserved at startup.
     pub fn new_with_instance_server(
         store: Entity<HostStore>,
         settings: Entity<SettingsStore>,
@@ -308,7 +301,6 @@ impl Workspace {
             window,
             cx,
         );
-        this.ssh_dir = dirs::home_dir().map(|home| home.join(".ssh"));
         let server = match server {
             Some(server) => Ok(server),
             None => InstanceServer::reserve(crate::app::instance_socket_path()),
@@ -629,18 +621,6 @@ impl Workspace {
         // Settled before the first `LayoutChanged` arrives, so the handler
         // does not take the initial state for a tab having just closed.
         skin.set_center_empty(center_empty, cx);
-        if let Some(lock) = crate::app_lock::AppLock::global(cx) {
-            lock.update(cx, |lock, cx| lock.record_activity(cx));
-            Self::watch_idle_lock(lock.clone(), window, cx);
-            subscriptions.push(cx.observe_in(&lock, window, |this, _, window, cx| {
-                if !crate::app_lock::is_locked(cx) {
-                    this.reopen_editor_windows(window, cx);
-                    for link in std::mem::take(&mut this.locked_links) {
-                        this.open_link(link, window, cx);
-                    }
-                }
-            }));
-        }
         let mut this = Self {
             store,
             dock_area,
@@ -657,7 +637,6 @@ impl Workspace {
             settings_window: None,
             settings,
             instance_server: None,
-            locked_links: Vec::new(),
             sync,
             network,
             host_terminals,
@@ -681,7 +660,6 @@ impl Workspace {
             notice_times: HashMap::new(),
             sidebar_widths,
             sidebar_widths_save: None,
-            ssh_dir: None,
             recording_folder: None,
             status_note: None,
             status_note_task: None,
@@ -936,10 +914,7 @@ impl Workspace {
                         if this.prompt_queue.is_empty() {
                             return true;
                         }
-                        if crate::app_lock::is_locked(cx)
-                            || this.active_prompt.is_some()
-                            || window.has_active_dialog(cx)
-                        {
+                        if this.active_prompt.is_some() || window.has_active_dialog(cx) {
                             return false;
                         }
                         this.open_next_prompt(window, cx);
@@ -1459,9 +1434,6 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if crate::app_lock::is_locked(cx) {
-            return;
-        }
         // Asked from inside the settings window itself, it cannot be
         // updated until its own update returns it to the app; that
         // failure is not the window being gone (see `show_editor`).
@@ -1564,10 +1536,6 @@ impl Workspace {
             ReviewSync => on_review_sync,
             RemoveSyncDevice => on_remove_sync_device,
             OpenWebsite => on_open_website,
-            EnableAppLock => on_enable_app_lock,
-            ChangeAppLockPassword => on_change_app_lock_password,
-            DisableAppLock => on_disable_app_lock,
-            LockApp => on_lock_app,
             EditProxyServer => on_edit_proxy_server,
             SetProxyMode => on_set_proxy_mode,
         );
@@ -2976,15 +2944,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_delete_host))
             .on_action(cx.listener(Self::on_new_host_in_group))
             .on_action(cx.listener(Self::on_new_group))
-            .on_action(cx.listener(Self::on_import_ssh_config))
-            .on_action(cx.listener(Self::on_import_known_hosts))
-            .on_action(cx.listener(Self::on_import_tabby))
-            .on_action(cx.listener(Self::on_import_xshell))
-            .on_action(cx.listener(Self::on_import_mobaxterm))
-            .on_action(cx.listener(Self::on_import_securecrt))
-            .on_action(cx.listener(Self::on_import_electerm))
-            .on_action(cx.listener(Self::on_export_ssh_config))
-            .on_action(cx.listener(Self::on_export_group_ssh_config))
             .on_action(cx.listener(Self::on_expand_all_groups))
             .on_action(cx.listener(Self::on_collapse_all_groups))
             .on_action(cx.listener(Self::on_new_child_group))
@@ -3017,10 +2976,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_close_editor))
             .on_action(cx.listener(Self::on_editor_action))
             .on_action(cx.listener(Self::on_editor_shortcut))
-            .on_action(cx.listener(Self::on_enable_app_lock))
-            .on_action(cx.listener(Self::on_change_app_lock_password))
-            .on_action(cx.listener(Self::on_disable_app_lock))
-            .on_action(cx.listener(Self::on_lock_app))
             .on_action(cx.listener(Self::on_open_settings))
             .on_action(cx.listener(Self::on_set_file_size_format))
             .on_action(cx.listener(Self::on_toggle_hidden_files))

@@ -49,8 +49,7 @@ impl Workspace {
     }
 
     /// Bring an editor's window to the front, with focus in its text.
-    /// `false` when its window is gone (the app locked since), so the
-    /// caller can open it again.
+    /// `false` when its window is gone, so the caller can open it again.
     pub(super) fn show_editor(
         &mut self,
         editor: &Entity<EditorPanel>,
@@ -103,9 +102,6 @@ impl Workspace {
     ) {
         if let Some(editor) = self.editor_for_location(explorer, &location, cx) {
             self.show_editor(&editor, window, cx);
-            return;
-        }
-        if crate::app_lock::is_locked(cx) {
             return;
         }
         let Some(panel) = self.explorers.get(&explorer) else {
@@ -199,28 +195,6 @@ impl Workspace {
                 self.editors.remove(&id);
                 window.push_notification(Notification::error(error.to_string()), cx);
             }
-        }
-    }
-
-    /// Close every editor window without losing the editors: the app is
-    /// locking, as it closes the settings window. Unlocking opens them
-    /// again (see `reopen_editor_windows`).
-    pub(super) fn close_editor_windows(&mut self, cx: &mut Context<Self>) {
-        for (_, handle) in self.editor_windows.drain() {
-            // Deferred like `remove_editor`: the lock may be asked from
-            // inside one of these windows, which is then taken out of
-            // the app and cannot be updated until it is back.
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            });
-        }
-    }
-
-    /// Open the editor windows again after unlocking.
-    pub(super) fn reopen_editor_windows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let editors: Vec<_> = self.editors.values().cloned().collect();
-        for editor in editors {
-            self.open_editor_window(editor, window, cx);
         }
     }
 

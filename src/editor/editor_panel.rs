@@ -651,7 +651,6 @@ impl Render for EditorPanel {
             .text_color(cx.theme().foreground)
             .border_1()
             .border_color(cx.theme().border)
-            .child(crate::app_lock::activity_tracker(cx))
             // Frameless window, like settings: its own title bar carries
             // drag, minimize, maximize and close. Closing asks about
             // changes first, through the workspace.

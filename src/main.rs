@@ -71,13 +71,6 @@ fn main() {
                     // Drawn by the processor (a virtual machine without 3D),
                     // ShellRS draws fewer frames.
                     shellrs::app::note_renderer(window, cx);
-                    let lock = cx.new(|cx| {
-                        shellrs::app_lock::AppLock::new(
-                            std::sync::Arc::new(shellrs::app_lock::KeychainLockStore),
-                            cx,
-                        )
-                    });
-                    shellrs::app_lock::AppLock::install(lock.clone(), cx);
                     shellrs::settings::apply(settings.settings(), window, cx);
                     let server = match shellrs::instance::InstanceServer::reserve(
                         shellrs::app::instance_socket_path(),
@@ -91,7 +84,6 @@ fn main() {
                     };
                     let shell = cx.new(|cx| {
                         shellrs::workspace::AppShell::new(
-                            lock,
                             Some(server),
                             move |server, pending_links, window, cx| {
                                 let (store, problem) = open_store();

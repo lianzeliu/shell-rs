@@ -733,7 +733,6 @@ impl Render for FindFiles {
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .child(crate::app_lock::activity_tracker(cx))
             .child(
                 TitleBar::new().child(
                     div()

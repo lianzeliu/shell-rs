@@ -252,9 +252,9 @@ SFTP 只接受数字 ID，ShellRS 根据当前目录列表将名称转换为 ID�
 
 **语法高亮**
 
-编辑器显示行号，按文件名识别 Shell、YAML、TOML、JSON、Python、JavaScript、HTML、CSS、Markdown、SQL、PHP、Go、Lua、Makefile、Diff、XML（含 `.xsd`、`.xsl`、`.svg`）、`.properties`、INI（含 `.cfg`、`.cnf`、systemd 单元文件和 yum 的 `.repo`）以及 nginx 配置。其他文件按纯文本显示。
+编辑器显示行号，按文件名识别 Shell、YAML、TOML、JSON、Diff、XML（含 `.xsd`、`.xsl`、`.svg`）、`.properties`、INI（含 `.cfg`、`.cnf`、systemd 单元文件和 yum 的 `.repo`）以及 nginx 配置。其他文件按纯文本显示，照常编辑保存。
 
-只有 `nginx.conf`、nginx 目录中的 `.conf` 以及 `sites-available`、`sites-enabled` 中的站点按 nginx 配置着色，其他 `.conf` 按纯文本显示。Makefile 和使用 Tab 缩进的文件按 Tab 键时会输入制表符。
+只有 `nginx.conf`、nginx 目录中的 `.conf` 以及 `sites-available`、`sites-enabled` 中的站点按 nginx 配置着色，其他 `.conf` 按纯文本显示。使用 Tab 缩进的文件按 Tab 键时会输入制表符。
 
 **无法编辑时**
 

@@ -18,10 +18,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, ChangeAppLockPassword, ChangeSyncLogin, ChangeSyncPassword, CloseSettings,
-    DisableAppLock, EditProxyServer, EnableAppLock, LockApp, OpenWebsite, RemoveSyncDevice,
-    ReviewSync, SETTINGS_CONTEXT, SetProxyMode, SetUpS3Sync, SetUpSync, SetUpSyncWithCode,
-    SetUpWebDavSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
+    CatalogIcon, ChangeSyncLogin, ChangeSyncPassword, CloseSettings, EditProxyServer, OpenWebsite,
+    RemoveSyncDevice, ReviewSync, SETTINGS_CONTEXT, SetProxyMode, SetUpS3Sync, SetUpSync,
+    SetUpSyncWithCode, SetUpWebDavSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
 };
 use crate::explorer::{FileIcon, FileIconKind};
 use crate::i18n::t;
@@ -93,7 +92,6 @@ pub struct SettingsPanel {
     focus_handle: FocusHandle,
     _subscriptions: [Subscription; 8],
     _font_scan: Task<()>,
-    _lock_subscription: Option<Subscription>,
 }
 
 impl SettingsPanel {
@@ -134,8 +132,6 @@ impl SettingsPanel {
                 cx.notify();
             });
         });
-        let lock_subscription = crate::app_lock::AppLock::global(cx)
-            .map(|lock| cx.observe(&lock, |_, _, cx| cx.notify()));
         // 时间戳行号: the terminals read the `TerminalGutter` global, whose
         // default is on; opening this page brings it in line with the
         // saved choice, as the switch does when it changes.
@@ -144,7 +140,6 @@ impl SettingsPanel {
             cx.set_global(TerminalGutter(gutter));
         }
         Self {
-            _lock_subscription: lock_subscription,
             dispatch: None,
             store,
             sync,
@@ -216,10 +211,6 @@ impl Render for SettingsPanel {
             .on_action(forward!(ReviewSync))
             .on_action(forward!(RemoveSyncDevice))
             .on_action(forward!(OpenWebsite))
-            .on_action(forward!(EnableAppLock))
-            .on_action(forward!(ChangeAppLockPassword))
-            .on_action(forward!(DisableAppLock))
-            .on_action(forward!(LockApp))
             .on_action(forward!(EditProxyServer))
             .on_action(forward!(SetProxyMode))
             .size_full()
@@ -1144,7 +1135,6 @@ fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     };
     vec![
         window_group,
-        app_lock_group(&panel.store, cx),
         super::network_page::network_group(&panel.store, cx),
     ]
 }
@@ -1176,108 +1166,6 @@ fn sidebar_widths_item(store: &Entity<SettingsStore>) -> SettingItem {
         ),
     )
     .description(t!("settings.window.sidebar_widths_description"))
-}
-
-fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
-    let lock = crate::app_lock::AppLock::global(cx);
-    let enabled = lock.as_ref().is_some_and(|lock| lock.read(cx).is_enabled());
-    let available = lock.is_some();
-    let busy = lock.as_ref().is_some_and(|lock| lock.read(cx).is_busy());
-    let mut items = vec![
-        SettingItem::render(move |_, _, cx| {
-            h_flex()
-                .w_full()
-                .flex_wrap()
-                .gap_3()
-                .justify_between()
-                .child(
-                    v_flex()
-                        .gap_1()
-                        .min_w_0()
-                        .child(div().text_sm().child(if enabled {
-                            t!("app_lock.enabled")
-                        } else {
-                            t!("app_lock.disabled")
-                        }))
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(t!("app_lock.description")),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .when(enabled, |row| {
-                            row.child(
-                                Button::new("app-lock-now")
-                                    .label(t!("app_lock.lock_now"))
-                                    .disabled(busy)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Box::new(LockApp), cx)
-                                    }),
-                            )
-                            .child(
-                                Button::new("app-lock-change")
-                                    .label(t!("app_lock.change"))
-                                    .disabled(busy)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Box::new(ChangeAppLockPassword), cx)
-                                    }),
-                            )
-                            .child(
-                                Button::new("app-lock-disable")
-                                    .label(t!("app_lock.disable"))
-                                    .disabled(busy)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Box::new(DisableAppLock), cx)
-                                    }),
-                            )
-                        })
-                        .when(!enabled, |row| {
-                            row.child(
-                                Button::new("app-lock-enable")
-                                    .label(t!("app_lock.enable"))
-                                    .disabled(!available || busy)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Box::new(EnableAppLock), cx)
-                                    }),
-                            )
-                        }),
-                )
-        })
-        .keywords(keywords(t!("app_lock.keywords"))),
-    ];
-    if enabled {
-        let (reader, writer) = (store.clone(), store.clone());
-        items.push(
-            SettingItem::new(
-                t!("app_lock.idle_title"),
-                SettingField::number_input(
-                    NumberFieldOptions {
-                        min: 0.,
-                        max: u32::MAX as f64,
-                        step: 1.,
-                    },
-                    move |cx| reader.read(cx).settings().app_lock_idle_minutes as f64,
-                    move |minutes: f64, cx| {
-                        writer.update(cx, |store, cx| {
-                            store.update(
-                                |settings| settings.app_lock_idle_minutes = minutes.round() as u32,
-                                cx,
-                            )
-                        })
-                    },
-                )
-                .default_value(0.),
-            )
-            .description(t!("app_lock.idle_description"))
-            .disabled(busy)
-            .keywords(keywords(t!("app_lock.keywords"))),
-        );
-    }
-    section(t!("app_lock.title")).items(items)
 }
 
 /// 关于: the version, and the website.

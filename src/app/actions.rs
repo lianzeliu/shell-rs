@@ -37,22 +37,6 @@ gpui_kit::actions!(
         QuickConnect,
         /// Open the new-group dialog for a top-level group.
         NewGroup,
-        /// Open the import dialog for the hosts `~/.ssh/config` names.
-        ImportSshConfig,
-        /// Open the import dialog for the hosts `~/.ssh/known_hosts` names.
-        ImportKnownHosts,
-        /// Open the import dialog for Tabby's profiles.
-        ImportTabby,
-        /// Open the import dialog for Xshell's sessions.
-        ImportXshell,
-        /// Open the import dialog for MobaXterm's sessions.
-        ImportMobaXterm,
-        /// Open the import dialog for SecureCRT's sessions.
-        ImportSecureCrt,
-        /// Open the import dialog for an electerm export's bookmarks.
-        ImportElecterm,
-        /// Save every saved SSH host as an OpenSSH config file.
-        ExportSshConfig,
         /// Start 命令广播, which turns terminal tab marks into checkboxes,
         /// or end it.
         ToggleTerminalBroadcast,
@@ -230,14 +214,6 @@ gpui_kit::actions!(
         PreviousTab,
         /// Open the settings tab, or bring it forward if it is already open.
         OpenSettings,
-        /// Set the application password.
-        EnableAppLock,
-        /// Change the application password after verifying the current one.
-        ChangeAppLockPassword,
-        /// Disable the application password after verifying it.
-        DisableAppLock,
-        /// Hide the workspace until the application password is entered.
-        LockApp,
         /// Close the settings tab.
         CloseSettings,
         /// Increase the application base font (interface zoom).
@@ -348,10 +324,6 @@ id_actions! {
     RenameGroup(GroupId);
     /// Ask for confirmation, then delete a group with everything inside it.
     DeleteGroup(GroupId);
-    /// Save the SSH hosts in a group and the groups inside it as an
-    /// OpenSSH config file.
-    ExportGroupSshConfig(GroupId);
-
     /// Close one remote terminal connection and its tab.
     CloseTerminal(RemoteTerminalId);
     /// Space in a remote terminal whose connection ended: close its tab,

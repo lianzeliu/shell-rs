@@ -51,12 +51,8 @@ impl Workspace {
                     };
                     if let Some(links) = server.take_activation() {
                         crate::app::bring_forward(window, cx);
-                        if crate::app_lock::is_locked(cx) {
-                            this.locked_links.extend(links);
-                        } else {
-                            for link in links {
-                                this.open_link(link, window, cx);
-                            }
+                        for link in links {
+                            this.open_link(link, window, cx);
                         }
                     }
                 });
@@ -72,10 +68,6 @@ impl Workspace {
     /// a terminal or an SFTP tab by the link's scheme, a terminal for a
     /// session file, or say what is wrong with it.
     pub fn open_link(&mut self, link: OpenLink, window: &mut Window, cx: &mut Context<Self>) {
-        if crate::app_lock::is_locked(cx) {
-            self.locked_links.push(link);
-            return;
-        }
         let tab = link.tab.as_deref();
         let read = match &link.session {
             Some(session) => SshLink::from_session_file(session, tab),

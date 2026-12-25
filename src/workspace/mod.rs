@@ -3,7 +3,6 @@
 //! sidebar's tools, status bar, and the start page (recent hosts) the
 //! center shows while no tab is open.
 
-mod app_lock;
 mod app_shell;
 mod broadcast;
 mod closing;
@@ -13,11 +12,9 @@ mod compose_pane;
 mod credentials;
 mod dock_skin;
 mod editors;
-mod exports;
 mod file_terminals;
 mod follow;
 mod front;
-mod imports;
 mod layout;
 mod legacy;
 mod links;

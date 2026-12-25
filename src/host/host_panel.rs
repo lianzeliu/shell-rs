@@ -24,10 +24,9 @@ use crate::app::{
     CatalogIcon, CollapseAllGroups, CollapseSelectedGroup, ConnectGroup, ConnectHost, ConnectHosts,
     ConnectSelected, CopyHostAddress, CopyHostAddresses, CopyHostId, CopyHostIds, DeleteGroup,
     DeleteHost, DeleteHosts, DuplicateHost, EditHost, ExpandAllGroups, ExpandSelectedGroup,
-    ExportGroupSshConfig, ExportSshConfig, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportElecterm,
-    ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell,
-    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer, RenameGroup,
-    SelectNextHostRow, SelectPreviousHostRow, ToggleHostDetails,
+    HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, MoveHostNode, NewChildGroup, NewGroup, NewHost,
+    NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow, SelectPreviousHostRow,
+    ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -1427,12 +1426,6 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
             )
             .separator()
             .menu_with_icon(
-                t!("host.menu.export_ssh_config"),
-                Icon::new(CatalogIcon::Share),
-                Box::new(ExportGroupSshConfig(id)),
-            )
-            .separator()
-            .menu_with_icon(
                 t!("host.menu.rename_group"),
                 Icon::new(CatalogIcon::Pencil),
                 Box::new(RenameGroup(id)),
@@ -1443,8 +1436,8 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
                 Icon::new(CatalogIcon::Trash),
                 Box::new(DeleteGroup(id)),
             ),
-        None => import_export_menu_items(
-            menu.menu_with_icon(
+        None => menu
+            .menu_with_icon(
                 t!("host.menu.new_host"),
                 Icon::new(IconName::Plus),
                 Box::new(NewHost),
@@ -1453,68 +1446,8 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
                 t!("host.menu.new_group"),
                 Icon::new(CatalogIcon::FolderPlus),
                 Box::new(NewGroup),
-            )
-            .separator(),
-        ),
+            ),
     }
-}
-
-/// The import commands, one per source, and the export: under the blank
-/// space's menu and in the dock's 「…」 menu while the host list shows.
-/// OpenSSH's files first, then the other clients', then the export.
-pub fn import_export_menu_items(menu: PopupMenu) -> PopupMenu {
-    let item = |menu: PopupMenu, label, icon, action: Box<dyn Action>| {
-        menu.menu_with_icon(label, Icon::new(icon), action)
-    };
-    let import = CatalogIcon::Import;
-    let menu = item(
-        menu,
-        t!("host.menu.import_ssh_config"),
-        import,
-        Box::new(ImportSshConfig),
-    );
-    let menu = item(
-        menu,
-        t!("host.menu.import_known_hosts"),
-        import,
-        Box::new(ImportKnownHosts),
-    );
-    let menu = item(
-        menu.separator(),
-        t!("host.menu.import_tabby"),
-        import,
-        Box::new(ImportTabby),
-    );
-    let menu = item(
-        menu,
-        t!("host.menu.import_xshell"),
-        import,
-        Box::new(ImportXshell),
-    );
-    let menu = item(
-        menu,
-        t!("host.menu.import_mobaxterm"),
-        import,
-        Box::new(ImportMobaXterm),
-    );
-    let menu = item(
-        menu,
-        t!("host.menu.import_securecrt"),
-        import,
-        Box::new(ImportSecureCrt),
-    );
-    let menu = item(
-        menu,
-        t!("host.menu.import_electerm"),
-        import,
-        Box::new(ImportElecterm),
-    );
-    item(
-        menu.separator(),
-        t!("host.menu.export_ssh_config"),
-        CatalogIcon::Share,
-        Box::new(ExportSshConfig),
-    )
 }
 
 #[cfg(test)]

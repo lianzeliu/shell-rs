@@ -4,9 +4,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Placement, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     dock::{BasePanel, Panel, PanelControl, PanelEvent},
-    h_flex,
-    menu::PopupMenu,
-    v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -18,9 +16,7 @@ use crate::credential::CredentialPanel;
 use crate::docker::{Container, DockerObject, DockerPanel, ObjectSummary};
 use crate::gpu::GpuPanel;
 use crate::history::HistoryPanel;
-use crate::host::{
-    HostId, HostOs, HostPanel, HostStore, SnippetCategoryId, SnippetNode, import_export_menu_items,
-};
+use crate::host::{HostId, HostOs, HostPanel, HostStore, SnippetCategoryId, SnippetNode};
 use crate::i18n::t;
 use crate::kubernetes::{KubernetesCommand, KubernetesPanel};
 use crate::monitor::{MonitorDetail, MonitorPanel};
@@ -614,20 +610,6 @@ impl Panel for ToolSidebar {
                 .update(cx, |panel, cx| panel.toolbar_buttons(window, cx)),
             RightPage::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
             RightPage::Tools => None,
-        }
-    }
-
-    /// The dock's 「…」 menu: the host list's import and export commands,
-    /// which are used too rarely for a toolbar button of their own.
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> PopupMenu {
-        match self.page {
-            RightPage::Hosts => import_export_menu_items(menu),
-            _ => menu,
         }
     }
 

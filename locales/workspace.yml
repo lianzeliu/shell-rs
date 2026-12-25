@@ -203,6 +203,8 @@ workspace.auth.title:
 workspace.auth.continue:
   zh-CN: 继续
 
+workspace.start_failed:
+  zh-CN: 无法启动 ShellRS。请检查是否已有 ShellRS 正在运行，以及数据目录的访问权限，然后重新启动：%{error}
 # One ShellRS per data directory.
 workspace.instance.start_failed:
   zh-CN: 无法监听再次打开 ShellRS 的请求

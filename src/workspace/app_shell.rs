@@ -1,160 +1,35 @@
-//! Own the startup boundary: no workspace (and no automatic connections,
-//! or sync) is created until the password is accepted.
-use crate::app_lock::{AppLock, UnlockScreen};
+//! Own the startup boundary: create the workspace, handing it the
+//! single-instance listener and any links a second launch passed on.
 use crate::instance::{InstanceServer, OpenLink};
 use gpui_kit::*;
-use std::time::Duration;
-
-type WorkspaceFactory =
-    Box<dyn FnOnce(Option<InstanceServer>, Vec<OpenLink>, &mut Window, &mut App) -> AnyView>;
 
 pub struct AppShell {
-    lock: Entity<AppLock>,
-    unlock: Entity<UnlockScreen>,
-    content: Option<AnyView>,
-    factory: Option<WorkspaceFactory>,
-    server: Option<InstanceServer>,
-    pending_links: Vec<OpenLink>,
-    previous_focus: Option<FocusHandle>,
-    was_locked: bool,
-    _subscription: Subscription,
+    content: AnyView,
 }
 
 impl AppShell {
     pub fn new(
-        lock: Entity<AppLock>,
         server: Option<InstanceServer>,
         factory: impl FnOnce(Option<InstanceServer>, Vec<OpenLink>, &mut Window, &mut App) -> AnyView
         + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let locked = lock.read(cx).is_locked();
-        let unlock = cx.new(|cx| UnlockScreen::new(lock.clone(), window, cx));
-        let subscription =
-            cx.observe_in(&lock, window, |this, _, window, cx| this.sync(window, cx));
-        let mut this = Self {
-            lock,
-            unlock,
-            content: None,
-            factory: Some(Box::new(factory)),
-            server,
-            pending_links: Vec::new(),
-            previous_focus: None,
-            was_locked: locked,
-            _subscription: subscription,
-        };
-        this.sync(window, cx);
-        // Keep second launches working while the workspace does not exist.
-        cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                if !this
-                    .update_in(cx, |this, window, cx| {
-                        let Some(server) = &this.server else {
-                            return false;
-                        };
-                        if let Some(links) = server.take_activation() {
-                            this.pending_links.extend(links);
-                            crate::app::bring_forward(window, cx);
-                        }
-                        if crate::app::take_system_hotkey_press() {
-                            if window.is_window_active() {
-                                crate::app::send_back(window, cx);
-                            } else {
-                                crate::app::bring_forward(window, cx);
-                            }
-                        }
-                        true
-                    })
-                    .unwrap_or(false)
-                {
-                    break;
-                }
-            }
-        })
-        .detach();
-        this
-    }
-
-    fn create_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(server) = &self.server
+        let mut pending_links = Vec::new();
+        if let Some(server) = &server
             && let Some(links) = server.take_activation()
         {
-            self.pending_links.extend(links);
+            pending_links.extend(links);
         }
-        if let Some(factory) = self.factory.take() {
-            self.content = Some(factory(
-                self.server.take(),
-                std::mem::take(&mut self.pending_links),
-                window,
-                cx,
-            ));
+        Self {
+            content: factory(server, pending_links, window, cx),
         }
-    }
-
-    fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let lock = self.lock.read(cx);
-        let locked = lock.is_locked();
-        let ready = lock.is_ready();
-        if ready && self.content.is_none() && !locked {
-            self.create_workspace(window, cx);
-            if locked {
-                self.previous_focus = window.focused(cx);
-            }
-        }
-        if locked {
-            if !self.was_locked {
-                self.previous_focus = window.focused(cx);
-            }
-            self.unlock
-                .update(cx, |screen, cx| screen.focus(window, cx));
-        } else if self.was_locked
-            && let Some(focus) = self.previous_focus.take()
-        {
-            window.focus(&focus, cx);
-        }
-        self.was_locked = locked;
-        cx.notify();
     }
 }
 
-/// Paint order of the unlock screen. Root draws the window's dialogs and
-/// notifications over its content (dialogs deferred at `10 + their layer`),
-/// and those left open when the app locked stay there, to be back once it is
-/// unlocked; the screen goes over all of them. Popups and tooltips stay
-/// above it for the screen's own; a dialog's open select closes as the
-/// screen takes the focus.
-const UNLOCK_SCREEN_PRIORITY: usize = gpui_kit::base::POPUP_PRIORITY - 1;
-
 impl Render for AppShell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let locked = self.lock.read(cx).is_locked();
-        let content = if locked {
-            // Covers the window so that nothing under it shows or takes a
-            // click.
-            deferred(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .occlude()
-                    .child(self.unlock.clone()),
-            )
-            .with_priority(UNLOCK_SCREEN_PRIORITY)
-            .into_any_element()
-        } else {
-            self.content
-                .clone()
-                .expect("workspace after unlock")
-                .into_any_element()
-        };
-        div()
-            .relative()
-            .size_full()
-            .child(crate::app_lock::activity_tracker(cx))
-            .child(content)
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().relative().size_full().child(self.content.clone())
     }
 }
 
@@ -167,7 +42,7 @@ pub struct StartupFailure {
 impl StartupFailure {
     pub fn new(error: &std::io::Error) -> Self {
         Self {
-            message: crate::i18n::t!("app_lock.start_failed", error = error),
+            message: crate::i18n::t!("workspace.start_failed", error = error),
         }
     }
 }

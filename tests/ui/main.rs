@@ -7,7 +7,6 @@
 
 mod support;
 
-mod app_lock;
 mod closing;
 mod compose;
 mod connection;
@@ -19,7 +18,6 @@ mod file_sidebar;
 mod gpu;
 mod history;
 mod host_dialog;
-mod host_import;
 mod host_tree;
 mod kubernetes;
 mod local_folders;

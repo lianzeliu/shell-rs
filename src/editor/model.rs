@@ -30,7 +30,6 @@ pub fn language_for(path: &str) -> &'static str {
     // The folders it is in, the nearest first.
     let folders: Vec<String> = components.map(str::to_ascii_lowercase).collect();
     match name.as_str() {
-        "makefile" | "gnumakefile" => return "make",
         ".bashrc" | ".bash_profile" | ".bash_aliases" | ".bash_logout" | ".profile" | ".zshrc"
         | ".zprofile" | ".envrc" => return "bash",
         "pipfile" | "cargo.lock" => return "toml",
@@ -55,16 +54,6 @@ pub fn language_for(path: &str) -> &'static str {
         "yml" | "yaml" => "yaml",
         "toml" => "toml",
         "json" | "jsonc" => "json",
-        "py" | "pyi" | "pyw" => "python",
-        "js" | "mjs" | "cjs" | "jsx" => "javascript",
-        "html" | "htm" => "html",
-        "css" | "scss" => "css",
-        "md" | "markdown" => "markdown",
-        "sql" => "sql",
-        "php" | "phtml" => "php",
-        "go" => "go",
-        "lua" => "lua",
-        "mk" | "mak" => "make",
         "diff" | "patch" => "diff",
         "xml" | "xsd" | "xsl" | "xslt" | "svg" | "wsdl" => "xml",
         "properties" => "properties",
@@ -75,9 +64,8 @@ pub fn language_for(path: &str) -> &'static str {
     }
 }
 
-/// How Tab indents. A Makefile needs real tabs, and so does a file that
-/// mostly indents with them; others get spaces, as wide as is usual for
-/// their language.
+/// How Tab indents. A file that mostly indents with real tabs keeps
+/// them; others get spaces, as wide as is usual for their language.
 pub fn indentation(language: &str, text: &str) -> TabSize {
     let (mut tabs, mut spaces) = (0, 0);
     for line in text.lines().take(2000) {
@@ -87,9 +75,9 @@ pub fn indentation(language: &str, text: &str) -> TabSize {
             spaces += 1;
         }
     }
-    let hard_tabs = language == "make" || tabs > spaces;
+    let hard_tabs = tabs > spaces;
     let tab_size = match language {
-        "yaml" | "json" | "html" | "css" | "javascript" | "lua" => 2,
+        "yaml" | "json" => 2,
         _ => 4,
     };
     TabSize {
@@ -131,12 +119,12 @@ mod tests {
             ("docker-compose.yml", "yaml"),
             ("deploy.SH", "bash"),
             (".bashrc", "bash"),
-            ("Makefile", "make"),
-            ("rules.mk", "make"),
             ("package.json", "json"),
-            ("app.py", "python"),
-            ("README.md", "markdown"),
-            ("init.sql", "sql"),
+            // No highlighter is built for these: plain text, still edited.
+            ("Makefile", "text"),
+            ("app.py", "text"),
+            ("README.md", "text"),
+            ("init.sql", "text"),
             ("fix.patch", "diff"),
             ("hosts", "text"),
             ("archive.tar.gz", "text"),
@@ -183,25 +171,9 @@ mod tests {
     fn every_language_named_is_built_in() {
         register_languages();
         let registry = LanguageRegistry::singleton();
-        for name in [
-            "bash",
-            "yaml",
-            "toml",
-            "json",
-            "python",
-            "javascript",
-            "html",
-            "css",
-            "markdown",
-            "sql",
-            "php",
-            "go",
-            "lua",
-            "make",
-            "diff",
-        ]
-        .into_iter()
-        .chain(super::super::languages::ADDED)
+        for name in ["bash", "yaml", "toml", "json", "diff"]
+            .into_iter()
+            .chain(super::super::languages::ADDED)
         {
             assert!(
                 registry
@@ -261,13 +233,12 @@ mod tests {
     }
 
     #[test]
-    fn makefiles_and_tab_indented_files_indent_with_tabs() {
-        assert!(indentation("make", "all:\n    echo").hard_tabs);
+    fn tab_indented_files_indent_with_tabs() {
         assert!(indentation("text", "a {\n\tb;\n\tc;\n}").hard_tabs);
         let yaml = indentation("yaml", "a:\n  b: 1\n");
         assert!(!yaml.hard_tabs);
         assert_eq!(yaml.tab_size, 2);
-        assert_eq!(indentation("python", "").tab_size, 4);
+        assert_eq!(indentation("bash", "").tab_size, 4);
     }
 
     #[test]
