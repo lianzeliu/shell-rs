@@ -2552,7 +2552,7 @@ impl Element for TerminalElement {
                     let digits = self.snapshot.gutter_digits;
                     let text = stamp
                         .as_ref()
-                        .map(|stamp| stamp.text(digits))
+                        .map(|stamp: &GutterLine| stamp.text(digits))
                         .unwrap_or_else(|| " ".repeat(gutter));
                     // The time quiet, the number in the link blue, as
                     // the preview draws them; the space after carries
