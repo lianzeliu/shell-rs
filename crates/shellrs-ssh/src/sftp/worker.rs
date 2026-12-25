@@ -14,7 +14,7 @@ use super::{
     journal::{DownloadJournal, Journal},
     meter::TransferMeter,
     model::{scp_local_target, scp_remote_target},
-    operations, sync,
+    operations, package, sync,
     upload::UploadBatch,
 };
 use crate::{Charset, LATENCY_INTERVAL, SshConnectionConfig, SshConnector, SshPrompts};
@@ -253,6 +253,29 @@ impl SftpWorker {
                                 };
                                 let _ = events
                                     .send(EngineEvent::Operated { request_id, result })
+                                    .await;
+                            });
+                        }
+                        SftpCommand::InstallPackage { request_id, source } => {
+                            let shared = client.clone();
+                            let connected = client.read().await.clone();
+                            let events = events.clone();
+                            tokio::spawn(async move {
+                                let result = match connected {
+                                    Some(connected) => {
+                                        match package::install(connected.as_ref(), &source).await {
+                                            Ok(outcome) => Ok(outcome),
+                                            Err(error) => {
+                                                drop_broken(&shared, &connected, &events, &error)
+                                                    .await;
+                                                Err(error.into())
+                                            }
+                                        }
+                                    }
+                                    None => Err(not_connected()),
+                                };
+                                let _ = events
+                                    .send(EngineEvent::PackageInstalled { request_id, result })
                                     .await;
                             });
                         }

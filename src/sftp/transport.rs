@@ -3,10 +3,10 @@
 //! threads.
 
 use super::{
-    DirectoryListing, EngineEvent, EventSink, FileBytes, FileMode, FileStamp, ReadFailure,
-    RemotePath, SaveFailure, SftpChannelOpener, SftpCommand, SftpWorker, TerminalNotConnected,
-    TextFile, TransferProgress, TransferQuestion, describe_disconnect, describe_reason,
-    describe_reason_link,
+    DirectoryListing, EngineEvent, EventSink, FileBytes, FileMode, FileStamp, PackageOutcome,
+    ReadFailure, RemotePath, SaveFailure, SftpChannelOpener, SftpCommand, SftpWorker,
+    TerminalNotConnected, TextFile, TransferProgress, TransferQuestion, describe_disconnect,
+    describe_reason, describe_reason_link,
 };
 use crate::{
     connection::{ConnectionPrompt, Latency, LogEntry, RememberedSecrets},
@@ -70,6 +70,10 @@ pub enum SftpEvent {
     FileFetched {
         request_id: u64,
         result: Result<FileStamp, ReadFailure>,
+    },
+    PackageInstalled {
+        request_id: u64,
+        result: Result<PackageOutcome, String>,
     },
     Progress(TransferProgress),
     Question(TransferQuestion),
@@ -206,6 +210,10 @@ fn app_event(event: EngineEvent) -> SftpEvent {
         EngineEvent::FileFetched { request_id, result } => SftpEvent::FileFetched {
             request_id,
             result: result.map_err(|failure| failure.map_failed(|why| describe_reason(&why))),
+        },
+        EngineEvent::PackageInstalled { request_id, result } => SftpEvent::PackageInstalled {
+            request_id,
+            result: result.map_err(|why| describe_reason(&why)),
         },
         EngineEvent::Progress(progress) => SftpEvent::Progress(progress),
         EngineEvent::Question(question) => SftpEvent::Question(question),

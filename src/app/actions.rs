@@ -874,6 +874,11 @@ pub enum ExplorerCommand {
     TransferAndDelete {
         remote: bool,
     },
+    /// Install the selected .ipk/.apk package on the server: where it is
+    /// when remote, by way of its /tmp when local.
+    InstallPackage {
+        remote: bool,
+    },
     /// Ask where to download these remote paths, starting from `target`.
     DownloadPaths {
         paths: Vec<String>,

@@ -542,7 +542,8 @@ fn sink(
             | EngineEvent::FileRead { .. }
             | EngineEvent::FileWritten { .. }
             | EngineEvent::FileFetched { .. }
-            | EngineEvent::BytesRead { .. } => {}
+            | EngineEvent::BytesRead { .. }
+            | EngineEvent::PackageInstalled { .. } => {}
         }
         true
     })

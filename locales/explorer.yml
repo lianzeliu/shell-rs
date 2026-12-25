@@ -145,6 +145,16 @@ explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
 explorer.command.download:
   zh-CN: 下载…
+explorer.command.install_package:
+  zh-CN: 安装到路由器
+explorer.package.installing:
+  zh-CN: "正在安装 %{name}…"
+explorer.package.installed:
+  zh-CN: "%{name} 安装成功"
+explorer.package.failed:
+  zh-CN: "%{name} 安装失败"
+explorer.package.no_tool:
+  zh-CN: "远程没有 %{tool}，无法安装 %{name}"
 explorer.command.download_and_delete:
   zh-CN: 下载并删除…
 explorer.command.upload_and_delete:

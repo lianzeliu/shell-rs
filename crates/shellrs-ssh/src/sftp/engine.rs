@@ -3,8 +3,9 @@
 //! an event is a [`Reason`], for whoever shows it to word.
 
 use super::{
-    DirectoryListing, DownloadRequest, FileBytes, FileMode, FileStamp, OwnerEdit, PermissionEdit,
-    Reason, RemotePath, TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
+    DirectoryListing, DownloadRequest, FileBytes, FileMode, FileStamp, OwnerEdit, PackageOutcome,
+    PackageSource, PermissionEdit, Reason, RemotePath, TransferAnswer, TransferProgress,
+    TransferQuestion, UploadRequest,
     edit::{ReadFailure, SaveFailure},
 };
 use crate::{
@@ -121,6 +122,13 @@ pub enum SftpCommand {
         local: PathBuf,
         expected: Option<FileStamp>,
     },
+    /// Install an .ipk/.apk package on the server (see `package`);
+    /// answered by `PackageInstalled`. Runs alongside listings and
+    /// transfers, like an operation.
+    InstallPackage {
+        request_id: u64,
+        source: PackageSource,
+    },
     Upload(UploadRequest),
     /// A download batch; like an upload, one batch runs at a time.
     Download(DownloadRequest),
@@ -197,6 +205,10 @@ pub enum EngineEvent {
     FileFetched {
         request_id: u64,
         result: Result<FileStamp, ReadFailure<Reason>>,
+    },
+    PackageInstalled {
+        request_id: u64,
+        result: Result<PackageOutcome, Reason>,
     },
     Progress(TransferProgress),
     Question(TransferQuestion),

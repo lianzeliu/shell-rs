@@ -82,6 +82,9 @@ pub(crate) struct SftpClient {
     /// What the server's names are in: SFTP carries them as bytes and does
     /// not say.
     charset: Charset,
+    /// Exec channels on the same connection, for installing a package;
+    /// `None` for a client with no connection of its own to run one on.
+    opener: Option<Arc<dyn SftpChannelOpener>>,
 }
 impl SftpClient {
     /// Start SFTP on a connection of our own. A server that refuses the
@@ -93,9 +96,13 @@ impl SftpClient {
         charset: Charset,
     ) -> Result<Self> {
         let stream = open_sftp_channel(&ssh, std::time::Duration::from_secs(15)).await?;
+        let opener: Arc<dyn SftpChannelOpener> = Arc::new(LoginOpener {
+            ssh: ssh.clone(),
+            fingerprint: fingerprint.clone(),
+        });
         tokio::time::timeout(
             std::time::Duration::from_secs(15),
-            Self::initialize(stream, Some(ssh), fingerprint, charset),
+            Self::initialize(stream, Some(ssh), fingerprint, charset, Some(opener)),
         )
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
@@ -107,7 +114,27 @@ impl SftpClient {
         let channel = opener.open().await?;
         tokio::time::timeout(
             std::time::Duration::from_secs(15),
-            Self::initialize(channel.stream, None, channel.fingerprint, charset),
+            Self::initialize(channel.stream, None, channel.fingerprint, charset, None),
+        )
+        .await
+        .map_err(|_| anyhow!(SftpError::StartTimeout))?
+    }
+    /// As `on_channel`, keeping `opener` for exec channels beside the
+    /// terminal (installing a package).
+    pub async fn on_channel_shared(
+        opener: Arc<dyn SftpChannelOpener>,
+        charset: Charset,
+    ) -> Result<Self> {
+        let channel = opener.open().await?;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(15),
+            Self::initialize(
+                channel.stream,
+                None,
+                channel.fingerprint,
+                charset,
+                Some(opener),
+            ),
         )
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
@@ -117,6 +144,7 @@ impl SftpClient {
         ssh: Option<Arc<SshHandle>>,
         fingerprint: String,
         charset: Charset,
+        opener: Option<Arc<dyn SftpChannelOpener>>,
     ) -> Result<Self>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -139,6 +167,7 @@ impl SftpClient {
             closed,
             fingerprint,
             charset,
+            opener,
         })
     }
     /// Only the Unix tests have a local `sftp-server` to talk to.
@@ -167,7 +196,7 @@ impl SftpClient {
             .kill_on_drop(true)
             .spawn()?;
         let stream = tokio::io::join(child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let client = Self::initialize(stream, None, "local-test-key".into(), charset).await?;
+        let client = Self::initialize(stream, None, "local-test-key".into(), charset, None).await?;
         Ok((client, child))
     }
     pub fn fingerprint(&self) -> &str {
@@ -365,7 +394,7 @@ impl RemoteClient {
     }
 
     pub async fn on_channel(opener: Arc<dyn SftpChannelOpener>, charset: Charset) -> Result<Self> {
-        match SftpClient::on_channel(opener.as_ref(), charset).await {
+        match SftpClient::on_channel_shared(opener.clone(), charset).await {
             Ok(client) => Ok(Self::Sftp(client)),
             Err(original) => {
                 // No connection to open a channel on is retried as the
@@ -438,6 +467,52 @@ impl RemoteClient {
             Self::Sftp(client) => client.list(path).await,
             Self::Scp(client) => client.list(path).await,
         }
+    }
+    pub fn charset(&self) -> Charset {
+        match self {
+            Self::Sftp(client) => client.charset,
+            Self::Scp(client) => client.charset(),
+        }
+    }
+    /// `text` as one shell word in the host's encoding, as the SCP
+    /// fallback sends its paths.
+    pub fn word(&self, text: &str) -> Result<String> {
+        let charset = self.charset();
+        let Some(bytes) = charset.encode(text) else {
+            bail!(SftpError::NameNotInCharset {
+                name: text
+                    .split('/')
+                    .find(|name| charset.encode(name).is_none())
+                    .unwrap_or(text)
+                    .into(),
+            });
+        };
+        Ok(super::scp::word_of(&bytes, charset == Charset::Utf8))
+    }
+    /// Run `command` in the server's shell over an exec channel on this
+    /// connection, whichever mode it is in: its exit code and everything
+    /// it printed, standard error included.
+    pub async fn exec(
+        &self,
+        command: &str,
+        timeout: std::time::Duration,
+    ) -> Result<(i32, Vec<u8>)> {
+        let opener = match self {
+            Self::Sftp(client) => client.opener.clone(),
+            Self::Scp(client) => Some(client.opener()),
+        }
+        .ok_or_else(|| anyhow!("exec channels are not available on this connection"))?;
+        let wrapped = format!("( {command} ) 2>&1; printf '\\n__SHELLRS_EXIT__%s\\n' \"$?\"");
+        let channel = opener.open_exec(wrapped).await?;
+        let mut stream = channel.stream;
+        stream.shutdown().await.ok();
+        let mut output = Vec::new();
+        tokio::time::timeout(timeout, stream.read_to_end(&mut output))
+            .await
+            .map_err(|_| anyhow!("the command timed out"))??;
+        super::scp::split_exit_marker(&output)
+            .map(|(body, code)| (code, body.to_vec()))
+            .ok_or_else(|| anyhow!("the server ended the command without an answer"))
     }
 }
 
@@ -1000,7 +1075,7 @@ mod charset_tests {
         let (ours, theirs) = tokio::io::duplex(64 * 1024);
         let requests = Requests::default();
         tokio::spawn(serve(theirs, names, requests.clone()));
-        let client = SftpClient::initialize(ours, None, "test".into(), charset)
+        let client = SftpClient::initialize(ours, None, "test".into(), charset, None)
             .await
             .unwrap();
         (client, requests)

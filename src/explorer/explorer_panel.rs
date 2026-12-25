@@ -18,9 +18,10 @@ use crate::{
     host::{BookmarkSide, ConnectionState, Host, HostId, HostLogin, HostOs, HostStore},
     i18n::t,
     sftp::{
-        DownloadRequest, FileMode, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute,
-        SftpTransport, SharedLocalDirectoryProvider, SharedSftpTransportProvider, TRASH, TextFile,
-        TransferDirection, TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
+        DownloadRequest, FileMode, OpenWith, PackageOutcome, PackageSource, PackageStatus,
+        RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport, SharedLocalDirectoryProvider,
+        SharedSftpTransportProvider, TRASH, TextFile, TransferDirection, TransferPhase,
+        TransferQuestion, UploadRequest, describe_sftp_error,
     },
     shared::{
         ClosableTabTitle, ConnectionLog, HostMark, LatencyLabel, LogLineKind, RenamableTab,
@@ -117,6 +118,9 @@ pub struct ExplorerPanel {
     pub(super) local_provider: SharedLocalDirectoryProvider,
     /// File operations waiting for their result, by request id.
     pub(super) operations: HashMap<u64, PendingOperation>,
+    /// Package installs waiting for their result, by request id: the
+    /// package's name, for the dialog that reports it.
+    installs: HashMap<u64, String>,
     pub(super) next_operation: u64,
     /// 转到链接目标 waiting for the server to resolve a link, by request id:
     /// whether the link points to a folder.
@@ -426,6 +430,7 @@ impl ExplorerPanel {
             remote,
             local_provider,
             operations: HashMap::new(),
+            installs: HashMap::new(),
             next_operation: 0,
             resolving: HashMap::new(),
             files: HashMap::new(),
@@ -680,6 +685,93 @@ impl ExplorerPanel {
             }
         });
     }
+    /// 安装到路由器 for the selected package: in place when it is
+    /// already on the server, by way of its /tmp when it is local.
+    fn install_package(&mut self, remote: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state != ConnectionState::Connected {
+            return;
+        }
+        let (source, name) = if remote {
+            let pane = self.remote.read(cx);
+            let names = pane.selected_names(cx);
+            let [name] = names.as_slice() else { return };
+            let Ok(path) = RemotePath::new(pane.child_path_of(name)) else {
+                return;
+            };
+            (PackageSource::Remote(path), name.clone())
+        } else {
+            let paths = self.local.read(cx).upload_sources(cx);
+            let [path] = paths.as_slice() else { return };
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (PackageSource::Local(path.clone()), name)
+        };
+        if crate::sftp::package_tool(&name).is_none() {
+            return;
+        }
+        self.next_operation += 1;
+        let request_id = self.next_operation;
+        self.installs.insert(request_id, name.clone());
+        window.push_notification(
+            Notification::info(t!("explorer.package.installing", name = name)),
+            cx,
+        );
+        self.send(SftpCommand::InstallPackage { request_id, source });
+    }
+    /// An install answered: its outcome and the installer's own words in
+    /// a dialog, so a failure can be read, not just seen flash by.
+    fn finish_install(
+        &mut self,
+        request_id: u64,
+        result: Result<PackageOutcome, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self.installs.remove(&request_id) else {
+            return;
+        };
+        let (title, body) = match result {
+            Ok(outcome) => {
+                let title = match outcome.status {
+                    PackageStatus::Installed => {
+                        t!("explorer.package.installed", name = name.clone())
+                    }
+                    PackageStatus::Failed => {
+                        t!("explorer.package.failed", name = name.clone())
+                    }
+                    PackageStatus::NoTool(tool) => {
+                        t!("explorer.package.no_tool", name = name.clone(), tool = tool)
+                    }
+                };
+                (title, outcome.output)
+            }
+            Err(error) => (t!("explorer.package.failed", name = name.clone()), error),
+        };
+        // The tail is where an installer says why; a long log's head
+        // would push it out of the dialog.
+        let body = body.trim();
+        let body: String = if body.chars().count() > 8000 {
+            body.chars()
+                .skip(body.chars().count() - 8000)
+                .collect::<String>()
+        } else {
+            body.to_string()
+        };
+        let description: SharedString = if body.is_empty() {
+            title.clone()
+        } else {
+            format!("{title}\n\n{body}").into()
+        };
+        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
+            dialog
+                .title(t!("explorer.command.install_package"))
+                .description(description.clone())
+                .button_props(DialogButtonProps::default().ok_text(t!("explorer.ok")))
+        });
+        self.reload(true, window, cx);
+    }
     /// What this tab's dialogs send their commands through.
     pub(super) fn sender(&self) -> ExplorerSender {
         ExplorerSender {
@@ -921,6 +1013,9 @@ impl ExplorerPanel {
             }),
             SftpEvent::Operated { request_id, result } => {
                 self.finish_operation(request_id, result, window, cx)
+            }
+            SftpEvent::PackageInstalled { request_id, result } => {
+                self.finish_install(request_id, result, window, cx)
             }
             SftpEvent::Resolved { request_id, result } => {
                 self.link_resolved(request_id, result, window, cx)
@@ -1315,6 +1410,7 @@ impl ExplorerPanel {
                 let target = self.download_target(cx);
                 self.open_download(paths, target, true, window, cx);
             }
+            ExplorerCommand::InstallPackage { remote } => self.install_package(*remote, window, cx),
             ExplorerCommand::DownloadPaths { paths, target } => {
                 self.open_download(paths.clone(), target.clone(), false, window, cx)
             }
@@ -1573,6 +1669,7 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::DeletePaths { .. }
         | C::Transfer { .. }
         | C::TransferAndDelete { .. }
+        | C::InstallPackage { .. }
         | C::DownloadPaths { .. }
         | C::ChooseFiles
         | C::UploadPaths { .. }

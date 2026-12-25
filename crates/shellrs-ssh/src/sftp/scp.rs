@@ -96,6 +96,14 @@ impl ScpClient {
         &self.fingerprint
     }
 
+    pub fn charset(&self) -> Charset {
+        self.charset
+    }
+
+    pub fn opener(&self) -> Arc<dyn SftpChannelOpener> {
+        self.opener.clone()
+    }
+
     pub async fn round_trip(&self) -> Option<Latency> {
         Some(crate::round_trip(self.ssh.as_deref()?).await)
     }
@@ -649,7 +657,7 @@ pub(crate) fn quote(value: &str) -> String {
 /// are single-quoted; a run of other bytes rides as `printf` octal
 /// escapes in double quotes, where the shell does not split or glob what
 /// comes back. UTF-8 text goes as it is, the exec channel carrying it.
-fn word_of(bytes: &[u8], utf8: bool) -> String {
+pub(crate) fn word_of(bytes: &[u8], utf8: bool) -> String {
     if utf8 {
         return quote(std::str::from_utf8(bytes).unwrap_or_default());
     }
@@ -699,7 +707,7 @@ fn trim_newline(output: &[u8]) -> &[u8] {
 }
 
 /// Split the exit marker the shell wrapper appends off `output`.
-fn split_exit_marker(output: &[u8]) -> Option<(&[u8], i32)> {
+pub(crate) fn split_exit_marker(output: &[u8]) -> Option<(&[u8], i32)> {
     let marker = b"\n__SHELLRS_EXIT__";
     let at = output
         .windows(marker.len())

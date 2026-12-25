@@ -16,6 +16,7 @@ mod journal;
 mod meter;
 mod model;
 mod operations;
+mod package;
 mod parallel;
 mod scp;
 mod speed;
@@ -34,6 +35,7 @@ pub use engine::{
 };
 pub use error::*;
 pub use model::*;
+pub use package::{PackageOutcome, PackageSource, PackageStatus, package_tool};
 pub use parallel::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE, set_parallel_transfers};
 pub use worker::SftpWorker;
 

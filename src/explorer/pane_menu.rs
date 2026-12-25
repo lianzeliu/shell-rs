@@ -141,6 +141,21 @@ pub(super) fn item_menu(
             state.targets.is_empty() || !state.can_transfer,
         )
     };
+    // 安装到路由器, for a single .ipk/.apk package: installed where it
+    // is when remote, uploaded to /tmp first when local.
+    let menu = if state.targets.len() == 1
+        && state.folder.is_none()
+        && crate::sftp::package_tool(&state.targets[0]).is_some()
+    {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.command.install_package"),
+            Icon::new(CatalogIcon::Boxes),
+            state.action(ExplorerCommand::InstallPackage { remote }),
+            !state.can_transfer,
+        )
+    } else {
+        menu
+    };
     // 编辑 and its kin, for the single selected file. A directory has
     // no 打开: a double-click goes in.
     let menu = if let Some(path) = state.edits_file.clone() {
