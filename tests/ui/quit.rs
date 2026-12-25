@@ -151,7 +151,9 @@ async fn the_quit_dialog_offers_minimizing_to_the_tray(cx: &mut TestAppContext) 
 
     #[cfg(windows)]
     {
-        in_frame(cx, handle, |window, cx| window.click("minimize-to-tray", cx));
+        in_frame(cx, handle, |window, cx| {
+            window.click("minimize-to-tray", cx)
+        });
         cx.run_until_parked();
         assert_eq!(confirmation(cx, handle), None, "dialog closed");
         quit(cx);

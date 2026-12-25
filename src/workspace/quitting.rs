@@ -67,22 +67,20 @@ impl Workspace {
                                     }),
                             )
                         })
-                        .child(
-                            Button::new("ok").danger().label(verb.clone()).on_click({
-                                let this = this.clone();
-                                move |_, window, cx| {
-                                    window.close_dialog(cx);
-                                    // As without asking: a last round of
-                                    // sync, then quit.
-                                    let held = this
-                                        .update(cx, |this, cx| this.sync_before_quit(cx))
-                                        .unwrap_or(false);
-                                    if !held {
-                                        cx.quit();
-                                    }
+                        .child(Button::new("ok").danger().label(verb.clone()).on_click({
+                            let this = this.clone();
+                            move |_, window, cx| {
+                                window.close_dialog(cx);
+                                // As without asking: a last round of
+                                // sync, then quit.
+                                let held = this
+                                    .update(cx, |this, cx| this.sync_before_quit(cx))
+                                    .unwrap_or(false);
+                                if !held {
+                                    cx.quit();
                                 }
-                            }),
-                        ),
+                            }
+                        })),
                 )
         });
         true
