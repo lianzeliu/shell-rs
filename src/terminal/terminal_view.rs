@@ -168,10 +168,15 @@ impl TerminalGutter {
     }
 }
 
-/// The gutter's width in cells: `[HH:MM:SS]`, the number left aligned
-/// in six straight against it, and a space before the grid (see
-/// [`GutterLine::text`]). Fixed, so the grid never moves as numbers grow.
-const GUTTER_CELLS: usize = 17;
+/// The gutter's width in cells for a number `digits` wide:
+/// `[HH:MM:SS]`, the number left aligned straight against it, and one
+/// space before the grid (see [`GutterLine::text`]). The digits are as
+/// many as the largest number handed out takes, so the gutter starts
+/// narrow and widens a cell only when the numbers cross 10, 100, 1000
+/// and so on; within a digit count it never moves.
+fn gutter_width(digits: usize) -> usize {
+    10 + digits + 1
+}
 
 /// The fewest columns the grid keeps beside the gutter: narrower than
 /// that, the gutter gives way and the grid takes the whole width.
@@ -180,9 +185,10 @@ const GUTTER_MIN_COLUMNS: usize = 10;
 /// How many cells the gutter takes of a terminal `total_cells` wide:
 /// none while it is switched off, none beside a full-screen program,
 /// and none where the grid would be left too narrow.
-fn gutter_cells(enabled: bool, alt_screen: bool, total_cells: usize) -> usize {
-    if enabled && !alt_screen && total_cells >= GUTTER_CELLS + GUTTER_MIN_COLUMNS {
-        GUTTER_CELLS
+fn gutter_cells(enabled: bool, alt_screen: bool, total_cells: usize, digits: usize) -> usize {
+    let width = gutter_width(digits);
+    if enabled && !alt_screen && total_cells >= width + GUTTER_MIN_COLUMNS {
+        width
     } else {
         0
     }
@@ -2304,7 +2310,7 @@ impl Element for TerminalElement {
         let font_size = text_style.font_size.to_pixels(window.rem_size());
         let cell_width = font::cell_width(text_style.font(), font_size, window);
         let line_height = TerminalFont::current(cx).row_height(window);
-        // 时间戳行号 takes its fixed cells off the left; the grid is
+        // 时间戳行号 takes its cells off the left; the grid is
         // given what is left, and a change either way goes through the
         // resize below, so the program hears of its new width. Beside a
         // full-screen program there is no gutter and the grid is whole.
@@ -2313,6 +2319,7 @@ impl Element for TerminalElement {
             TerminalGutter::current(cx),
             self.snapshot.alt_screen,
             total_cells,
+            self.snapshot.gutter_digits,
         );
         let gutter_width = cell_width * gutter as f32;
         let columns = total_cells.saturating_sub(gutter).max(2);
@@ -2542,10 +2549,11 @@ impl Element for TerminalElement {
             let lines = (0..self.snapshot.rows)
                 .map(|row| {
                     let stamp = self.snapshot.gutter.get(row).cloned().flatten();
+                    let digits = self.snapshot.gutter_digits;
                     let text = stamp
                         .as_ref()
-                        .map(GutterLine::text)
-                        .unwrap_or_else(|| " ".repeat(GUTTER_CELLS));
+                        .map(|stamp| stamp.text(digits))
+                        .unwrap_or_else(|| " ".repeat(gutter));
                     // The time quiet, the number in the link blue, as
                     // the preview draws them; the space after carries
                     // the time's run.
@@ -2559,7 +2567,7 @@ impl Element for TerminalElement {
                             strikethrough: None,
                         },
                         TextRun {
-                            len: 6,
+                            len: digits,
                             font: text_style.font(),
                             color: palette.link(false).opacity(0.75),
                             background_color: None,
@@ -3490,8 +3498,8 @@ mod tests {
     use gpui_kit::{Bounds, FontStyle, FontWeight, Keystroke, ScrollDelta, font, point, px, size};
 
     use super::{
-        Backspace, GUTTER_CELLS, GutterLine, ScreenText, ScrollAccumulator, ScrollTarget,
-        encode_key, grid_point, gutter_cells, painted_cell_text, preedit_caret_position,
+        Backspace, GutterLine, ScreenText, ScrollAccumulator, ScrollTarget, encode_key,
+        grid_point, gutter_cells, gutter_width, painted_cell_text, preedit_caret_position,
         preedit_cell_layouts, terminal_font,
     };
 
@@ -3844,33 +3852,55 @@ mod tests {
 
     #[test]
     fn the_gutter_takes_its_cells_only_when_it_shows() {
-        // On, beside a shell, wide enough: the fixed slot, and the grid
-        // is given the rest.
-        assert_eq!(gutter_cells(true, false, 80), GUTTER_CELLS);
-        assert_eq!(80 - gutter_cells(true, false, 80), 63);
+        // On, beside a shell, wide enough: the slot, and the grid is
+        // given the rest. Two-digit numbers: 10 + 2 + 1 cells.
+        assert_eq!(gutter_cells(true, false, 80, 2), 13);
+        assert_eq!(80 - gutter_cells(true, false, 80, 2), 67);
         // Switched off, the grid is whole again.
-        assert_eq!(gutter_cells(false, false, 80), 0);
+        assert_eq!(gutter_cells(false, false, 80, 2), 0);
         // Beside a full-screen program, no slot squeezes it.
-        assert_eq!(gutter_cells(true, true, 80), 0);
+        assert_eq!(gutter_cells(true, true, 80, 2), 0);
         // Too narrow for the slot and a usable grid: the grid wins.
-        assert_eq!(gutter_cells(true, false, GUTTER_CELLS + 9), 0);
-        assert_eq!(gutter_cells(true, false, GUTTER_CELLS + 10), GUTTER_CELLS);
+        assert_eq!(gutter_cells(true, false, gutter_width(2) + 9, 2), 0);
+        assert_eq!(gutter_cells(true, false, gutter_width(2) + 10, 2), 13);
     }
 
     #[test]
-    fn gutter_text_is_one_fixed_width() {
+    fn the_gutter_widens_a_cell_as_the_numbers_gain_a_digit() {
+        // One digit while the numbers are young, a cell more at each
+        // crossing, and no wider than six digits however long it runs.
+        assert_eq!(gutter_width(1), 12);
+        assert_eq!(gutter_width(2), 13);
+        assert_eq!(gutter_width(3), 14);
+        assert_eq!(gutter_width(6), 17);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(0), 1);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(9), 1);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(10), 2);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(99), 2);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(100), 3);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(999_999), 6);
+        assert_eq!(crate::terminal::engine::gutter_number_digits(1_000_000), 6);
+    }
+
+    #[test]
+    fn gutter_text_is_exactly_as_wide_as_the_digits() {
         let stamp = |number| GutterLine {
             number,
             time: "20:33:30".into(),
         };
-        // The number sits straight against the time, no gap between.
-        assert_eq!(stamp(1).text(), "[20:33:30]1      ");
-        assert_eq!(stamp(25).text(), "[20:33:30]25     ");
-        assert_eq!(stamp(123456).text(), "[20:33:30]123456 ");
+        // The number sits straight against the time, no gap between,
+        // and one space after it before the grid.
+        assert_eq!(stamp(1).text(1), "[20:33:30]1 ");
+        assert_eq!(stamp(9).text(2), "[20:33:30]9  ");
+        assert_eq!(stamp(25).text(2), "[20:33:30]25 ");
+        assert_eq!(stamp(123456).text(6), "[20:33:30]123456 ");
         // Past six digits the slot does not move: the last six show.
-        assert_eq!(stamp(1234567).text(), "[20:33:30]234567 ");
-        for number in [1, 25, 123456, 1234567] {
-            assert_eq!(stamp(number).text().chars().count(), GUTTER_CELLS);
+        assert_eq!(stamp(1234567).text(6), "[20:33:30]234567 ");
+        for (number, digits) in [(1, 1), (25, 2), (123456, 6), (1234567, 6)] {
+            assert_eq!(
+                stamp(number).text(digits).chars().count(),
+                gutter_width(digits)
+            );
         }
     }
 }

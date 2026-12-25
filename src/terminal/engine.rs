@@ -92,6 +92,11 @@ pub struct TerminalSnapshot {
     /// The stamps live beside the grid, never in it, so copying the grid's
     /// text cannot take them along.
     pub gutter: Vec<Option<GutterLine>>,
+    /// How many digits the largest gutter number handed out so far
+    /// takes, capped at six: the gutter is exactly that wide beside
+    /// the time, so it only ever grows, a cell at a time, as the
+    /// numbers cross 10, 100, 1000 and so on.
+    pub gutter_digits: usize,
 }
 
 /// One logical line's 时间戳行号: when its output first arrived, local
@@ -106,16 +111,31 @@ pub struct GutterLine {
 
 impl GutterLine {
     /// The gutter's text for the line: `[HH:MM:SS]` with the number
-    /// straight against it, left aligned in six columns and a space
-    /// before the grid, 17 cells in all however long the terminal runs.
-    /// No gap sits between the time and the number; the padding trails
-    /// the number instead. A number past 999999 shows its last six
-    /// digits rather than moving the grid.
-    pub fn text(&self) -> String {
+    /// straight against it, left aligned in `digits` columns — as many
+    /// as the largest number handed out takes — and one space before
+    /// the grid. No gap sits between the time and the number, and no
+    /// padding trails it beyond the digits every line shares, so a
+    /// young terminal's gutter is narrow and only widens, a cell at a
+    /// time, as the numbers cross 10, 100, 1000 and so on. A number
+    /// past 999999 shows its last six digits rather than moving the
+    /// grid any further.
+    pub fn text(&self, digits: usize) -> String {
         let number = self.number.to_string();
-        let number = &number[number.len().saturating_sub(6)..];
-        format!("[{}]{number:<6} ", self.time)
+        let number = &number[number.len().saturating_sub(digits)..];
+        format!("[{}]{number:<digits$} ", self.time)
     }
+}
+
+/// How many digits a gutter number takes, capped at six: past 999999
+/// the gutter stops widening and shows the last six digits.
+pub fn gutter_number_digits(number: u64) -> usize {
+    let mut digits = 1;
+    let mut rest = number;
+    while rest >= 10 && digits < 6 {
+        rest /= 10;
+        digits += 1;
+    }
+    digits
 }
 
 impl TerminalSnapshot {
@@ -1810,6 +1830,9 @@ impl TerminalEngine {
             links: links.into_links(),
             alt_screen: term.mode().contains(TermMode::ALT_SCREEN),
             gutter: lock_gutter(&self.runtime.gutter).visible(&term),
+            gutter_digits: gutter_number_digits(
+                lock_gutter(&self.runtime.gutter).next_number.saturating_sub(1),
+            ),
         }
     }
 }
