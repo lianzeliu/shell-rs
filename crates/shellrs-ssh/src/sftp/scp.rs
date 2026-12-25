@@ -18,8 +18,9 @@ use super::{
     DirectoryEntry, DirectoryListing, EntryKind, FileMetadata, RemotePath, SftpChannelOpener,
     SftpError, client::RemoteFs,
 };
-use crate::{Latency, SshHandle};
+use crate::{Charset, Latency, SshHandle};
 use anyhow::{Result, anyhow, bail};
+use russh_sftp::protocol::SftpHandle;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -62,6 +63,9 @@ pub(crate) struct ScpClient {
     /// The login route's own connection, for measuring its round trip; a
     /// channel beside a terminal measures none, as SFTP there does not.
     ssh: Option<Arc<SshHandle>>,
+    /// What the server's names are in, as for SFTP: shell output is
+    /// decoded by it and paths are sent in it.
+    charset: Charset,
     channels: Semaphore,
     handles: Mutex<HashMap<String, Handle>>,
     /// Uploads in flight by remote path, for `attributes` to wait on.
@@ -74,11 +78,13 @@ impl ScpClient {
         opener: Arc<dyn SftpChannelOpener>,
         fingerprint: String,
         ssh: Option<Arc<SshHandle>>,
+        charset: Charset,
     ) -> Self {
         Self {
             opener,
             fingerprint,
             ssh,
+            charset,
             channels: Semaphore::new(MAX_CHANNELS),
             handles: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
@@ -111,7 +117,7 @@ impl ScpClient {
     /// everything it printed, standard error included: a failure's words
     /// are the server's own. The code rides a marker line, since a stream
     /// carries no exit status.
-    async fn shell(&self, command: &str) -> Result<(i32, String)> {
+    async fn shell(&self, command: &str) -> Result<(i32, Vec<u8>)> {
         let _permit = self.channels.acquire().await.expect("semaphore open");
         let wrapped = format!("( {command} ) 2>&1; printf '\\n__SHELLRS_EXIT__%s\\n' \"$?\"");
         let channel = self.opener.open_exec(wrapped).await?;
@@ -121,20 +127,57 @@ impl ScpClient {
         tokio::time::timeout(COMMAND_TIMEOUT, stream.read_to_end(&mut output))
             .await
             .map_err(|_| anyhow!("the command timed out"))??;
-        let text = String::from_utf8_lossy(&output).into_owned();
-        let (body, code) = split_exit_marker(&text)
+        let (body, code) = split_exit_marker(&output)
             .ok_or_else(|| anyhow!("the server ended the command without an answer"))?;
-        Ok((code, body.to_string()))
+        Ok((code, body.to_vec()))
     }
 
     /// `shell`, failing with what the server printed when it failed.
-    async fn shell_ok(&self, command: &str) -> Result<String> {
+    async fn shell_ok(&self, command: &str) -> Result<Vec<u8>> {
         let (code, output) = self.shell(command).await?;
         if code == 0 {
             Ok(output)
         } else {
-            bail!(command_failure(&output, code))
+            bail!(command_failure(&self.text_lossy(&output), code))
         }
+    }
+
+    /// `text` (a path, a link target) as one shell word in the host's
+    /// encoding. The exec channel carries text, so bytes outside ASCII
+    /// ride as `printf` octal escapes inside double quotes, which the
+    /// shell neither splits nor globs; a character the encoding does not
+    /// have is refused, as SFTP refuses it, not sent as some other name.
+    fn word(&self, text: &str) -> Result<String> {
+        let Some(bytes) = self.charset.encode(text) else {
+            bail!(SftpError::NameNotInCharset {
+                name: text
+                    .split('/')
+                    .find(|name| self.charset.encode(name).is_none())
+                    .unwrap_or(text)
+                    .into(),
+            });
+        };
+        Ok(word_of(&bytes, self.charset == Charset::Utf8))
+    }
+
+    /// Server output as text for messages and fields that are ASCII
+    /// whatever the encoding; names are decoded strictly where they are
+    /// read, in `parse_listing` and `checked`.
+    fn text_lossy(&self, bytes: &[u8]) -> String {
+        match self.charset.encoding() {
+            None => String::from_utf8_lossy(bytes).into_owned(),
+            Some(encoding) => encoding.decode_without_bom_handling(bytes).0.into_owned(),
+        }
+    }
+
+    /// Output that must come back as the same name when sent again: a
+    /// canonical path or a link target in some other encoding is refused,
+    /// as SFTP refuses it.
+    fn checked(&self, bytes: &[u8]) -> Result<String> {
+        self.charset
+            .decode(bytes)
+            .filter(|text| !text.contains(char::REPLACEMENT_CHARACTER))
+            .ok_or_else(|| anyhow!(SftpError::AmbiguousName))
     }
 
     pub async fn canonicalize(&self, path: &RemotePath) -> Result<RemotePath> {
@@ -144,10 +187,11 @@ impl ScpClient {
              d=$(dirname \"$p\"); b=$(basename \"$p\"); \
              cd \"$d\" 2>/dev/null && printf '%s/%s\\n' \"$(pwd -P)\" \"$b\"; \
              else exit 3; fi",
-            quote(path.as_str())
+            self.word(path.as_str())?
         );
         let output = self.shell_ok(&command).await?;
-        let resolved = output.trim_end_matches(['\n', '\r']);
+        let output = self.checked(trim_newline(&output))?;
+        let resolved = output.as_str();
         // A file in the root came back as `//name`.
         let resolved = if let Some(rest) = resolved.strip_prefix("//") {
             format!("/{rest}")
@@ -184,9 +228,10 @@ impl ScpClient {
         let command = format!(
             "p={}; if {test}; then {ls} \"$p\"; date -r \"$p\" +%s 2>/dev/null || echo 0; \
              else echo __SHELLRS_NOTFOUND__; fi",
-            quote(path.as_str())
+            self.word(path.as_str())?
         );
         let output = self.shell_ok(&command).await?;
+        let output = self.text_lossy(&output);
         if output.trim() == "__SHELLRS_NOTFOUND__" {
             return Ok(None);
         }
@@ -205,7 +250,7 @@ impl ScpClient {
         let _permit = self.channels.acquire().await.expect("semaphore open");
         let channel = self
             .opener
-            .open_exec(format!("scp -f {}", quote(path.as_str())))
+            .open_exec(format!("scp -f {}", self.word(path.as_str())?))
             .await?;
         let (mut reader, mut writer) = tokio::io::split(channel.stream);
         writer.write_all(&[0]).await?;
@@ -275,15 +320,19 @@ impl ScpClient {
         let _permit = self.channels.acquire().await.expect("semaphore open");
         let channel = self
             .opener
-            .open_exec(format!("scp -t {}", quote(path.parent().as_str())))
+            .open_exec(format!("scp -t {}", self.word(path.parent().as_str())?))
             .await?;
         let (mut reader, mut writer) = tokio::io::split(channel.stream);
         tokio::time::timeout(HANDSHAKE_TIMEOUT, read_scp_ack(&mut reader))
             .await
             .map_err(|_| anyhow!("SCP didn't start in time"))??;
-        writer
-            .write_all(format!("C{mode:04o} {size} {name}\n").as_bytes())
-            .await?;
+        let Some(name) = self.charset.encode(name) else {
+            bail!(SftpError::NameNotInCharset { name: name.into() });
+        };
+        let mut header = format!("C{mode:04o} {size} ").into_bytes();
+        header.extend_from_slice(&name);
+        header.push(b'\n');
+        writer.write_all(&header).await?;
         read_scp_ack(&mut reader).await?;
         let mut file = tokio::fs::File::open(temporary).await?;
         tokio::io::copy(&mut file, &mut writer).await?;
@@ -296,7 +345,7 @@ impl ScpClient {
 
     /// A fresh handle over a new temporary file, registered as `path`'s
     /// pending upload when it is for writing.
-    fn register(&self, path: RemotePath, temporary: PathBuf, write: bool) -> String {
+    fn register(&self, path: RemotePath, temporary: PathBuf, write: bool) -> SftpHandle {
         let id = self.next_handle.fetch_add(1, Ordering::Relaxed);
         let handle = format!("scp-{id}");
         let done = write.then(|| {
@@ -316,7 +365,7 @@ impl ScpClient {
                 done,
             },
         );
-        handle
+        handle.as_str().into()
     }
 
     fn temporary(&self) -> PathBuf {
@@ -361,15 +410,15 @@ impl RemoteFs for ScpClient {
              mtime=$(date -r \"./$name\" +%s 2>/dev/null || echo 0); \
              printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$1\" \"$3\" \"$4\" \"$5\" \"$mtime\" \"$name\"; \
              done",
-            quote(path.as_str())
+            self.word(path.as_str())?
         );
         let (code, output) = self.shell(&command).await?;
         if code != 0 {
-            bail!(command_failure(&output, code));
+            bail!(command_failure(&self.text_lossy(&output), code));
         }
-        parse_listing(&output)
+        parse_listing(&output, self.charset)
     }
-    async fn open(&self, path: &RemotePath, create: bool) -> Result<String> {
+    async fn open(&self, path: &RemotePath, create: bool) -> Result<SftpHandle> {
         let temporary = self.temporary();
         if create {
             if self.metadata(path).await?.is_some() {
@@ -392,23 +441,23 @@ impl RemoteFs for ScpClient {
             Ok(self.register(target, temporary, true))
         }
     }
-    async fn open_replace(&self, path: &RemotePath) -> Result<String> {
+    async fn open_replace(&self, path: &RemotePath) -> Result<SftpHandle> {
         let target = self.write_target(path).await?;
         let temporary = self.temporary();
         tokio::fs::File::create(&temporary).await?;
         Ok(self.register(target, temporary, true))
     }
-    async fn open_read(&self, path: &RemotePath) -> Result<String> {
+    async fn open_read(&self, path: &RemotePath) -> Result<SftpHandle> {
         let temporary = self.temporary();
         self.download(path, &temporary).await?;
         Ok(self.register(path.clone(), temporary, false))
     }
-    async fn read(&self, handle: &str, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
+    async fn read(&self, handle: &SftpHandle, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
         let temporary = self
             .handles
             .lock()
             .expect("handles lock")
-            .get(handle)
+            .get(handle_key(handle))
             .map(|handle| handle.temporary.clone())
             .ok_or_else(|| anyhow!("the file is not open"))?;
         let mut file = tokio::fs::File::open(&temporary).await?;
@@ -428,12 +477,12 @@ impl RemoteFs for ScpClient {
             Ok(Some(bytes))
         }
     }
-    async fn write(&self, handle: &str, offset: u64, bytes: Vec<u8>) -> Result<()> {
+    async fn write(&self, handle: &SftpHandle, offset: u64, bytes: Vec<u8>) -> Result<()> {
         let temporary = self
             .handles
             .lock()
             .expect("handles lock")
-            .get(handle)
+            .get(handle_key(handle))
             .map(|handle| handle.temporary.clone())
             .ok_or_else(|| anyhow!("the file is not open"))?;
         let mut file = tokio::fs::OpenOptions::new()
@@ -445,8 +494,13 @@ impl RemoteFs for ScpClient {
         file.flush().await?;
         Ok(())
     }
-    async fn close(&self, handle: &str) -> Result<()> {
-        let Some(handle) = self.handles.lock().expect("handles lock").remove(handle) else {
+    async fn close(&self, handle: &SftpHandle) -> Result<()> {
+        let Some(handle) = self
+            .handles
+            .lock()
+            .expect("handles lock")
+            .remove(handle_key(handle))
+        else {
             return Ok(());
         };
         let result = if handle.write {
@@ -487,16 +541,16 @@ impl RemoteFs for ScpClient {
             commands.push(format!(
                 "chmod {:o} {}",
                 permissions & 0o7777,
-                quote(path.as_str())
+                self.word(path.as_str())?
             ));
         }
         if let Some(modified) = modified {
             commands.push(format!(
                 "touch -d @{} {} 2>/dev/null || touch -t {} {}",
                 modified,
-                quote(path.as_str()),
+                self.word(path.as_str())?,
                 touch_time(modified),
-                quote(path.as_str())
+                self.word(path.as_str())?
             ));
         }
         if commands.is_empty() {
@@ -505,41 +559,45 @@ impl RemoteFs for ScpClient {
         self.shell_ok(&commands.join("; ")).await.map(|_| ())
     }
     async fn mkdir(&self, path: &RemotePath) -> Result<()> {
-        self.shell_ok(&format!("mkdir {}", quote(path.as_str())))
+        self.shell_ok(&format!("mkdir {}", self.word(path.as_str())?))
             .await
             .map(|_| ())
     }
     async fn symlink(&self, target: &str, path: &RemotePath) -> Result<()> {
-        self.shell_ok(&format!("ln -s {} {}", quote(target), quote(path.as_str())))
-            .await
-            .map(|_| ())
+        self.shell_ok(&format!(
+            "ln -s {} {}",
+            self.word(target)?,
+            self.word(path.as_str())?
+        ))
+        .await
+        .map(|_| ())
     }
     async fn readlink(&self, path: &RemotePath) -> Result<String> {
         let output = self
-            .shell_ok(&format!("readlink {}", quote(path.as_str())))
+            .shell_ok(&format!("readlink {}", self.word(path.as_str())?))
             .await?;
-        let target = output.trim_end_matches(['\n', '\r']);
+        let target = self.checked(trim_newline(&output))?;
         if target.is_empty() {
             bail!(SftpError::NoLinkTarget);
         }
-        Ok(target.to_string())
+        Ok(target)
     }
     async fn rename(&self, from: &RemotePath, to: &RemotePath) -> Result<()> {
         self.shell_ok(&format!(
             "mv {} {}",
-            quote(from.as_str()),
-            quote(to.as_str())
+            self.word(from.as_str())?,
+            self.word(to.as_str())?
         ))
         .await
         .map(|_| ())
     }
     async fn remove(&self, path: &RemotePath) -> Result<()> {
-        self.shell_ok(&format!("rm -f {}", quote(path.as_str())))
+        self.shell_ok(&format!("rm -f {}", self.word(path.as_str())?))
             .await
             .map(|_| ())
     }
     async fn rmdir(&self, path: &RemotePath) -> Result<()> {
-        self.shell_ok(&format!("rmdir {}", quote(path.as_str())))
+        self.shell_ok(&format!("rmdir {}", self.word(path.as_str())?))
             .await
             .map(|_| ())
     }
@@ -554,11 +612,11 @@ impl RemoteFs for ScpClient {
             commands.push(format!(
                 "chmod {:o} {}",
                 permissions & 0o7777,
-                quote(path.as_str())
+                self.word(path.as_str())?
             ));
         }
         if let Some((uid, gid)) = ids {
-            commands.push(format!("chown {uid}:{gid} {}", quote(path.as_str())));
+            commands.push(format!("chown {uid}:{gid} {}", self.word(path.as_str())?));
         }
         if commands.is_empty() {
             return Ok(());
@@ -569,9 +627,10 @@ impl RemoteFs for ScpClient {
         let command = format!(
             "p={}; if [ -e \"$p\" ] || [ -L \"$p\" ]; then ls -ldn \"$p\"; \
              else echo __SHELLRS_NOTFOUND__; fi",
-            quote(path.as_str())
+            self.word(path.as_str())?
         );
         let output = self.shell_ok(&command).await?;
+        let output = self.text_lossy(&output);
         if output.trim() == "__SHELLRS_NOTFOUND__" {
             return Ok(None);
         }
@@ -586,10 +645,67 @@ pub(crate) fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
+/// `bytes`, a name in the host's encoding, as one shell word. ASCII runs
+/// are single-quoted; a run of other bytes rides as `printf` octal
+/// escapes in double quotes, where the shell does not split or glob what
+/// comes back. UTF-8 text goes as it is, the exec channel carrying it.
+fn word_of(bytes: &[u8], utf8: bool) -> String {
+    if utf8 {
+        return quote(std::str::from_utf8(bytes).unwrap_or_default());
+    }
+    let mut word = String::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] < 0x80 {
+            let end = bytes[at..]
+                .iter()
+                .position(|byte| *byte >= 0x80)
+                .map_or(bytes.len(), |offset| at + offset);
+            word.push_str(&quote(
+                std::str::from_utf8(&bytes[at..end]).unwrap_or_default(),
+            ));
+            at = end;
+        } else {
+            let end = bytes[at..]
+                .iter()
+                .position(|byte| *byte < 0x80)
+                .map_or(bytes.len(), |offset| at + offset);
+            word.push_str("\"$(printf '");
+            for byte in &bytes[at..end] {
+                word.push_str(&format!("\\{byte:03o}"));
+            }
+            word.push_str("')\"");
+            at = end;
+        }
+    }
+    if word.is_empty() {
+        word.push_str("''");
+    }
+    word
+}
+
+/// The map key a handle this client handed out stands for.
+fn handle_key(handle: &SftpHandle) -> &str {
+    std::str::from_utf8(handle.as_bytes()).unwrap_or_default()
+}
+
+/// `output` without the newline a command ends its answer with.
+fn trim_newline(output: &[u8]) -> &[u8] {
+    let mut end = output.len();
+    while end > 0 && matches!(output[end - 1], b'\n' | b'\r') {
+        end -= 1;
+    }
+    &output[..end]
+}
+
 /// Split the exit marker the shell wrapper appends off `output`.
-fn split_exit_marker(output: &str) -> Option<(&str, i32)> {
-    let at = output.rfind("\n__SHELLRS_EXIT__")?;
-    let code = output[at + "\n__SHELLRS_EXIT__".len()..]
+fn split_exit_marker(output: &[u8]) -> Option<(&[u8], i32)> {
+    let marker = b"\n__SHELLRS_EXIT__";
+    let at = output
+        .windows(marker.len())
+        .rposition(|window| window == marker)?;
+    let code = std::str::from_utf8(&output[at + marker.len()..])
+        .ok()?
         .trim()
         .parse()
         .ok()?;
@@ -608,13 +724,14 @@ fn command_failure(output: &str, code: i32) -> String {
 
 /// The listing script's lines: mode, uid, gid, size and mtime tabbed
 /// before the name, which keeps whatever tabs and spaces it holds.
-fn parse_listing(output: &str) -> Result<Vec<DirectoryEntry>> {
+fn parse_listing(output: &[u8], charset: Charset) -> Result<Vec<DirectoryEntry>> {
     let mut entries = Vec::new();
-    for line in output.lines() {
+    for line in output.split(|byte| *byte == b'\n') {
+        let line = trim_newline(line);
         if line.is_empty() {
             continue;
         }
-        let mut fields = line.splitn(6, '\t');
+        let mut fields = line.splitn(6, |byte| *byte == b'\t');
         let (Some(mode), Some(uid), Some(gid), Some(size), Some(modified), Some(name)) = (
             fields.next(),
             fields.next(),
@@ -625,17 +742,34 @@ fn parse_listing(output: &str) -> Result<Vec<DirectoryEntry>> {
         ) else {
             bail!("could not read the server's listing");
         };
-        if name.contains('/') || name.contains('\0') || matches!(name, "." | "..") {
-            bail!(SftpError::FileNameInvalid { name: name.into() });
+        if name.contains(&b'/') || name.contains(&0) || matches!(name, b"." | b"..") {
+            bail!(SftpError::FileNameInvalid {
+                name: charset.decode_lossy(name)
+            });
         }
+        // A name not in the host's encoding is listed to be seen, with
+        // U+FFFD in it; every path made from it is refused, as in SFTP.
+        let name = match charset.decode(name) {
+            Some(name) if !name.contains(char::REPLACEMENT_CHARACTER) => name,
+            _ => charset.decode_lossy(name),
+        };
+        let mode = std::str::from_utf8(mode).unwrap_or_default();
+        let uid = std::str::from_utf8(uid).unwrap_or_default();
+        let gid = std::str::from_utf8(gid).unwrap_or_default();
         let metadata = FileMetadata::new(
             kind_of(mode),
-            size.parse().unwrap_or(0),
-            modified.parse::<u32>().ok().filter(|at| *at > 0),
+            std::str::from_utf8(size)
+                .ok()
+                .and_then(|size| size.parse().ok())
+                .unwrap_or(0),
+            std::str::from_utf8(modified)
+                .ok()
+                .and_then(|at| at.parse::<u32>().ok())
+                .filter(|at| *at > 0),
             Some(mode_bits(mode)),
         );
         entries.push(
-            DirectoryEntry::new(name, metadata)
+            DirectoryEntry::new(&name, metadata)
                 .with_owner(Some(uid.to_string()), Some(gid.to_string()))
                 .with_ids(uid.parse().ok().zip(gid.parse().ok())),
         );
@@ -810,7 +944,7 @@ mod tests {
                       lrwxrwxrwx\t0\t0\t7\t1735689602\tlink\n\
                       -rwxr-xr-x\t1000\t1000\t99\t1735689603\t中文 脚本.sh\n\
                       drwxrwxrwt\t0\t0\t60\t1735689604\ttmp\n";
-        let entries = parse_listing(output).unwrap();
+        let entries = parse_listing(output.as_bytes(), Charset::Utf8).unwrap();
         assert_eq!(entries.len(), 5);
         assert_eq!(entries[0].name(), "config");
         assert_eq!(entries[0].metadata().kind(), EntryKind::Directory);
@@ -848,14 +982,39 @@ mod tests {
     #[test]
     fn the_exit_marker_splits_off_the_last_one() {
         assert_eq!(
-            split_exit_marker("hello\n__SHELLRS_EXIT__0\n"),
-            Some(("hello", 0))
+            split_exit_marker(b"hello\n__SHELLRS_EXIT__0\n"),
+            Some((b"hello".as_slice(), 0))
         );
         assert_eq!(
-            split_exit_marker("__SHELLRS_EXIT__9\n__SHELLRS_EXIT__3\n"),
-            Some(("__SHELLRS_EXIT__9", 3))
+            split_exit_marker(b"__SHELLRS_EXIT__9\n__SHELLRS_EXIT__3\n"),
+            Some((b"__SHELLRS_EXIT__9".as_slice(), 3))
         );
-        assert_eq!(split_exit_marker("no marker"), None);
+        assert_eq!(split_exit_marker(b"no marker"), None);
+    }
+
+    #[test]
+    fn a_gbk_name_rides_as_octal_escapes() {
+        // 中文.txt in GBK, in a path with a space and a quote.
+        let bytes = Charset::Gbk.encode("/tmp/a b/中文's.txt").unwrap();
+        assert_eq!(
+            word_of(&bytes, false),
+            "'/tmp/a b/'\"$(printf '\\326\\320\\316\\304')\"''\\''s.txt'"
+        );
+        assert_eq!(word_of(b"/etc/config", false), "'/etc/config'");
+        assert_eq!(word_of("中文".as_bytes(), true), "'中文'");
+    }
+
+    #[test]
+    fn a_gbk_listing_decodes_and_a_foreign_name_is_view_only() {
+        let mut output = b"-rw-r--r--\t0\t0\t5\t1735689600\t".to_vec();
+        output.extend_from_slice(b"\xd6\xd0\xce\xc4.txt\n");
+        output.extend_from_slice(b"-rw-r--r--\t0\t0\t5\t1735689600\t\xff\xfe.bin\n");
+        let entries = parse_listing(&output, Charset::Gbk).unwrap();
+        assert_eq!(entries[0].name(), "中文.txt");
+        assert!(entries[1].name().contains(char::REPLACEMENT_CHARACTER));
+        // The same bytes on a UTF-8 host are view-only too.
+        let entries = parse_listing(&output, Charset::Utf8).unwrap();
+        assert!(entries[0].name().contains(char::REPLACEMENT_CHARACTER));
     }
 
     #[test]

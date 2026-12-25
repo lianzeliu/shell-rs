@@ -140,7 +140,7 @@ explorer.command.upload:
 explorer.command.paste:
   zh-CN: 粘贴
 explorer.unreadable_name:
-  zh-CN: 这一项的名称不是 UTF-8 编码，暂时只能查看，不能打开或操作
+  zh-CN: 这一项的名称和主机的「编码格式」不符，只能查看。请在主机的「高级设置」里改「编码格式」，再重新打开
 explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
 explorer.command.download:

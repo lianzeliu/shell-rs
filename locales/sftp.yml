@@ -210,7 +210,9 @@ sftp.client.no_path:
 sftp.client.no_link_target:
   zh-CN: 无法读取链接目标
 sftp.client.ambiguous_name:
-  zh-CN: 远端名称不是 UTF-8 编码，ShellRS 无法可靠地操作它
+  zh-CN: 远端名称和主机的「编码格式」不符，无法可靠地操作它。请在主机的「高级设置」里改「编码格式」，再重新打开
+sftp.client.name_not_in_charset:
+  zh-CN: 主机的「编码格式」里没有「%{name}」中的某些字符，无法使用这个名称
 
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}

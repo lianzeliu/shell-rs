@@ -10,6 +10,7 @@
 //! keychain.
 
 pub mod algorithms;
+mod charset;
 mod connection;
 mod ending;
 mod error;
@@ -31,6 +32,7 @@ pub mod totp;
 mod x11;
 
 pub use algorithms::{host_needs_legacy_algorithms, legacy_algorithms_would_help};
+pub use charset::Charset;
 pub use connection::{
     AgentLocation, ForwardedTcpip, SshConnectionConfig, SshConnector, SshHandle, SshPrompts,
     Tunnel, is_network_error, timeout_excluding_prompts,
