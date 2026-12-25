@@ -1831,7 +1831,9 @@ impl TerminalEngine {
             alt_screen: term.mode().contains(TermMode::ALT_SCREEN),
             gutter: lock_gutter(&self.runtime.gutter).visible(&term),
             gutter_digits: gutter_number_digits(
-                lock_gutter(&self.runtime.gutter).next_number.saturating_sub(1),
+                lock_gutter(&self.runtime.gutter)
+                    .next_number
+                    .saturating_sub(1),
             ),
         }
     }

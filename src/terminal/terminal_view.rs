@@ -3498,8 +3498,8 @@ mod tests {
     use gpui_kit::{Bounds, FontStyle, FontWeight, Keystroke, ScrollDelta, font, point, px, size};
 
     use super::{
-        Backspace, GutterLine, ScreenText, ScrollAccumulator, ScrollTarget, encode_key,
-        grid_point, gutter_cells, gutter_width, painted_cell_text, preedit_caret_position,
+        Backspace, GutterLine, ScreenText, ScrollAccumulator, ScrollTarget, encode_key, grid_point,
+        gutter_cells, gutter_width, painted_cell_text, preedit_caret_position,
         preedit_cell_layouts, terminal_font,
     };
 
