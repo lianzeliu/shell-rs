@@ -105,14 +105,16 @@ pub struct GutterLine {
 }
 
 impl GutterLine {
-    /// The gutter's text for the line: `[HH:MM:SS]` and the number right
-    /// aligned in six columns, a space after each, 18 cells in all
-    /// however long the terminal runs. A number past 999999 shows its
-    /// last six digits rather than moving the grid.
+    /// The gutter's text for the line: `[HH:MM:SS]` with the number
+    /// straight against it, left aligned in six columns and a space
+    /// before the grid, 17 cells in all however long the terminal runs.
+    /// No gap sits between the time and the number; the padding trails
+    /// the number instead. A number past 999999 shows its last six
+    /// digits rather than moving the grid.
     pub fn text(&self) -> String {
         let number = self.number.to_string();
         let number = &number[number.len().saturating_sub(6)..];
-        format!("[{}] {number:>6} ", self.time)
+        format!("[{}]{number:<6} ", self.time)
     }
 }
 

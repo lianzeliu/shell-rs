@@ -168,10 +168,10 @@ impl TerminalGutter {
     }
 }
 
-/// The gutter's width in cells: `[HH:MM:SS] `, the number right aligned
-/// in six, and a space before the grid (see [`GutterLine::text`]). Fixed,
-/// so the grid never moves as numbers grow.
-const GUTTER_CELLS: usize = 18;
+/// The gutter's width in cells: `[HH:MM:SS]`, the number left aligned
+/// in six straight against it, and a space before the grid (see
+/// [`GutterLine::text`]). Fixed, so the grid never moves as numbers grow.
+const GUTTER_CELLS: usize = 17;
 
 /// The fewest columns the grid keeps beside the gutter: narrower than
 /// that, the gutter gives way and the grid takes the whole width.
@@ -2547,11 +2547,11 @@ impl Element for TerminalElement {
                         .map(GutterLine::text)
                         .unwrap_or_else(|| " ".repeat(GUTTER_CELLS));
                     // The time quiet, the number in the link blue, as
-                    // the preview draws them; the spaces between and
-                    // after carry the time's run.
+                    // the preview draws them; the space after carries
+                    // the time's run.
                     let runs = [
                         TextRun {
-                            len: 11,
+                            len: 10,
                             font: text_style.font(),
                             color: palette.foreground.opacity(0.4),
                             background_color: None,
@@ -3847,7 +3847,7 @@ mod tests {
         // On, beside a shell, wide enough: the fixed slot, and the grid
         // is given the rest.
         assert_eq!(gutter_cells(true, false, 80), GUTTER_CELLS);
-        assert_eq!(80 - gutter_cells(true, false, 80), 62);
+        assert_eq!(80 - gutter_cells(true, false, 80), 63);
         // Switched off, the grid is whole again.
         assert_eq!(gutter_cells(false, false, 80), 0);
         // Beside a full-screen program, no slot squeezes it.
@@ -3863,11 +3863,12 @@ mod tests {
             number,
             time: "20:33:30".into(),
         };
-        assert_eq!(stamp(1).text(), "[20:33:30]      1 ");
-        assert_eq!(stamp(25).text(), "[20:33:30]     25 ");
-        assert_eq!(stamp(123456).text(), "[20:33:30] 123456 ");
+        // The number sits straight against the time, no gap between.
+        assert_eq!(stamp(1).text(), "[20:33:30]1      ");
+        assert_eq!(stamp(25).text(), "[20:33:30]25     ");
+        assert_eq!(stamp(123456).text(), "[20:33:30]123456 ");
         // Past six digits the slot does not move: the last six show.
-        assert_eq!(stamp(1234567).text(), "[20:33:30] 234567 ");
+        assert_eq!(stamp(1234567).text(), "[20:33:30]234567 ");
         for number in [1, 25, 123456, 1234567] {
             assert_eq!(stamp(number).text().chars().count(), GUTTER_CELLS);
         }
