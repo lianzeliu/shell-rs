@@ -41,6 +41,8 @@ pub use system_hotkey::{system_hotkey_available, take_system_hotkey_press};
 #[cfg(windows)]
 pub use tray::listen_for_tray;
 #[cfg(windows)]
+pub(crate) use tray::minimize_to_tray;
+#[cfg(windows)]
 pub(crate) use tray::sync as sync_window_tray;
 pub use window_decorations::SystemTitleBar;
 pub use window_hiding::{

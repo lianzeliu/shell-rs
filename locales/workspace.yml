@@ -225,6 +225,8 @@ workspace.quit_note:
   zh-CN: 打开的会话和标签都会关闭。
 workspace.quit:
   zh-CN: 退出
+workspace.minimize_to_tray:
+  zh-CN: 最小化到托盘
 # Closing terminals and SFTP tabs with nothing unsaved (关闭标签前确认).
 # The note is there while the tab has a session to end.
 workspace.close_tab.title:

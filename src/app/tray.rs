@@ -131,6 +131,36 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
     true
 }
 
+/// Hide the main window in the tray on request (the quit dialog's
+/// 最小化到托盘 button), whether or not 关闭窗口时最小化到托盘 is on: the
+/// icon is created for this run if there is none, so the window can be
+/// restored or the app quit from it. The saved setting is not changed:
+/// choosing the tray once does not turn close-to-tray on, and the next
+/// close asks again as before. On failure the window stays open and the
+/// error is reported, as with `hide_on_close`.
+pub(crate) fn minimize_to_tray(window: &mut Window, cx: &mut App) {
+    if cx.try_global::<Tray>().is_none() {
+        return;
+    }
+    if cx.global::<Tray>().icon.is_none() {
+        let icon = native_handle(window)
+            .and_then(|handle| NativeTray::new(handle, &t!("app.tray.show"), &t!("app.tray.quit")));
+        let tray = cx.global_mut::<Tray>();
+        match icon {
+            Ok(icon) => tray.icon = Some(icon),
+            Err(error) => {
+                report(window.window_handle(), &error.to_string(), cx);
+                return;
+            }
+        }
+    }
+    if let Some(icon) = &cx.global::<Tray>().icon
+        && let Err(error) = icon.hide()
+    {
+        report(window.window_handle(), &error.to_string(), cx);
+    }
+}
+
 /// A hidden HWND must be shown before GPUI can activate it. Keep its
 /// maximized state; only a minimized window needs SW_RESTORE.
 pub(super) fn show_window(window: &Window) {

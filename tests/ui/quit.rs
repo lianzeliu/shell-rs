@@ -121,3 +121,44 @@ async fn closing_the_window_keeps_its_place_and_asks_as_quitting_does(cx: &mut T
     assert_eq!(KEPT.load(Ordering::SeqCst), 2);
     assert_eq!(confirmation(cx, handle).as_deref(), Some("退出"));
 }
+
+/// The quit dialog's own buttons: 取消 and 退出 as before, and on Windows
+/// 最小化到托盘 beside them. Choosing the tray closes only the dialog:
+/// the window and its tabs stay, and quitting again asks again (the
+/// choice is not remembered as a quit). Headless tests have no tray
+/// service, so the native hide itself is for the real machine to verify.
+#[gpui_kit::test]
+async fn the_quit_dialog_offers_minimizing_to_the_tray(cx: &mut TestAppContext) {
+    let (handle, _) = open_start_page(cx);
+    open_a_tab(cx, handle);
+    quit(cx);
+    assert_eq!(confirmation(cx, handle).as_deref(), Some("退出"));
+    let (cancel, tray) = in_frame(cx, handle, |window, _| {
+        (
+            window
+                .try_find("cancel")
+                .and_then(|b| b.label().map(str::to_string)),
+            window
+                .try_find("minimize-to-tray")
+                .and_then(|b| b.label().map(str::to_string)),
+        )
+    });
+    assert_eq!(cancel.as_deref(), Some("取消"));
+    #[cfg(windows)]
+    assert_eq!(tray.as_deref(), Some("最小化到托盘"));
+    #[cfg(not(windows))]
+    assert_eq!(tray, None);
+
+    #[cfg(windows)]
+    {
+        in_frame(cx, handle, |window, cx| window.click("minimize-to-tray", cx));
+        cx.run_until_parked();
+        assert_eq!(confirmation(cx, handle), None, "dialog closed");
+        quit(cx);
+        assert_eq!(
+            confirmation(cx, handle).as_deref(),
+            Some("退出"),
+            "still running, and asks again"
+        );
+    }
+}
