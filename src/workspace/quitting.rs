@@ -41,7 +41,7 @@ impl Workspace {
             )
         };
         let this = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("workspace.unsaved.quit_title"))
                 .overlay_closable(false)

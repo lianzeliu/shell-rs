@@ -438,7 +438,7 @@ impl FindFiles {
         };
         let paths: Vec<String> = targets.iter().map(FoundFile::path).collect();
         let view = cx.weak_entity();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 .description(t!("explorer.delete.remote"))

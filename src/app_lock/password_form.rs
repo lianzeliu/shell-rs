@@ -218,7 +218,7 @@ pub fn open_password_dialog(
         PasswordOperation::Unlock => unreachable!(),
     };
     let form = cx.new(|cx| PasswordForm::new(service, operation, window, cx));
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, cx| {
             let working = form.read(cx).working;

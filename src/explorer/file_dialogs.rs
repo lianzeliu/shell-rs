@@ -91,7 +91,7 @@ impl ExplorerPanel {
         };
         let sender = self.sender();
         let focus = window.focused(cx);
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 .description(description.clone())
@@ -176,7 +176,7 @@ impl ExplorerPanel {
         let form = cx.new(|_| NameForm { input, label });
         let sender = self.sender();
         let focus = window.focused(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 // Closed by its buttons or Escape, not by a click beside it.
@@ -294,7 +294,7 @@ impl ExplorerPanel {
         let form = cx.new(|_| LinkForm { name, target });
         let sender = self.sender();
         let focus = window.focused(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("explorer.link.title"))
                 .overlay_closable(false)
@@ -355,7 +355,7 @@ impl ExplorerPanel {
         let form = cx.new(|_| MoveForm { input });
         let sender = self.sender();
         let focus = window.focused(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 .overlay_closable(false)

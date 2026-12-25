@@ -170,7 +170,7 @@ fn show_footer(view: &Entity<SetupCodeView>, cx: &App) -> DialogFooter {
 /// with.
 pub fn open_setup_code_dialog(service: Entity<SyncService>, window: &mut Window, cx: &mut App) {
     let view = cx.new(|cx| SetupCodeView::new(&service, cx));
-    window.open_dialog(cx, move |dialog, _, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, _, cx| {
         dialog
             .title(t!("sync.code.show_title"))
             .overlay_closable(false)
@@ -307,7 +307,7 @@ impl Render for JoinCodeForm {
 /// Open 用配置码加入同步.
 pub fn open_join_code_dialog(service: Entity<SyncService>, window: &mut Window, cx: &mut App) {
     let form = cx.new(|cx| JoinCodeForm::new(service, window, cx));
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, _| {
             dialog

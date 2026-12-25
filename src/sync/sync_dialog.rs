@@ -312,7 +312,7 @@ pub fn open_password_dialog(
 ) {
     let (title, commit_label) = (dialog.title(), dialog.commit_label());
     let form = cx.new(|cx| PasswordForm::new(service, dialog, login, window, cx));
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, _| {
             dialog
@@ -398,7 +398,7 @@ pub fn open_turn_off_dialog(service: Entity<SyncService>, window: &mut Window, c
         delete_file: false,
         working: false,
     });
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, _| {
             dialog

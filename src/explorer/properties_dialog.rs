@@ -654,7 +654,7 @@ impl ExplorerPanel {
         let form = cx.new(|cx| PropertiesForm::new(items, &listed, location, remote, window, cx));
         let sender = self.sender();
         let focus = window.focused(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 // Closed by its buttons or Escape, not by a click beside it.
@@ -736,7 +736,7 @@ fn confirm_owner_change(
     window: &mut Window,
     cx: &mut App,
 ) {
-    window.open_alert_dialog(cx, move |dialog, _, _| {
+    crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
         dialog
             .title(title.clone())
             .description(description.clone())

@@ -3,7 +3,7 @@
 //! the tab, like the rest of the dock layout.
 
 use gpui_kit::component::{
-    Sizable as _, WindowExt as _,
+    Sizable as _,
     form::{Field, Form},
     input::{Input, InputState},
 };
@@ -70,7 +70,7 @@ pub fn open_rename_tab_dialog<T: RenamableTab>(
         title: title.clone(),
         default,
     });
-    window.open_dialog(cx, move |dialog, _, _| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
         dialog
             .title(t!("shared.rename_tab.title"))
             // Closed by its buttons or Escape, not by a click beside it.

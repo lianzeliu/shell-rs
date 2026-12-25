@@ -129,7 +129,7 @@ pub fn open_connection_log(
     cx: &mut App,
 ) {
     let view = cx.new(|cx| ConnectionLogView::new(log, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, window, cx| {
         let text: SharedString = view.read(cx).log.read(cx).text().into();
         let footer = DialogFooter::new()
             .child(

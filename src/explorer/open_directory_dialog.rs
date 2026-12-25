@@ -378,7 +378,7 @@ impl ExplorerPanel {
             bookmarked,
             _subscriptions: vec![cx.observe(&self.store, |_, _, cx| cx.notify())],
         });
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("explorer.open_directory.title"))
                 // Closed by its buttons or Escape, not by a click beside it.

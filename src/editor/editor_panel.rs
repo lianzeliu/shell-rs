@@ -462,7 +462,7 @@ impl EditorPanel {
         let name = self.name();
         let editor = cx.weak_entity();
         let focus = self.state.read(cx).focus_handle(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("editor.close.title", name = name))
                 .overlay_closable(false)

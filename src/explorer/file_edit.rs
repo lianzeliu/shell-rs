@@ -519,7 +519,7 @@ impl ExplorerPanel {
             reason
         };
         let (dispatch, id) = (self.dispatch.clone(), self.id());
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
             let alert = alert.title(title.clone()).description(description.clone());
             match download.clone() {
                 Some(download) => alert

@@ -330,7 +330,7 @@ impl KubernetesPanel {
                     let title = format!("Kubernetes · {context}");
                     let dispatch = self.dispatch.clone();
                     let focus = self.focus.clone();
-                    window.open_dialog(cx, move |dialog, window, _| {
+                    crate::shared::open_centered_dialog(window, cx, move |dialog, window, _| {
                         let (dispatch, escape) = (dispatch.clone(), dispatch.clone());
                         let focus = focus.clone();
                         dialog

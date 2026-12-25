@@ -63,7 +63,7 @@ pub fn open_import_dialog(
     cx: &mut App,
 ) {
     let view = cx.new(|cx| ImportDialog::new(source, ssh_dir, store, window, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, window, cx| {
         let count = view.read(cx).import_count();
         let viewport = window.viewport_size();
         let return_focus = return_focus.clone();
@@ -72,7 +72,6 @@ pub fn open_import_dialog(
             .w(rems(72.)
                 .to_pixels(window.rem_size())
                 .min(viewport.width * 0.94))
-            .margin_top(viewport.height * 0.05)
             .max_h(viewport.height * 0.9)
             .overlay_closable(false)
             .child(view.clone())

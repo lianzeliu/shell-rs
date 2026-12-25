@@ -91,7 +91,7 @@ pub(super) fn open_preview_dialog(preview: Preview, window: &mut Window, cx: &mu
         PreviewBody::Image(view) => Some(view.clone()),
         PreviewBody::Markdown(_) => None,
     };
-    window.open_dialog(cx, move |dialog, window, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, window, cx| {
         let viewport = window.viewport_size();
         let height = viewport.height * 0.7;
         let content = match &body {
@@ -137,7 +137,6 @@ pub(super) fn open_preview_dialog(preview: Preview, window: &mut Window, cx: &mu
         dialog
             .title(name.clone())
             .w(viewport.width * 0.8)
-            .margin_top(viewport.height * 0.05)
             .overlay_closable(false)
             .child(
                 div()

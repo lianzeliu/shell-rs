@@ -46,9 +46,8 @@ use crate::shared::{
     form_error_notification, parse_port,
 };
 
-/// Where the dialog's top sits and how tall it may grow, as fractions of
-/// the window's height.
-const DIALOG_TOP: f32 = 0.05;
+/// How tall the dialog may grow, as a fraction of the window's height. It
+/// sits in the middle of the window like every dialog.
 const DIALOG_MAX_HEIGHT: f32 = 0.9;
 /// The dialog's width in rems: a little wider than a dialog's usual, for the
 /// user name and its password or credential side by side.
@@ -3420,7 +3419,7 @@ fn ask_to_trust(
     cx: &mut App,
 ) {
     let description = crate::ssh::unknown_host_description(&prompt);
-    window.open_alert_dialog(cx, move |alert, _, _| {
+    crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
         let answer = |trusted: bool| {
             let reply = reply.clone();
             move || {
@@ -3495,18 +3494,17 @@ pub fn open_host_dialog(
         t!("host.dialog.create")
     };
 
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, window, cx| {
             dialog
                 .title(title.clone())
-                // Taller than most with a route's details open: it starts
-                // near the top and its body scrolls rather than run off the
-                // window. Dialog geometry is an API boundary that takes
+                // Taller than most with a route's details open: centered in
+                // the window, its body scrolls rather than run off it.
+                // Dialog geometry is an API boundary that takes
                 // `Pixels`; the width follows the interface zoom through the
                 // rem.
                 .w(rems(DIALOG_WIDTH).to_pixels(window.rem_size()))
-                .margin_top(window.viewport_size().height * DIALOG_TOP)
                 .max_h(window.viewport_size().height * DIALOG_MAX_HEIGHT)
                 // Closed by its buttons or Escape, not by a click beside it.
                 .overlay_closable(false)
@@ -3568,13 +3566,12 @@ pub fn open_temporary_connection_dialog(
     cx: &mut App,
 ) {
     let form = cx.new(|cx| HostForm::temporary(store, tester, window, cx));
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, window, cx| {
             dialog
                 .title(t!("host.dialog.title_temporary"))
                 .w(rems(DIALOG_WIDTH).to_pixels(window.rem_size()))
-                .margin_top(window.viewport_size().height * DIALOG_TOP)
                 .max_h(window.viewport_size().height * DIALOG_MAX_HEIGHT)
                 .overlay_closable(false)
                 .child(form.clone())
@@ -3661,7 +3658,7 @@ pub fn confirm_connect_hosts(
     cx: &mut App,
 ) {
     let on_connect = Rc::new(on_connect);
-    window.open_alert_dialog(cx, move |alert, _, _| {
+    crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
         let on_connect = on_connect.clone();
         alert
             .title(tn!("host.connect_hosts.title", count))

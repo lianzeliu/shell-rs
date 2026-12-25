@@ -212,7 +212,7 @@ impl Workspace {
         );
         let dispatch = self.focus_handle.clone();
         let focus = window.focused(cx);
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
             let restore = {
                 let focus = focus.clone();
                 move |_: &ClickEvent, window: &mut Window, cx: &mut App| {

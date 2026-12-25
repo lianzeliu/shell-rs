@@ -39,7 +39,7 @@ pub fn open_service_dialog(
     cx: &mut App,
 ) {
     let view = cx.new(|cx| ServiceDetailsView::new(service, terminal, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, window, cx| {
         let this = view.read(cx);
         let service = this.current();
         let color = state_color(service.active, cx);

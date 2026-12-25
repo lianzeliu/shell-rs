@@ -48,7 +48,7 @@ pub fn open_object_dialog(
     cx: &mut App,
 ) {
     let view = cx.new(|cx| ObjectDetailsView::new(summary.clone(), terminal, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
+    crate::shared::open_centered_dialog(window, cx, move |dialog, window, cx| {
         let title = v_flex()
             .gap_1()
             .child(

@@ -469,7 +469,7 @@ pub fn open_remote_dialog(
         (RemoteDialog::Login(_), RemoteKind::S3) => (t!("sync.s3.login_title"), t!("common.save")),
     };
     let form = cx.new(|cx| RemoteForm::new(service, dialog, window, cx));
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, cx| {
             dialog

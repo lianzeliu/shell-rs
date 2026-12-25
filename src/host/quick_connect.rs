@@ -385,7 +385,7 @@ pub fn open_quick_connect_dialog(
     } else {
         "ctrl-a"
     };
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let list = list.clone();
         move |dialog, _, cx| {
             let theme = cx.theme();

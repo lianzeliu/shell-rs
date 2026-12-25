@@ -186,7 +186,7 @@ impl Workspace {
                 open_password_dialog(sync, dialog, None, window, cx);
             }
             Attention::Removed => {
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
                     let sync = sync.clone();
                     alert
                         .title(t!("workspace.sync.removed_title"))

@@ -978,7 +978,7 @@ impl Workspace {
         match prompt.kind().clone() {
             ConnectionPromptKind::UnknownHost(prompt) => {
                 let description = introduced(unknown_host_description(&prompt));
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
                     alert
                         .title(t!("workspace.host_key.unknown_title"))
                         .description(description.clone())
@@ -1034,7 +1034,7 @@ impl Workspace {
                 );
                 // Updating is the risky answer: it trusts a key that may be
                 // someone posing as the server.
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
                     alert
                         .title(t!("workspace.host_key.changed_title"))
                         .description(description.clone())
@@ -1075,7 +1075,7 @@ impl Workspace {
                     title.clone().into()
                 };
                 let form = cx.new(|cx| AuthenticationPromptForm::new(fields, window, cx));
-                window.open_dialog(cx, move |dialog, _, _| {
+                crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
                     dialog
                         .title(dialog_title.clone())
                         .child(

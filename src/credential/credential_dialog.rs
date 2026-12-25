@@ -892,7 +892,7 @@ pub fn open_credential_dialog(
     } else {
         t!("credential.dialog.create")
     };
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, _| {
             dialog

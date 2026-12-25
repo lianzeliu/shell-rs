@@ -5,13 +5,40 @@ use std::rc::Rc;
 use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
-    dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
+    dialog::{AlertDialog, Dialog, DialogAction, DialogButtonProps, DialogClose, DialogFooter},
     notification::{Notification, NotificationType},
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::i18n::t;
+
+/// Open a dialog in the middle of its window, horizontally and vertically,
+/// instead of the component default a tenth of the viewport down from the
+/// top. Every dialog in the app opens through here (or the alert twin), so
+/// they all sit in the same place: the main window's dialogs in the main
+/// window, the settings and editor windows' dialogs in their own window.
+/// The component caps the surface at the viewport minus a margin on each
+/// side, so a small window shrinks the dialog instead of clipping it.
+pub fn open_centered_dialog<F>(window: &mut Window, cx: &mut App, build: F)
+where
+    F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
+{
+    window.open_dialog(cx, move |dialog, window, cx| {
+        build(dialog.centered(), window, cx)
+    });
+}
+
+/// The alert-dialog twin of [`open_centered_dialog`]: confirmations sit in
+/// the middle of their window too.
+pub fn open_centered_alert_dialog<F>(window: &mut Window, cx: &mut App, build: F)
+where
+    F: Fn(AlertDialog, &mut Window, &mut App) -> AlertDialog + 'static,
+{
+    window.open_alert_dialog(cx, move |alert, window, cx| {
+        build(alert.centered(), window, cx)
+    });
+}
 
 /// A form dialog's footer: 取消, and the button that commits the form.
 pub fn commit_footer(id: &'static str, label: impl Into<SharedString>) -> DialogFooter {
@@ -112,7 +139,7 @@ pub fn confirm_danger_with_cancel(
     cx: &mut App,
 ) {
     let verb = verb.into();
-    window.open_alert_dialog(cx, move |alert, _, _| {
+    open_centered_alert_dialog(window, cx, move |alert, _, _| {
         alert
             .title(title.clone())
             .when_some(description.clone(), |alert, description| {

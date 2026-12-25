@@ -328,7 +328,7 @@ pub fn open_proxy_dialog(
 ) {
     let form = cx.new(|cx| ProxyForm::new(server, proxy, tester, window, cx));
     let on_save = Rc::new(on_save);
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, cx| {
             let (form, on_save) = (form.clone(), on_save.clone());

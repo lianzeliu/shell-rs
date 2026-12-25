@@ -129,7 +129,7 @@ impl ExplorerPanel {
         let focus = window.focused(cx).unwrap_or_else(|| self.focus_handle(cx));
         let owner = cx.entity().downgrade();
         self.dialog_open = true;
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
                 .child(form.clone())
@@ -274,7 +274,7 @@ impl ExplorerPanel {
             t!("explorer.question.cancel_upload"),
             t!("explorer.question.cancel_download"),
         );
-        window.open_dialog(cx, move |dialog, _, _| {
+        crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             let answer_button = |id: &'static str, label: SharedString, choice: TransferChoice| {
                 let (answered, answer, form) = (answered.clone(), answer.clone(), form.clone());
                 Button::new(id).label(label).on_click(move |_, window, cx| {
@@ -683,7 +683,7 @@ pub fn confirm_close_transfer(
         t!("explorer.close_transfer.keep_uploading"),
         t!("explorer.close_transfer.keep_downloading"),
     );
-    window.open_alert_dialog(cx, move |dialog, _, _| {
+    crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
         dialog
             .title(title.clone())
             .description(description.clone())

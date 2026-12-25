@@ -95,7 +95,7 @@ pub fn open_name_dialog(
         taken,
         on_ok,
     });
-    window.open_dialog(cx, {
+    crate::shared::open_centered_dialog(window, cx, {
         let form = form.clone();
         move |dialog, _, _| {
             dialog

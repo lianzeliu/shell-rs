@@ -164,3 +164,42 @@ async fn the_quit_dialog_offers_minimizing_to_the_tray(cx: &mut TestAppContext) 
         );
     }
 }
+
+/// Dialogs sit in the middle of their window, not a tenth of the way down
+/// from the top: both the plain and the alert surface are centered on the
+/// viewport both ways. (The quit confirmation opens through the same
+/// helpers; it is exercised above.)
+#[gpui_kit::test]
+async fn dialogs_are_centered_in_the_window(cx: &mut TestAppContext) {
+    let (handle, _) = open_start_page(cx);
+    for alert in [false, true] {
+        in_frame(cx, handle, |window, cx| {
+            if alert {
+                shellrs::shared::open_centered_alert_dialog(window, cx, |alert, _, _| {
+                    alert.title("居中")
+                });
+            } else {
+                shellrs::shared::open_centered_dialog(window, cx, |dialog, _, _| {
+                    dialog.title("居中")
+                });
+            }
+        });
+        cx.run_until_parked();
+        let (surface, viewport) = in_frame(cx, handle, |window, _| {
+            (window.find("surface").bounds(), window.viewport_size())
+        });
+        assert!(
+            (surface.center().x - viewport.width / 2.).abs() < px(2.),
+            "alert={alert} surface {surface:?} not horizontally centered in {viewport:?}"
+        );
+        assert!(
+            (surface.center().y - viewport.height / 2.).abs() < px(2.),
+            "alert={alert} surface {surface:?} not vertically centered in {viewport:?}"
+        );
+        in_frame(cx, handle, |window, cx| {
+            use gpui_kit::component::WindowExt as _;
+            window.close_dialog(cx);
+        });
+        cx.run_until_parked();
+    }
+}
