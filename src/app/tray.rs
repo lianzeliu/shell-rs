@@ -133,10 +133,11 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
 
 /// Hide the main window in the tray on request (the quit dialog's
 /// 最小化到托盘 button), whether or not 关闭窗口时最小化到托盘 is on: the
-/// icon is created for this run if there is none, so the window can be
-/// restored or the app quit from it. The saved setting is not changed:
-/// choosing the tray once does not turn close-to-tray on, and the next
-/// close asks again as before. On failure the window stays open and the
+/// icon is created if there is none, so the window can be restored or the
+/// app quit from it. The saved setting is not changed: choosing the tray
+/// once does not turn close-to-tray on, and the next close asks again as
+/// before. With the setting off the icon exists only while the window is
+/// hidden (see `window_shown`). On failure the window stays open and the
 /// error is reported, as with `hide_on_close`.
 pub(crate) fn minimize_to_tray(window: &mut Window, cx: &mut App) {
     if cx.try_global::<Tray>().is_none() {
@@ -159,6 +160,30 @@ pub(crate) fn minimize_to_tray(window: &mut Window, cx: &mut App) {
     {
         report(window.window_handle(), &error.to_string(), cx);
     }
+}
+
+/// The main window is being shown again, by whichever path (tray click,
+/// tray menu, a second launch, the show/hide hotkey — all of them end in
+/// `bring_forward`). With 关闭窗口时最小化到托盘 off, the icon was created
+/// only for the hidden spell, so it goes away now and the next
+/// 最小化到托盘 creates it again; with the setting on it stays resident.
+/// Dropping the icon deletes it natively and cannot fail the restore:
+/// `Shell_NotifyIconW(NIM_DELETE)`'s result is ignored on purpose.
+pub(super) fn window_shown(cx: &mut App) {
+    let Some(tray) = cx.try_global::<Tray>() else {
+        return;
+    };
+    if icon_stays(tray.choice) {
+        return;
+    }
+    cx.global_mut::<Tray>().icon.take();
+}
+
+/// Whether the tray icon stays while the main window is visible: only
+/// when 关闭窗口时最小化到托盘 is on. No choice synced yet counts as off,
+/// matching the setting's default.
+fn icon_stays(choice: Option<(bool, &'static str)>) -> bool {
+    choice.is_some_and(|(enabled, _)| enabled)
 }
 
 /// A hidden HWND must be shown before GPUI can activate it. Keep its
@@ -187,4 +212,17 @@ fn report(handle: gpui_kit::AnyWindowHandle, error: &str, cx: &mut App) {
             window.push_notification(Notification::error(message), cx);
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::icon_stays;
+
+    #[test]
+    fn the_icon_stays_only_with_close_to_tray_on() {
+        assert!(icon_stays(Some((true, "zh-CN"))));
+        assert!(!icon_stays(Some((false, "zh-CN"))));
+        // Nothing synced yet is the setting's default: off.
+        assert!(!icon_stays(None));
+    }
 }

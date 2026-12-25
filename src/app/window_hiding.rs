@@ -94,8 +94,14 @@ pub fn bring_forward(window: &mut Window, cx: &mut App) {
         objc2_app_kit::NSApplication::sharedApplication(main_thread).unhide(None);
     }
     // GPUI restores minimized windows, but does not show a hidden HWND.
+    // Every path that brings the main window back ends here, so this is
+    // also where a tray icon that only covered the hidden spell (the
+    // close-to-tray setting off) is taken away again.
     #[cfg(windows)]
-    super::tray::show_window(window);
+    {
+        super::tray::show_window(window);
+        super::tray::window_shown(cx);
+    }
     cx.activate(true);
     window.activate_window();
 }
