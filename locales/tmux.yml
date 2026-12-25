@@ -15,6 +15,8 @@ tmux.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机上的 tmux 会话。
 tmux.panel.unsupported:
   zh-CN: 暂不支持这台主机上的 tmux。
+tmux.panel.denied:
+  zh-CN: 终端当前是 %{user}，登录用户无权查看它的 tmux 会话。
 tmux.panel.unlisted:
   zh-CN: 无法列出 tmux 会话：%{error}
 tmux.panel.no_sessions:

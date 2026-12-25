@@ -14,6 +14,14 @@ pub struct TmuxSession {
     pub path: String,
 }
 
+/// A user of the host the terminal has become, not the one it logged in as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TmuxUser {
+    pub uid: u32,
+    /// The uid again where the host has no name for it.
+    pub name: String,
+}
+
 /// A reading of the host's tmux.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmuxTable {
@@ -21,8 +29,12 @@ pub struct TmuxTable {
     pub version: String,
     /// In tmux's order, by name.
     pub sessions: Vec<TmuxSession>,
-    /// The SSH terminal's own tty, as tmux names its clients
-    /// (`/dev/pts/3`), when it was found.
+    /// Whose sessions they are, when not the login's: the terminal's user
+    /// after `sudo -i` or `su`. The commands take its uid.
+    pub user: Option<TmuxUser>,
+    /// The tty the terminal's shell or tmux is on, as tmux names its
+    /// clients (`/dev/pts/3`), when it was found. `sudo` may have given it
+    /// one of its own.
     pub tty: Option<String>,
     /// The session the SSH terminal is attached to, by id.
     pub current: Option<String>,
@@ -39,6 +51,11 @@ impl TmuxTable {
     /// instead.
     pub fn client(&self) -> Option<&str> {
         self.current.as_ref().and(self.tty.as_deref())
+    }
+
+    /// The user to run the commands as, when not the login.
+    pub fn uid(&self) -> Option<u32> {
+        self.user.as_ref().map(|user| user.uid)
     }
 
     pub fn names(&self) -> Vec<String> {
@@ -131,6 +148,7 @@ mod tests {
         let mut table = TmuxTable {
             version: "tmux 3.2a".into(),
             sessions: Vec::new(),
+            user: None,
             tty: Some("/dev/pts/3".into()),
             current: None,
         };
