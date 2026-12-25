@@ -1814,6 +1814,17 @@ impl TerminalEngine {
             })
             .collect();
         normalize_wide_character_selection(&mut cells, columns);
+        // One lock for both gutter fields: two `lock_gutter` calls in
+        // the struct literal below would deadlock, because the first
+        // guard is a temporary that lives until the whole literal is
+        // built, so the second lock waits on itself forever.
+        let (gutter, gutter_digits) = {
+            let gutter = lock_gutter(&self.runtime.gutter);
+            (
+                gutter.visible(&term),
+                gutter_number_digits(gutter.next_number.saturating_sub(1)),
+            )
+        };
         TerminalSnapshot {
             columns,
             rows: term.grid().screen_lines(),
@@ -1829,12 +1840,8 @@ impl TerminalEngine {
             colors: std::array::from_fn(|index| content.colors[index]),
             links: links.into_links(),
             alt_screen: term.mode().contains(TermMode::ALT_SCREEN),
-            gutter: lock_gutter(&self.runtime.gutter).visible(&term),
-            gutter_digits: gutter_number_digits(
-                lock_gutter(&self.runtime.gutter)
-                    .next_number
-                    .saturating_sub(1),
-            ),
+            gutter,
+            gutter_digits,
         }
     }
 }
