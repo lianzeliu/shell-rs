@@ -371,6 +371,11 @@ impl TerminalTransport for FakeTerminalTransport {
                         fingerprint: format!("SHA256:fake-{}", self.run),
                     }));
                 }
+                TerminalTransportCommand::OpenExecChannel(request) => {
+                    // The fake terminal's SFTP always starts, so the SCP
+                    // fallback never asks; refuse if it ever does.
+                    let _ = request.reply.send(Err("no exec channel".to_string()));
+                }
                 TerminalTransportCommand::SendBreak => {
                     self.breaks.fetch_add(1, Ordering::SeqCst);
                 }
