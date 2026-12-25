@@ -171,7 +171,11 @@ explorer.transfer.upload:
 explorer.transfer.download:
   zh-CN: 下载
 explorer.transfer.delete_source:
-  zh-CN: 传输完成后删除源文件
+  zh-CN: 下载后删除服务器上的源文件
+explorer.transfer.trash_source:
+  zh-CN: 上传后把本机的源文件移到废纸篓
+explorer.transfer.recycle_source:
+  zh-CN: 上传后把本机的源文件移到废纸篓
 explorer.transfer.upload_summary:
   zh-CN: 上传 %{items}到 %{endpoint}
 explorer.transfer.download_summary:

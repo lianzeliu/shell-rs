@@ -214,5 +214,7 @@ sftp.client.ambiguous_name:
 sftp.client.name_not_in_charset:
   zh-CN: 主机的「编码格式」里没有「%{name}」中的某些字符，无法使用这个名称
 
+sftp.transfer.source_changed_kept:
+  zh-CN: 已传输，但源文件在此期间有变动，没有删除
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}
