@@ -18,7 +18,7 @@ use crate::{
     sftp::{DirectoryListing, Place, SharedLocalDirectoryProvider},
 };
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, Size,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -1551,13 +1551,10 @@ impl Render for FilePane {
                 )
             })
             .child(
-                // Rows tall enough for a name wrapped to two lines; the
-                // titles keep the medium height.
-                DataTable::new(&self.table)
-                    .stripe(false)
-                    .bordered(false)
-                    .with_size(Size::Size(px(44.)))
-                    .header_row_height(px(32.)),
+                // Normal 32px rows: a long name wraps to a second line
+                // inside its row (see `file_listing`), so no row stands
+                // taller than the rest.
+                DataTable::new(&self.table).stripe(false).bordered(false),
             )
             .child(self.marquee.canvas())
             .children(self.marquee.rectangle(cx)),

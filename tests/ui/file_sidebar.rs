@@ -790,11 +790,15 @@ async fn files_dropped_on_files_upload_directly(cx: &mut TestAppContext) {
 /// the name wraps, 大小 and 修改时间 are not cut off by the terminal.
 #[gpui_kit::test]
 async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
-    let name = "a-very-long-file-name-for-wrapping.txt";
+    // No spaces to break at, as router names are (`dnsmasq.cfg01411c`).
+    let name = "dnsmasq.cfg01411c.conf";
     let bytes = vec![0u8; 49_607 * 1024];
     let fixture = open(
         cx,
-        FakeSftpProvider::with_files(&[(&format!("/srv/{name}"), &bytes)]),
+        FakeSftpProvider::with_files(&[
+            (&format!("/srv/{name}"), &bytes),
+            ("/srv/etc", b"x".as_slice()),
+        ]),
     );
     show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
     in_frame(cx, fixture.handle, |window, cx| {
@@ -813,11 +817,31 @@ async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window.find("workspace-sidebar").bounds().right();
         let pane = window.within(("remote-pane", FILES));
-        let label = pane.find(ElementId::Name(format!("name:{name}").into()));
+        // The name itself wraps to two lines; the row stays the normal
+        // height, the same as a short name's row.
+        let text = pane.find(ElementId::Name(format!("name-text:{name}").into()));
         assert!(
-            label.bounds().size.height > px(24.),
+            text.bounds().size.height >= px(28.),
             "wrapped to two lines: {:?}",
+            text.bounds()
+        );
+        let label = pane.find(ElementId::Name(format!("name:{name}").into()));
+        let short = pane.find(ElementId::Name("name:etc".into()));
+        assert!(
+            label.bounds().size.height <= px(32.),
+            "normal row height: {:?}",
             label.bounds()
+        );
+        assert_eq!(
+            label.bounds().size.height,
+            short.bounds().size.height,
+            "long and short rows the same height"
+        );
+        let short_text = pane.find(ElementId::Name("name-text:etc".into()));
+        assert!(
+            short_text.bounds().size.height <= px(16.),
+            "short name on one line: {:?}",
+            short_text.bounds()
         );
         let size = pane.find(ElementId::Name(format!("size:{name}").into()));
         assert!(size.bounds().size.width >= px(72.), "{:?}", size.bounds());
@@ -828,7 +852,7 @@ async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
         );
         let modified = pane.find(ElementId::Name(format!("modified:{name}").into()));
         assert!(
-            modified.bounds().size.width >= px(136.),
+            modified.bounds().size.width >= px(152.),
             "{:?}",
             modified.bounds()
         );

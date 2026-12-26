@@ -106,22 +106,24 @@ fn columns(side: PaneSide) -> Vec<Column> {
     let column = |key: &'static str, width: f32| {
         Column::new(key, column_title(key))
             .width(px(width))
+            .paddings(cell_paddings())
             .sortable()
     };
     // 大小 keeps room for a whole `49,607 KB`, 修改时间 for the whole
-    // stamp (`2026/12/3 17:05:53`, seconds and all): neither truncates,
-    // and the name column, which wraps, is the one that gives way.
-    let modified = || column("modified", 156.).min_width(px(156.));
+    // stamp (`2026/12/25 12:31:23`, seconds and all) at the Windows
+    // interface size, cell padding counted: neither truncates, and the
+    // name column, which wraps, is the one that gives way.
+    let modified = || column("modified", 164.).min_width(px(164.));
     match side {
         PaneSide::Local => vec![
             name_column(px(210.)),
-            column("size", 92.),
+            column("size", 84.),
             column("type", 92.),
             modified(),
         ],
         PaneSide::Remote => vec![
             name_column(px(200.)),
-            column("size", 92.),
+            column("size", 84.),
             modified(),
             column("rights", 92.),
             column("owner", 76.),
@@ -165,15 +167,19 @@ impl FileListing {
         // 大小 (`49,607 KB`) and 修改时间 (`2026/12/3 17:05:53`) keep
         // room for the whole text; the name column gives way and wraps
         // instead. The sidebar's default width fits all three.
+        // 108 + 84 + 164 = 356, inside the sidebar's 360 default and
+        // minimum, so all three show whole with nothing dragged.
         self.columns = vec![
-            name_column(px(88.)),
+            name_column(px(108.)),
             Column::new("size", column_title("size"))
-                .width(px(92.))
-                .min_width(px(92.))
+                .width(px(84.))
+                .min_width(px(84.))
+                .paddings(cell_paddings())
                 .sortable(),
             Column::new("modified", column_title("modified"))
-                .width(px(156.))
-                .min_width(px(156.))
+                .width(px(164.))
+                .min_width(px(164.))
+                .paddings(cell_paddings())
                 .sortable(),
         ];
         self.sort = None;
@@ -515,20 +521,30 @@ impl TableDelegate for FileListing {
                 // cursor or not; the frame only finds the cursor on a name
                 // that is not selected: `..`, or one just taken out with ⌘.
                 let cursor = !selected && selection.cursor() == Some(entry.name.as_ref());
-                // A long name wraps to a second line instead of
-                // ellipsizing; the row is tall enough for two.
+                // A long name wraps to a second line inside the normal
+                // row instead of ellipsizing. The table's cells are
+                // `whitespace_nowrap`, which the name inherits unless it
+                // says otherwise — that, not the column width, was why
+                // names never wrapped. Two 15px lines fit the 32px row,
+                // so short names keep the normal height and only a long
+                // name takes the second line.
                 let label = h_flex()
                     .id(ElementId::Name(format!("name:{}", entry.name).into()))
                     .h_full()
+                    .flex_1()
                     .min_w_0()
-                    .items_start()
+                    .items_center()
                     .gap_2()
                     .child(FileIcon::entry(entry).dimmed(entry.is_hidden()))
                     .child(
                         div()
+                            .id(ElementId::Name(format!("name-text:{}", entry.name).into()))
+                            .test_support()
+                            .flex_1()
                             .min_w_0()
+                            .whitespace_normal()
                             .line_clamp(2)
-                            .line_height(px(18.))
+                            .line_height(px(15.))
                             .child(entry.name.clone()),
                     );
                 let label = if parent {
@@ -570,14 +586,18 @@ impl TableDelegate for FileListing {
                     .test_support()
                     .aria_label(size.clone().unwrap_or_default())
                     .w_full()
+                    .h_full()
+                    .items_center()
                     .justify_end()
                     .children(size)
                     .into_any_element()
             }
             "type" => entry.type_label().into_any_element(),
-            "modified" => div()
+            "modified" => h_flex()
                 .id(ElementId::Name(format!("modified:{}", entry.name).into()))
                 .test_support()
+                .h_full()
+                .items_center()
                 .whitespace_nowrap()
                 .when(!parent, |this| {
                     this.children(entry.modified.map(format_changed))
@@ -732,6 +752,18 @@ impl TableDelegate for FileListing {
                     .text_color(cx.theme().foreground)
                     .child(linked_text("connection-banner-text", banner, cx))
             }))
+    }
+}
+
+/// The table's own cell padding is 8px a side, which the columns here
+/// cannot spare: at 4px the stamp and the size fit whole in the widths
+/// above. Vertically 2px leaves the 32px row to the text.
+fn cell_paddings() -> Edges<Pixels> {
+    Edges {
+        top: px(2.),
+        bottom: px(2.),
+        left: px(4.),
+        right: px(4.),
     }
 }
 

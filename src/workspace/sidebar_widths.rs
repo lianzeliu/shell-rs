@@ -25,8 +25,10 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 /// dragged to is kept and respected instead. Dock geometry is an API
 /// boundary that takes `Pixels`.
 pub(super) const SIDEBAR_WIDTH: Pixels = px(360.);
-/// The narrowest the left sidebar can be dragged.
-pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(260.);
+/// The narrowest the left sidebar can be dragged, and the narrowest a
+/// saved width opens at: below the default the file list's three
+/// columns no longer fit whole, and the stamp is cut off again.
+pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(360.);
 
 /// The right sidebar's width on a first launch and after a reset: the
 /// monitor's and the connections' cards are laid out for it.
@@ -157,8 +159,9 @@ mod tests {
     #[test]
     fn a_sidebar_opens_at_its_saved_width_but_not_below_its_minimum() {
         assert_eq!(LEFT.opening(None), px(360.));
-        assert_eq!(LEFT.opening(Some(300.)), px(300.));
-        assert_eq!(LEFT.opening(Some(120.)), px(260.));
+        assert_eq!(LEFT.opening(Some(420.)), px(420.));
+        assert_eq!(LEFT.opening(Some(300.)), px(360.));
+        assert_eq!(LEFT.opening(Some(120.)), px(360.));
         assert_eq!(RIGHT.opening(None), px(320.));
         assert_eq!(RIGHT.opening(Some(200.)), px(220.));
         assert_eq!(RIGHT.opening(Some(480.)), px(480.));
@@ -168,7 +171,7 @@ mod tests {
     fn the_default_width_is_saved_as_none() {
         assert_eq!(LEFT.saved(px(360.)), None);
         assert_eq!(LEFT.saved(px(359.8)), None);
-        assert_eq!(LEFT.saved(px(300.4)), Some(300.));
+        assert_eq!(LEFT.saved(px(420.4)), Some(420.));
         assert_eq!(RIGHT.saved(px(320.)), None);
         assert_eq!(RIGHT.saved(px(280.)), Some(280.));
     }
