@@ -118,13 +118,15 @@ async fn downloaded_to(
     // Finish it and clear it, so the next download is not queued behind it.
     {
         use shellrs::sftp::{TransferPhase, TransferProgress};
-        let events = provider.events.lock().unwrap();
-        let send = &events[(tab - SFTP_TAB) as usize];
-        send.send_blocking(SftpEvent::Progress(TransferProgress::new(
-            TransferPhase::Completed,
-        )))
-        .unwrap();
-        send.send_blocking(SftpEvent::Idle).unwrap();
+        // Every connection the provider made: which of them is this
+        // tab's is not worth tracking here.
+        for send in provider.events.lock().unwrap().iter() {
+            send.send_blocking(SftpEvent::Progress(TransferProgress::new(
+                TransferPhase::Completed,
+            )))
+            .unwrap();
+            send.send_blocking(SftpEvent::Idle).unwrap();
+        }
     }
     cx.run_until_parked();
     in_frame(cx, handle, |window, cx| {
