@@ -314,9 +314,6 @@ async fn upload(cx: &mut TestAppContext, fixture: &Fixture) {
             cx,
         )
     });
-    in_frame(cx, fixture.handle, |window, cx| {
-        window.click("upload-confirm", cx)
-    });
     cx.wait_for(
         fixture.handle.into(),
         Duration::from_secs(2),
@@ -650,12 +647,8 @@ async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppCont
             .click("name:文件 甲.txt", cx);
     });
     in_frame(cx, fixture.handle, |window, cx| window.press("f5", cx));
-    in_frame(cx, fixture.handle, |window, cx| {
-        assert_eq!(
-            window.find("download-target").value(),
-            fixture.local.downloads().to_str()
-        );
-        window.click("download-confirm", cx);
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(window.try_find("download-confirm").is_none());
     });
     cx.wait_for(
         fixture.handle.into(),
@@ -720,17 +713,28 @@ async fn closing_a_terminal_asks_once_about_files_its_files_left_unsaved(cx: &mu
             .within(("remote-pane", FILES))
             .double_click("name:文件 甲.txt", cx)
     });
-    let editor = ("editor", 1u64);
+    // The editor opens in its own window.
+    let workspace = fixture.workspace.clone();
     cx.wait_for(
         fixture.handle.into(),
         Duration::from_secs(2),
         move |window, cx| {
             window.render_frame(cx);
-            window.try_find(editor).is_some()
+            workspace
+                .read(cx)
+                .editor_window(shellrs::editor::EditorId(1))
+                .is_some()
         },
     )
     .await;
-    in_frame(cx, fixture.handle, |window, cx| window.input("1", cx));
+    let editor = cx.update(|cx| {
+        fixture
+            .workspace
+            .read(cx)
+            .editor_window(shellrs::editor::EditorId(1))
+            .unwrap()
+    });
+    in_frame(cx, editor, |window, cx| window.input("1", cx));
 
     in_frame(cx, fixture.handle, |window, cx| {
         window.dispatch_action(
@@ -753,7 +757,7 @@ async fn closing_a_terminal_asks_once_about_files_its_files_left_unsaved(cx: &mu
 }
 
 #[gpui_kit::test]
-async fn files_dropped_on_files_are_offered_for_upload(cx: &mut TestAppContext) {
+async fn files_dropped_on_files_upload_directly(cx: &mut TestAppContext) {
     let fixture = open(cx, FakeSftpProvider::default());
     show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
     in_frame(cx, fixture.handle, |window, cx| {
@@ -772,8 +776,67 @@ async fn files_dropped_on_files_are_offered_for_upload(cx: &mut TestAppContext) 
         );
     });
     in_frame(cx, fixture.handle, |window, _| {
-        assert!(window.find("upload-confirm").visible());
-        assert_eq!(window.find("upload-target").value(), Some("/home/tester"));
+        assert!(window.try_find("upload-confirm").is_none());
+    });
+    assert_eq!(
+        fixture.sftp.requests.lock().unwrap()[0]
+            .destination()
+            .as_str(),
+        "/home/tester"
+    );
+}
+
+/// At the default width the three columns are whole without dragging:
+/// the name wraps, 大小 and 修改时间 are not cut off by the terminal.
+#[gpui_kit::test]
+async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
+    let name = "a-very-long-file-name-for-wrapping.txt";
+    let bytes = vec![0u8; 49_607 * 1024];
+    let fixture = open(
+        cx,
+        FakeSftpProvider::with_files(&[(&format!("/srv/{name}"), &bytes)]),
+    );
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.dispatch_action(
+            Box::new(ExplorerAction::new(
+                ExplorerId(FILES),
+                ExplorerCommand::Navigate {
+                    remote: true,
+                    path: "/srv".into(),
+                },
+            )),
+            cx,
+        )
+    });
+    wait_for_path(cx, fixture.handle, FILES, "/srv").await;
+    in_frame(cx, fixture.handle, |window, _| {
+        let edge = window.find("workspace-sidebar").bounds().right();
+        let pane = window.within(("remote-pane", FILES));
+        let label = pane.find(ElementId::Name(format!("name:{name}").into()));
+        assert!(
+            label.bounds().size.height > px(24.),
+            "wrapped to two lines: {:?}",
+            label.bounds()
+        );
+        let size = pane.find(ElementId::Name(format!("size:{name}").into()));
+        assert!(size.bounds().size.width >= px(72.), "{:?}", size.bounds());
+        assert!(
+            size.bounds().right() <= edge,
+            "{:?} past {edge:?}",
+            size.bounds()
+        );
+        let modified = pane.find(ElementId::Name(format!("modified:{name}").into()));
+        assert!(
+            modified.bounds().size.width >= px(136.),
+            "{:?}",
+            modified.bounds()
+        );
+        assert!(
+            modified.bounds().right() <= edge,
+            "{:?} past {edge:?}",
+            modified.bounds()
+        );
     });
 }
 
@@ -796,9 +859,6 @@ async fn files_queue_scrolls_to_a_batch_as_it_is_added(cx: &mut TestAppContext) 
                 )),
                 cx,
             )
-        });
-        in_frame(cx, fixture.handle, |window, cx| {
-            window.click("upload-confirm", cx)
         });
     }
     in_frame(cx, fixture.handle, |window, _| {

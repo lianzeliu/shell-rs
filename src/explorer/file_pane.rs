@@ -18,7 +18,7 @@ use crate::{
     sftp::{DirectoryListing, Place, SharedLocalDirectoryProvider},
 };
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, Size,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -1551,9 +1551,13 @@ impl Render for FilePane {
                 )
             })
             .child(
-                // Medium rows, a size up with the toolbar and the file
-                // icons, as WindTerm's file list is.
-                DataTable::new(&self.table).stripe(false).bordered(false),
+                // Rows tall enough for a name wrapped to two lines; the
+                // titles keep the medium height.
+                DataTable::new(&self.table)
+                    .stripe(false)
+                    .bordered(false)
+                    .with_size(Size::Size(px(44.)))
+                    .header_row_height(px(32.)),
             )
             .child(self.marquee.canvas())
             .children(self.marquee.rectangle(cx)),

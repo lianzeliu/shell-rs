@@ -522,6 +522,10 @@ impl BasePanel for TerminalPanel {
         false
     }
 
+    fn zoomable(&self, _: &App) -> bool {
+        false
+    }
+
     fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !active {
             return;

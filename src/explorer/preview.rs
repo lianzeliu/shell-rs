@@ -126,7 +126,7 @@ pub(super) fn open_preview_dialog(preview: Preview, window: &mut Window, cx: &mu
             }
         };
         // A command at the foot closes the preview first: what it opens
-        // (the download question, the editor) goes in front.
+        // (the editor) goes in front.
         let command = |id: &'static str, label: SharedString, action: ExplorerAction| {
             let dispatch = dispatch.clone();
             Button::new(id).label(label).on_click(move |_, window, cx| {

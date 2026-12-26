@@ -1785,15 +1785,6 @@ impl Workspace {
             return;
         }
         match action.command() {
-            // Saved like any setting, for every tab and the next launch.
-            ExplorerCommand::RememberDownloadFolder { path } => {
-                self.settings.update(cx, |settings, cx| {
-                    settings.update(
-                        |settings| settings.local_folders.download = Some(path.clone()),
-                        cx,
-                    )
-                })
-            }
             // Saved like any setting, for the next queue and the next launch.
             ExplorerCommand::RememberQueueHeight { height } => {
                 let sidebar = panel.read(cx).is_sidebar();

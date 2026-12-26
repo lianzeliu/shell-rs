@@ -879,23 +879,17 @@ pub enum ExplorerCommand {
     InstallPackage {
         remote: bool,
     },
-    /// Ask where to download these remote paths, starting from `target`.
+    /// Download these remote paths into `target`, no questions asked
+    /// unless a name is already there.
     DownloadPaths {
         paths: Vec<String>,
         target: String,
-    },
-    /// The user chose another folder for a download than the one offered:
-    /// the next downloads start from it.
-    RememberDownloadFolder {
-        path: String,
     },
     /// The user dragged the transfer queue to `height` pixels: the next
     /// queues open at it, in tabs or in the sidebar as this one is.
     RememberQueueHeight {
         height: u32,
     },
-    /// Put a confirmed upload or download on the transfer queue.
-    Enqueue(crate::explorer::TransferJob),
     /// Ask to delete the pane's selection.
     Delete {
         remote: bool,

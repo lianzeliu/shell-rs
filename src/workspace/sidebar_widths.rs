@@ -18,10 +18,13 @@ use crate::settings::SidebarWidths;
 /// reports every step.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-/// The left sidebar's width on a first launch and after a reset: the
-/// file list's columns beside the terminal. Dock geometry is an API
+/// The left sidebar's width on a first launch and after a reset: wide
+/// enough for the file list's three columns whole — 名称 wrapping, 大小
+/// (`49,607 KB`) and 修改时间 (`2026/12/3 17:05:53`) untruncated —
+/// beside the terminal, so nothing has to be dragged to be read. A width
+/// dragged to is kept and respected instead. Dock geometry is an API
 /// boundary that takes `Pixels`.
-pub(super) const SIDEBAR_WIDTH: Pixels = px(360.);
+pub(super) const SIDEBAR_WIDTH: Pixels = px(368.);
 /// The narrowest the left sidebar can be dragged.
 pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(260.);
 
@@ -153,7 +156,7 @@ mod tests {
 
     #[test]
     fn a_sidebar_opens_at_its_saved_width_but_not_below_its_minimum() {
-        assert_eq!(LEFT.opening(None), px(360.));
+        assert_eq!(LEFT.opening(None), px(368.));
         assert_eq!(LEFT.opening(Some(300.)), px(300.));
         assert_eq!(LEFT.opening(Some(120.)), px(260.));
         assert_eq!(RIGHT.opening(None), px(320.));
@@ -163,7 +166,7 @@ mod tests {
 
     #[test]
     fn the_default_width_is_saved_as_none() {
-        assert_eq!(LEFT.saved(px(360.)), None);
+        assert_eq!(LEFT.saved(px(368.)), None);
         assert_eq!(LEFT.saved(px(359.8)), None);
         assert_eq!(LEFT.saved(px(300.4)), Some(300.));
         assert_eq!(RIGHT.saved(px(320.)), None);

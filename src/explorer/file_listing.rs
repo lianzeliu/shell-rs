@@ -108,19 +108,23 @@ fn columns(side: PaneSide) -> Vec<Column> {
             .width(px(width))
             .sortable()
     };
+    // 大小 keeps room for a whole `49,607 KB`, 修改时间 for the whole
+    // stamp (`2026/12/3 17:05:53`, seconds and all): neither truncates,
+    // and the name column, which wraps, is the one that gives way.
+    let modified = || column("modified", 156.).min_width(px(156.));
     match side {
         PaneSide::Local => vec![
-            name_column(px(260.)),
-            column("size", 100.),
-            column("type", 100.),
-            column("modified", 152.),
+            name_column(px(210.)),
+            column("size", 92.),
+            column("type", 92.),
+            modified(),
         ],
         PaneSide::Remote => vec![
-            name_column(px(240.)),
-            column("size", 100.),
-            column("modified", 152.),
-            column("rights", 96.),
-            column("owner", 80.),
+            name_column(px(200.)),
+            column("size", 92.),
+            modified(),
+            column("rights", 92.),
+            column("owner", 76.),
         ],
     }
 }
@@ -158,17 +162,18 @@ impl FileListing {
     /// that tab's host, not this one.
     pub(super) fn set_compact(&mut self) {
         self.compact = true;
-        // The modified column keeps room for the whole stamp
-        // (`2026/12/3 17:05:53`, seconds and all) plus its sort arrow;
-        // the name column gives way and ellipsizes instead.
+        // 大小 (`49,607 KB`) and 修改时间 (`2026/12/3 17:05:53`) keep
+        // room for the whole text; the name column gives way and wraps
+        // instead. The sidebar's default width fits all three.
         self.columns = vec![
-            name_column(px(108.)),
+            name_column(px(96.)),
             Column::new("size", column_title("size"))
-                .width(px(72.))
+                .width(px(92.))
+                .min_width(px(92.))
                 .sortable(),
             Column::new("modified", column_title("modified"))
-                .width(px(152.))
-                .min_width(px(152.))
+                .width(px(156.))
+                .min_width(px(156.))
                 .sortable(),
         ];
         self.sort = None;
@@ -510,13 +515,22 @@ impl TableDelegate for FileListing {
                 // cursor or not; the frame only finds the cursor on a name
                 // that is not selected: `..`, or one just taken out with ⌘.
                 let cursor = !selected && selection.cursor() == Some(entry.name.as_ref());
+                // A long name wraps to a second line instead of
+                // ellipsizing; the row is tall enough for two.
                 let label = h_flex()
                     .id(ElementId::Name(format!("name:{}", entry.name).into()))
                     .h_full()
                     .min_w_0()
+                    .items_start()
                     .gap_2()
                     .child(FileIcon::entry(entry).dimmed(entry.is_hidden()))
-                    .child(div().min_w_0().truncate().child(entry.name.clone()));
+                    .child(
+                        div()
+                            .min_w_0()
+                            .line_clamp(2)
+                            .line_height(px(18.))
+                            .child(entry.name.clone()),
+                    );
                 let label = if parent {
                     label
                 } else {
@@ -561,12 +575,14 @@ impl TableDelegate for FileListing {
                     .into_any_element()
             }
             "type" => entry.type_label().into_any_element(),
-            "modified" => if parent {
-                String::new()
-            } else {
-                entry.modified.map(format_changed).unwrap_or_default()
-            }
-            .into_any_element(),
+            "modified" => div()
+                .id(ElementId::Name(format!("modified:{}", entry.name).into()))
+                .test_support()
+                .whitespace_nowrap()
+                .when(!parent, |this| {
+                    this.children(entry.modified.map(format_changed))
+                })
+                .into_any_element(),
             "rights" => div()
                 .font_family(cx.theme().mono_font_family.clone())
                 .when(!parent, |this| {

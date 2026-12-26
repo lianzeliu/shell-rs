@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Placement, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    dock::{BasePanel, Panel, PanelControl, PanelEvent},
+    dock::{BasePanel, Panel, PanelEvent},
     h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -611,10 +611,6 @@ impl Panel for ToolSidebar {
             RightPage::Credentials => Some(self.credentials.read(cx).toolbar_buttons()),
             RightPage::Tools => None,
         }
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
     }
 
     fn inner_padding(&self, _: &App) -> bool {

@@ -174,23 +174,20 @@ async fn sftp_sort_range_selection_and_dialog_focus_preserve_path_identity(
     })
     .unwrap();
     cx.run_until_parked();
+    // No confirmation: the upload starts, and F5 again queues another
+    // without clicking a pane first.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
-        window.press("escape", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    // F5 works again without clicking a pane after dismissing the dialog.
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
+        assert!(window.try_find("upload-confirm").is_none());
+        assert!(window.try_find(("queue-entry", 1u64)).is_some());
         window.press("f5", cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
+        assert!(window.try_find("upload-confirm").is_none());
+        assert_eq!(window.find(("queue-entry", 2u64)).label(), Some("等待中"));
     })
     .unwrap();
 }
@@ -1746,7 +1743,7 @@ async fn sftp_dragging_outside_the_names_selects_the_rows_crossed(cx: &mut TestA
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         // No transfer was started, and the rectangle is gone with the button.
-        assert!(window.try_find("download-confirm").is_none());
+        assert!(window.try_find(("queue-entry", 1u64)).is_none());
         assert!(
             window
                 .within(("remote-pane", SFTP_TAB))
@@ -2882,12 +2879,18 @@ async fn a_result_of_find_files_downloads_and_the_window_closes_with_its_tab(
     })
     .unwrap();
     cx.run_until_parked();
-    // The usual question, in the main window.
+    // The download starts at once; closing the tab asks about it first.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.try_find("download-confirm").is_some());
-        window.close_dialog(cx);
+        assert!(window.try_find("download-confirm").is_none());
+        assert!(window.try_find(("queue-entry", 1u64)).is_some());
         window.dispatch_action(Box::new(CloseExplorer(ExplorerId(SFTP_TAB))), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ok", cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -2990,7 +2993,7 @@ async fn find_files_results_sort_select_several_and_delete(cx: &mut TestAppConte
     .unwrap();
     assert_eq!(selected(cx), [a, b, c]);
 
-    // 下载… takes them all.
+    // 下载 takes them all, straight away.
     cx.update_window(find, |_, window, cx| {
         window.render_frame(cx);
         window.click("find-download", cx);
@@ -2999,10 +3002,11 @@ async fn find_files_results_sort_select_several_and_delete(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.try_find("download-confirm").is_some());
-        window.close_dialog(cx);
+        assert!(window.try_find("download-confirm").is_none());
+        assert!(window.try_find(("queue-entry", 1u64)).is_some());
     })
     .unwrap();
+    assert_eq!(provider.downloads.lock().unwrap()[0].sources().len(), 2);
 
     // 删除 asks in this window, then the deleted results leave the list.
     cx.update_window(find, |_, window, cx| {

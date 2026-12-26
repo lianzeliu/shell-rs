@@ -366,9 +366,9 @@ pub struct LocalFolders {
     /// 默认打开目录 (SFTP › 本地目录), as typed: where the local side of a
     /// new tab opens. `None` is home.
     pub start: Option<String>,
-    /// The folder last chosen in the download question, which the next one
-    /// starts from (see `ExplorerPanel::download_target`). `None` until the
-    /// user chooses one.
+    /// The folder downloads were last sent to, which the next one goes to
+    /// (see `ExplorerPanel::download_target`). Kept from when downloads
+    /// asked; `None` until one was chosen then.
     pub download: Option<String>,
     /// 临时文件夹 (SFTP › 打开文件), as typed: where the copies of remote
     /// files opened with programs here go, in a folder of ShellRS's own

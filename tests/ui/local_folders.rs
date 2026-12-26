@@ -1,6 +1,6 @@
 //! The folders of this computer SFTP starts from: 默认打开目录, where the
-//! local side of a new tab opens, and the folder last chosen for a download,
-//! which the next download question offers.
+//! local side of a new tab opens, and the folder downloads were last sent
+//! to, which they still go to until the local side moves.
 
 use crate::support::*;
 use gpui_kit::Focusable as _;
@@ -81,47 +81,66 @@ fn local_path(cx: &mut TestAppContext, workspace: &Entity<Workspace>, tab: u64) 
     })
 }
 
-/// F5 on a remote file: the folder the download question offers. The
-/// question stays open.
-fn offered(cx: &mut TestAppContext, handle: WindowHandle<Root>, tab: u64) -> String {
+/// F5 on a remote file: it downloads straight away, no question, and
+/// this is the folder it went to.
+async fn downloaded_to(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    tab: u64,
+    provider: &Arc<FakeSftpProvider>,
+) -> String {
+    let before = provider.downloads.lock().unwrap().len();
     in_frame(cx, handle, |window, cx| {
         window
             .within(("remote-pane", tab))
             .click("name:文件 甲.txt", cx);
         window.press("f5", cx);
     });
-    in_frame(cx, handle, |window, _| {
-        window.find("download-target").value().unwrap().to_string()
-    })
-}
-
-fn pick(cx: &mut TestAppContext, handle: WindowHandle<Root>, folder: &'static str) {
-    in_frame(cx, handle, |window, cx| window.click("download-browse", cx));
-    cx.simulate_path_prompt_response(move |_| Some(vec![folder.into()]));
-    cx.run_until_parked();
-}
-
-/// Download, or leave the question with Escape.
-async fn close_question(cx: &mut TestAppContext, handle: WindowHandle<Root>, download: bool) {
-    in_frame(cx, handle, |window, cx| {
-        if download {
-            window.click("download-confirm", cx)
-        } else {
-            window.press("escape", cx)
-        }
-    });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+    // A remembered folder is checked in the background first.
+    let waiting = provider.clone();
+    cx.wait_for(handle.into(), Duration::from_secs(2), move |window, cx| {
         window.render_frame(cx);
-        window.try_find("download-confirm").is_none()
+        waiting.downloads.lock().unwrap().len() > before
     })
     .await;
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("download-confirm").is_none());
+    });
+    let destination = provider
+        .downloads
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .destination()
+        .to_string_lossy()
+        .into_owned();
+    // Finish it and clear it, so the next download is not queued behind it.
+    {
+        use shellrs::sftp::{TransferPhase, TransferProgress};
+        let events = provider.events.lock().unwrap();
+        let send = &events[(tab - SFTP_TAB) as usize];
+        send.send_blocking(SftpEvent::Progress(TransferProgress::new(
+            TransferPhase::Completed,
+        )))
+        .unwrap();
+        send.send_blocking(SftpEvent::Idle).unwrap();
+    }
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| {
+        if window.try_find("clear-finished-transfers").is_some() {
+            window.click("clear-finished-transfers", cx);
+        }
+    });
+    cx.run_until_parked();
+    destination
 }
 
 #[gpui_kit::test]
 async fn a_new_tab_opens_its_local_side_in_the_default_folder(cx: &mut TestAppContext) {
     let local = FakeLocalDirectory::default();
     let provider = Arc::new(FakeSftpProvider::default());
-    let (handle, workspace) = open_workspace_with_services(cx, provider, local.clone());
+    let (handle, workspace) = open_workspace_with_services(cx, provider.clone(), local.clone());
 
     // Not set: home, as ever.
     open_tab(cx, handle, &workspace, SFTP_TAB).await;
@@ -140,8 +159,10 @@ async fn a_new_tab_opens_its_local_side_in_the_default_folder(cx: &mut TestAppCo
     );
     assert_eq!(local_path(cx, &workspace, SFTP_TAB), "/local/tester");
     // Downloads go to the pane's folder, and 主目录 is still home.
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/work");
-    close_question(cx, handle, false).await;
+    assert_eq!(
+        downloaded_to(cx, handle, SFTP_TAB + 1, &provider).await,
+        "/work"
+    );
     let home = ExplorerCommand::Home { remote: false };
     send(cx, handle, &workspace, SFTP_TAB + 1, home);
     assert_eq!(local_path(cx, &workspace, SFTP_TAB + 1), "/local/tester");
@@ -171,77 +192,65 @@ async fn a_new_tab_opens_its_local_side_in_the_default_folder(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-async fn a_download_starts_from_the_folder_chosen_last(cx: &mut TestAppContext) {
+async fn a_download_goes_to_the_folder_chosen_last(cx: &mut TestAppContext) {
     let local = FakeLocalDirectory::default();
     let provider = Arc::new(FakeSftpProvider::default());
-    let (handle, workspace) = open_workspace_with_services(cx, provider, local.clone());
+    let (handle, workspace) = open_workspace_with_services(cx, provider.clone(), local.clone());
     open_tab(cx, handle, &workspace, SFTP_TAB).await;
 
-    // Taking the folder offered, or cancelling another one, chooses none.
-    assert_eq!(offered(cx, handle, SFTP_TAB), "/local/tester");
-    close_question(cx, handle, true).await;
-    assert_eq!(local_folders(cx, &workspace).download, None);
-    assert_eq!(offered(cx, handle, SFTP_TAB), "/local/tester");
-    pick(cx, handle, "/cancelled");
-    close_question(cx, handle, false).await;
-    assert_eq!(local_folders(cx, &workspace).download, None);
-
-    // One picked is offered next time, and in a new tab.
-    assert_eq!(offered(cx, handle, SFTP_TAB), "/local/tester");
-    pick(cx, handle, "/picked");
-    close_question(cx, handle, true).await;
+    // None chosen: the local side's folder.
     assert_eq!(
-        local_folders(cx, &workspace).download.as_deref(),
-        Some("/picked")
+        downloaded_to(cx, handle, SFTP_TAB, &provider).await,
+        "/local/tester"
     );
-    assert_eq!(offered(cx, handle, SFTP_TAB), "/picked");
-    close_question(cx, handle, false).await;
+
+    // One chosen before downloads stopped asking is still where they go,
+    // in this tab and in a new one whose local side is elsewhere.
+    set_local_folders(cx, &workspace, |folders| {
+        folders.download = Some("/picked".into())
+    });
+    assert_eq!(
+        downloaded_to(cx, handle, SFTP_TAB, &provider).await,
+        "/picked"
+    );
     open_tab(cx, handle, &workspace, SFTP_TAB + 1).await;
     assert_eq!(local_path(cx, &workspace, SFTP_TAB + 1), "/local/tester");
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/picked");
-    close_question(cx, handle, false).await;
+    assert_eq!(
+        downloaded_to(cx, handle, SFTP_TAB + 1, &provider).await,
+        "/picked"
+    );
 
     // Reading the local side again is no move; going somewhere is, and
     // downloads follow it, as in WinSCP.
     let refresh = ExplorerCommand::Refresh { remote: false };
     send(cx, handle, &workspace, SFTP_TAB + 1, refresh);
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/picked");
-    close_question(cx, handle, false).await;
+    assert_eq!(
+        downloaded_to(cx, handle, SFTP_TAB + 1, &provider).await,
+        "/picked"
+    );
     let go = ExplorerCommand::Navigate {
         remote: false,
         path: "/project".into(),
     };
     send(cx, handle, &workspace, SFTP_TAB + 1, go);
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/project");
-
-    // One typed is a choice too, and outdoes the move.
-    in_frame(cx, handle, |window, cx| {
-        window.click("download-target", cx);
-        window.press(
-            if cfg!(target_os = "macos") {
-                "cmd-a"
-            } else {
-                "ctrl-a"
-            },
-            cx,
-        );
-        window.input("/typed", cx);
-    });
-    close_question(cx, handle, true).await;
     assert_eq!(
-        local_folders(cx, &workspace).download.as_deref(),
-        Some("/typed")
+        downloaded_to(cx, handle, SFTP_TAB + 1, &provider).await,
+        "/project"
     );
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/typed");
-    close_question(cx, handle, false).await;
 
-    // Gone since: the local side's folder, which is then no choice.
-    local.missing.lock().unwrap().insert("/typed".into());
-    assert_eq!(offered(cx, handle, SFTP_TAB + 1), "/project");
-    close_question(cx, handle, true).await;
+    // Gone since: the local side's folder.
+    set_local_folders(cx, &workspace, |folders| {
+        folders.download = Some("/typed".into())
+    });
+    open_tab(cx, handle, &workspace, SFTP_TAB + 2).await;
     assert_eq!(
-        local_folders(cx, &workspace).download.as_deref(),
-        Some("/typed")
+        downloaded_to(cx, handle, SFTP_TAB + 2, &provider).await,
+        "/typed"
+    );
+    local.missing.lock().unwrap().insert("/typed".into());
+    assert_eq!(
+        downloaded_to(cx, handle, SFTP_TAB + 2, &provider).await,
+        "/local/tester"
     );
 }
 
@@ -250,6 +259,7 @@ async fn the_default_folder_is_set_in_the_sftp_settings(cx: &mut TestAppContext)
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, workspace) = open_workspace_with_sftp(cx, provider);
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
+    let handle = settings_handle(cx, &workspace);
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-2", cx)
     });

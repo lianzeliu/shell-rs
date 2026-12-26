@@ -11,7 +11,7 @@ use std::rc::Rc;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
-    dock::{BasePanel, Panel, PanelControl, PanelEvent},
+    dock::{BasePanel, Panel, PanelEvent},
     h_flex,
     input::{InputEvent, MoveDown, MoveUp, Position, Textarea, TextareaState},
     menu::DropdownMenu as _,
@@ -386,10 +386,6 @@ impl ComposePane {
 impl Panel for ComposePane {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         t!("workspace.compose.title")
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
     }
 
     fn inner_padding(&self, _: &App) -> bool {

@@ -74,42 +74,16 @@ async fn sftp_multi_selection_keyboard_upload_freezes_paths_and_cancel_resumes(
     })
     .unwrap();
     cx.run_until_parked();
+    // No confirmation: F5 uploads straight to the remote folder in front.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
-        // Counted by kind, and each item on a line of its own by name, so a
-        // long path cannot pass for two items.
-        assert!(
-            window
-                .find("transfer-summary")
-                .label()
-                .unwrap()
-                .starts_with("上传 4 个项目（2 个文件夹、2 个文件）到 ")
-        );
-        let source = |path: &str| {
-            window
-                .find(ElementId::Name(format!("source:{path}").into()))
-                .label()
-                .map(str::to_string)
-        };
-        assert_eq!(
-            source("/local/tester/文件 甲.txt").as_deref(),
-            Some("文件 甲.txt")
-        );
-        assert_eq!(
-            source("/local/tester/链接目录").as_deref(),
-            Some("链接目录")
-        );
-        window.click("upload-target", cx);
-        window.press("secondary-a", cx);
-        window.input("/固定目标", cx);
-        window.click("upload-confirm", cx);
+        assert!(window.try_find("upload-confirm").is_none());
     })
     .unwrap();
     wait_for_head_status(cx, handle, "正在扫描").await;
     assert_eq!(
         provider.requests.lock().unwrap()[0].destination().as_str(),
-        "/固定目标"
+        "/home/tester"
     );
     assert_eq!(provider.requests.lock().unwrap()[0].sources().len(), 4);
     // A batch unfolds to its item results. None has ended yet, and the list
@@ -152,7 +126,7 @@ async fn sftp_multi_selection_keyboard_upload_freezes_paths_and_cancel_resumes(
     assert_eq!(provider.requests.lock().unwrap().len(), 1);
     assert_eq!(
         provider.requests.lock().unwrap()[0].destination().as_str(),
-        "/固定目标"
+        "/home/tester"
     );
 }
 
@@ -182,12 +156,6 @@ async fn the_queue_scrolls_to_a_batch_as_it_is_added(cx: &mut TestAppContext) {
         })
         .unwrap();
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.click("upload-confirm", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -204,7 +172,7 @@ async fn the_queue_scrolls_to_a_batch_as_it_is_added(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-/// A transfer confirmed while another runs waits its turn in the queue,
+/// A transfer started while another runs waits its turn in the queue,
 /// WinSCP-style, and starts when the engine is free again.
 #[gpui_kit::test]
 async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
@@ -231,14 +199,6 @@ async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
         .unwrap();
         cx.run_until_parked();
     };
-    let confirm = |cx: &mut TestAppContext, queued: bool| {
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            assert_eq!(window.try_find("transfer-queued-note").is_some(), queued);
-            window.click("upload-confirm", cx);
-        })
-        .unwrap();
-    };
     let label = |cx: &mut TestAppContext, id: ElementId| {
         cx.update_window(handle.into(), |_, window, cx| {
             window.render_frame(cx);
@@ -255,10 +215,8 @@ async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
     };
 
     upload(cx, "文件 甲.txt");
-    confirm(cx, false);
     wait_for_head_status(cx, handle, "正在扫描").await;
     upload(cx, "文件 乙.txt");
-    confirm(cx, true);
     cx.run_until_parked();
     assert_eq!(
         label(cx, ("queue-entry", 2u64).into()).as_deref(),
@@ -371,9 +329,9 @@ async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn sftp_native_picker_and_external_drop_share_confirmation(cx: &mut TestAppContext) {
+async fn sftp_native_picker_and_external_drop_upload_directly(cx: &mut TestAppContext) {
     let provider = Arc::new(FakeSftpProvider::default());
-    let (handle, _) = open_workspace_with_sftp(cx, provider);
+    let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
     // 「选择文件上传…」 sits in the upload button's menu, which the tests do
     // not open; dispatch what the item dispatches.
@@ -395,14 +353,18 @@ async fn sftp_native_picker_and_external_drop_share_confirmation(cx: &mut TestAp
         Some(vec!["/tmp/甲".into(), "/tmp/目录".into()])
     });
     cx.run_until_parked();
+    // Straight to the remote folder in front, no confirmation.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
-        assert_eq!(window.find("upload-target").value(), Some("/home/tester"));
-        window.press("escape", cx);
+        assert!(window.try_find("upload-confirm").is_none());
     })
     .unwrap();
-    cx.run_until_parked();
+    {
+        let requests = provider.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].destination().as_str(), "/home/tester");
+        assert_eq!(requests[0].sources().len(), 2);
+    }
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         window
@@ -427,15 +389,14 @@ async fn sftp_native_picker_and_external_drop_share_confirmation(cx: &mut TestAp
     })
     .unwrap();
     cx.run_until_parked();
+    // Dropped on 目录: queued for there behind the first batch.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
-        assert_eq!(
-            window.find("upload-target").value(),
-            Some("/home/tester/目录")
-        );
+        assert!(window.try_find("upload-confirm").is_none());
+        assert_eq!(window.find(("queue-entry", 2u64)).label(), Some("等待中"));
     })
     .unwrap();
+    assert_eq!(provider.requests.lock().unwrap().len(), 1);
 }
 
 /// Files copied in File Explorer, Finder or an IDE paste into the remote
@@ -443,7 +404,7 @@ async fn sftp_native_picker_and_external_drop_share_confirmation(cx: &mut TestAp
 #[gpui_kit::test]
 async fn files_copied_elsewhere_paste_into_the_remote_folder(cx: &mut TestAppContext) {
     let provider = Arc::new(FakeSftpProvider::default());
-    let (handle, _) = open_workspace_with_sftp(cx, provider);
+    let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
     cx.update_window(handle.into(), |_, window, cx| {
         window
@@ -487,18 +448,21 @@ async fn files_copied_elsewhere_paste_into_the_remote_folder(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("upload-confirm").visible());
-        assert_eq!(window.find("upload-target").value(), Some("/home/tester"));
-        for path in ["/tmp/甲", "/tmp/目录"] {
-            assert!(
-                window
-                    .try_find(ElementId::Name(format!("source:{path}").into()))
-                    .is_some(),
-                "{path}"
-            );
-        }
+        assert!(window.try_find("upload-confirm").is_none());
     })
     .unwrap();
+    {
+        let requests = provider.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].destination().as_str(), "/home/tester");
+        assert_eq!(
+            requests[0].sources(),
+            [
+                std::path::PathBuf::from("/tmp/甲"),
+                std::path::PathBuf::from("/tmp/目录")
+            ]
+        );
+    }
 }
 
 #[gpui_kit::test]
@@ -523,16 +487,17 @@ async fn sftp_internal_drag_conflict_and_close_confirmation(cx: &mut TestAppCont
     })
     .unwrap();
     cx.run_until_parked();
+    // Straight into 目录; a name already there still asks below.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(
-            window.find("upload-target").value(),
-            Some("/home/tester/目录")
-        );
-        window.click("upload-confirm", cx);
+        assert!(window.try_find("upload-confirm").is_none());
     })
     .unwrap();
     wait_for_head_status(cx, handle, "正在扫描").await;
+    assert_eq!(
+        provider.requests.lock().unwrap()[0].destination().as_str(),
+        "/home/tester/目录"
+    );
     provider.events.lock().unwrap()[0]
         .send_blocking(SftpEvent::Question(TransferQuestion::new(
             900,
@@ -559,9 +524,14 @@ async fn sftp_internal_drag_conflict_and_close_confirmation(cx: &mut TestAppCont
     })
     .unwrap();
     wait_for_head_status(cx, handle, "0%").await;
+    // The tab's × is scrolled out of the bar at this width; dispatch
+    // what it dispatches.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        window.click(("close-explorer", SFTP_TAB), cx);
+        window.dispatch_action(
+            Box::new(shellrs::app::CloseExplorer(ExplorerId(SFTP_TAB))),
+            cx,
+        );
     })
     .unwrap();
     cx.run_until_parked();
@@ -577,7 +547,7 @@ async fn sftp_internal_drag_conflict_and_close_confirmation(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-async fn sftp_downloads_the_selection_with_f5_into_a_chosen_folder(cx: &mut TestAppContext) {
+async fn sftp_downloads_the_selection_with_f5_into_the_local_folder(cx: &mut TestAppContext) {
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
@@ -585,25 +555,7 @@ async fn sftp_downloads_the_selection_with_f5_into_a_chosen_folder(cx: &mut Test
     press_on_row(cx, handle, "remote-pane", "文件 甲.txt", "f5");
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("download-confirm").visible());
-        assert_eq!(
-            window.find("download-target").value(),
-            Some("/local/tester")
-        );
-        window.click("download-browse", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert!(cx.did_prompt_for_paths());
-    cx.simulate_path_prompt_response(|options| {
-        assert!(options.directories && !options.files && !options.multiple);
-        Some(vec!["/picked".into()])
-    });
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("download-target").value(), Some("/picked"));
-        window.click("download-confirm", cx);
+        assert!(window.try_find("download-confirm").is_none());
     })
     .unwrap();
     wait_for_head_status(cx, handle, "0%").await;
@@ -614,7 +566,10 @@ async fn sftp_downloads_the_selection_with_f5_into_a_chosen_folder(cx: &mut Test
             downloads[0].sources(),
             [RemotePath::new("/home/tester/文件 甲.txt").unwrap()]
         );
-        assert_eq!(downloads[0].destination(), std::path::Path::new("/picked"));
+        assert_eq!(
+            downloads[0].destination(),
+            std::path::Path::new("/local/tester")
+        );
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -626,9 +581,11 @@ async fn sftp_downloads_the_selection_with_f5_into_a_chosen_folder(cx: &mut Test
 }
 
 #[gpui_kit::test]
-async fn sftp_dragging_remote_rows_to_a_local_directory_asks_to_download(cx: &mut TestAppContext) {
+async fn sftp_dragging_remote_rows_to_a_local_directory_downloads_directly(
+    cx: &mut TestAppContext,
+) {
     let provider = Arc::new(FakeSftpProvider::default());
-    let (handle, workspace) = open_workspace_with_sftp(cx, provider);
+    let (handle, workspace) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
     // By its name: the rest of the row draws a selection rectangle.
     let drag_name = |cx: &mut TestAppContext, name: &str| {
@@ -649,17 +606,6 @@ async fn sftp_dragging_remote_rows_to_a_local_directory_asks_to_download(cx: &mu
         .unwrap();
         cx.run_until_parked();
     };
-    let summary = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            assert_eq!(
-                window.find("download-target").value(),
-                Some("/local/tester/目录")
-            );
-            window.find("transfer-summary").label().unwrap().to_string()
-        })
-        .unwrap()
-    };
 
     // A name that is not selected is selected alone and goes alone.
     cx.update_window(handle.into(), |_, window, cx| {
@@ -671,10 +617,20 @@ async fn sftp_dragging_remote_rows_to_a_local_directory_asks_to_download(cx: &mu
     cx.run_until_parked();
     drag_name(cx, "文件 乙.txt");
     cx.update(|cx| assert_eq!(pane_selection(&workspace, true, cx), ["文件 乙.txt"]));
-    assert!(summary(cx).ends_with(" 下载 1 个文件"));
-    cx.update_window(handle.into(), |_, window, cx| window.press("escape", cx))
-        .unwrap();
-    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("download-confirm").is_none());
+    })
+    .unwrap();
+    {
+        let downloads = provider.downloads.lock().unwrap();
+        assert_eq!(downloads.len(), 1);
+        assert_eq!(downloads[0].sources().len(), 1);
+        assert_eq!(
+            downloads[0].destination(),
+            std::path::Path::new("/local/tester/目录")
+        );
+    }
 
     // A selected name takes the whole selection with it.
     cx.update_window(handle.into(), |_, window, cx| {
@@ -695,7 +651,14 @@ async fn sftp_dragging_remote_rows_to_a_local_directory_asks_to_download(cx: &mu
             ["文件 乙.txt", "文件 甲.txt"]
         )
     });
-    assert!(summary(cx).ends_with(" 下载 2 个文件"));
+    // Queued behind the first download, both of them in it.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("download-confirm").is_none());
+        assert_eq!(window.find(("queue-entry", 2u64)).label(), Some("等待中"));
+    })
+    .unwrap();
+    assert_eq!(provider.downloads.lock().unwrap().len(), 1);
 }
 
 /// A file drag shows what it will do only over the pane that takes it; over
@@ -837,12 +800,6 @@ async fn sftp_shows_transfer_status_indicators_on_tab_and_queue_header(cx: &mut 
         })
         .unwrap();
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.click("upload-confirm", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
     };
 
     // Start upload -> transferring indicator appears in both places.
@@ -969,12 +926,6 @@ async fn the_transfer_queue_opens_as_tall_as_it_was_dragged(cx: &mut TestAppCont
         })
         .unwrap();
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.click("upload-confirm", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
     };
     let queue = |cx: &mut TestAppContext, explorer: u64| {
         in_frame(cx, handle, |window, _| {
@@ -1033,7 +984,7 @@ async fn the_transfer_queue_opens_as_tall_as_it_was_dragged(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-async fn transfer_and_delete_prechecks_dialog_and_sets_delete_source(cx: &mut TestAppContext) {
+async fn transfer_and_delete_downloads_directly_and_deletes_source(cx: &mut TestAppContext) {
     use shellrs::app::{ExplorerAction, ExplorerCommand};
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
@@ -1059,9 +1010,7 @@ async fn transfer_and_delete_prechecks_dialog_and_sets_delete_source(cx: &mut Te
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("download-confirm").visible());
-        assert!(window.find("transfer-delete-source").visible());
-        window.click("download-confirm", cx);
+        assert!(window.try_find("download-confirm").is_none());
     })
     .unwrap();
     wait_for_head_status(cx, handle, "正在扫描").await;
@@ -1069,8 +1018,7 @@ async fn transfer_and_delete_prechecks_dialog_and_sets_delete_source(cx: &mut Te
     assert!(provider.downloads.lock().unwrap()[0].deletes_source());
 }
 
-/// 上传并删除 says where the files here go, and a plain upload leaves them
-/// unless the box is checked.
+/// 上传并删除 trashes the sources here; a plain upload leaves them.
 #[gpui_kit::test]
 async fn uploads_trash_their_sources_only_when_asked_to(cx: &mut TestAppContext) {
     use shellrs::app::{ExplorerAction, ExplorerCommand};
@@ -1099,10 +1047,7 @@ async fn uploads_trash_their_sources_only_when_asked_to(cx: &mut TestAppContext)
         cx.run_until_parked();
         cx.update_window(handle.into(), |_, window, cx| {
             window.render_frame(cx);
-            let trash = window.find("transfer-delete-source");
-            assert_eq!(trash.label(), Some("上传后把本机的源文件移到废纸篓"));
-            assert_eq!(trash.checked(), Some(expected));
-            window.click("upload-confirm", cx);
+            assert!(window.try_find("upload-confirm").is_none());
         })
         .unwrap();
         wait_for_head_status(cx, handle, "正在扫描").await;

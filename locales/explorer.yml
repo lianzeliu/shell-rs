@@ -156,9 +156,9 @@ explorer.package.failed:
 explorer.package.no_tool:
   zh-CN: "远程没有 %{tool}，无法安装 %{name}"
 explorer.command.download_and_delete:
-  zh-CN: 下载并删除…
+  zh-CN: 下载并删除
 explorer.command.upload_and_delete:
-  zh-CN: 上传并删除…
+  zh-CN: 上传并删除
 explorer.toolbar.choose_files:
   zh-CN: 选择文件上传…
 explorer.command.rename:
@@ -170,44 +170,6 @@ explorer.command.new:
 explorer.command.find_files:
   zh-CN: 查找文件…
 
-explorer.transfer.upload_title:
-  zh-CN: 上传文件
-explorer.transfer.download_title:
-  zh-CN: 下载
-explorer.transfer.upload:
-  zh-CN: 上传
-explorer.transfer.download:
-  zh-CN: 下载
-explorer.transfer.delete_source:
-  zh-CN: 下载后删除服务器上的源文件
-explorer.transfer.trash_source:
-  zh-CN: 上传后把本机的源文件移到废纸篓
-explorer.transfer.recycle_source:
-  zh-CN: 上传后把本机的源文件移到废纸篓
-explorer.transfer.upload_summary:
-  zh-CN: 上传 %{items}到 %{endpoint}
-explorer.transfer.download_summary:
-  zh-CN: 从 %{endpoint} 下载 %{items}
-explorer.transfer.files.other:
-  zh-CN: "%{count} 个文件"
-explorer.transfer.folders.other:
-  zh-CN: "%{count} 个文件夹"
-explorer.transfer.items.other:
-  zh-CN: "%{count} 个项目（%{folders}、%{files}）"
-explorer.transfer.in_folder:
-  zh-CN: 位于 %{folder}
-explorer.transfer.queued_note:
-  zh-CN: 当前有传输在进行，这一批会排在传输队列里，轮到时自动开始。
-explorer.transfer.target:
-  zh-CN: 目标目录
-explorer.transfer.download_to:
-  zh-CN: 下载到
-explorer.transfer.choose_download_folder:
-  zh-CN: 选择下载到的目录
-explorer.transfer.target_missing:
-  zh-CN: 请输入目标目录
-explorer.transfer.local_target_relative:
-  zh-CN: 请输入本机目录的完整路径
 
 explorer.question.conflict_title:
   zh-CN: 同名文件已存在

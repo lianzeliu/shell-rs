@@ -70,8 +70,7 @@ pub struct AppSettings {
     pub file_sidebar: FileSidebarSettings,
     /// SFTP → 打开文件 → 外部编辑器.
     pub external_editor: ExternalEditor,
-    /// SFTP → 本地目录, and the folder last chosen for a download, which
-    /// the download question keeps.
+    /// SFTP → 本地目录, and the folder downloads were last sent to.
     pub local_folders: LocalFolders,
     /// How tall the user last dragged the transfer queue, in the tabs and
     /// in the sidebar's 文件.

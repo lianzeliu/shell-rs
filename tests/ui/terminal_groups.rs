@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 
 use crate::support::*;
-use gpui_kit::component::dock::ToggleZoom;
 use shellrs::app::{CloseSettings, PasteTerminal, SendComposeSnippet};
 use shellrs::host::{SnippetDraft, SnippetId};
 
@@ -472,27 +471,23 @@ async fn hidden_tabs_stay_selected_but_reconnected_tabs_leave_broadcast(cx: &mut
 }
 
 #[gpui_kit::test]
-async fn dragging_and_zooming_preserve_broadcast_membership_and_connections(
-    cx: &mut TestAppContext,
-) {
+async fn dragging_preserves_broadcast_membership_and_connections(cx: &mut TestAppContext) {
     let fixture = open(cx).await;
     let handle = fixture.handle;
     select_pair(cx, handle);
     in_frame(cx, handle, |window, cx| window.click("broadcast-keys", cx));
     in_frame(cx, handle, |window, cx| {
         window.click(("terminal", INITIAL_WEB_TERMINAL), cx);
-        window.dispatch_action(Box::new(ToggleZoom), cx);
     });
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("toggle-terminal-broadcast").label(),
             Some("广播中 · 2 个终端")
         );
-        window.input("zoomed", cx);
-        window.dispatch_action(Box::new(ToggleZoom), cx);
+        window.input("broadcast", cx);
     });
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
-        fixture.staging.written_text() == "zoomed"
+        fixture.staging.written_text() == "broadcast"
     })
     .await;
     // Merged back into one group by hand: still checked, still connected.

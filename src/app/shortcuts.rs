@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use gpui_kit::component::{dock::ToggleZoom, kbd::Kbd};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::*;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -957,7 +957,7 @@ macro_rules! primary {
 }
 
 fn fixed_global_bindings() -> Vec<KeyBinding> {
-    let mut bindings = vec![KeyBinding::new("shift-escape", ToggleZoom, None)];
+    let mut bindings = Vec::new();
     // The keys of the menu bar's items (`menu_bar`) that every Mac app has.
     if cfg!(target_os = "macos") {
         bindings.extend([

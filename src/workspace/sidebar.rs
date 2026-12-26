@@ -1,6 +1,6 @@
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
-    dock::{BasePanel, Panel, PanelControl, PanelEvent},
+    dock::{BasePanel, Panel, PanelEvent},
     h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -142,10 +142,6 @@ impl Panel for FileSidebar {
                         .child(div().min_w_0().truncate().child(name)),
                 )
             })
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
     }
 
     fn inner_padding(&self, _: &App) -> bool {

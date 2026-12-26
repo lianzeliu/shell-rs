@@ -195,8 +195,8 @@ pub struct ExplorerPanel {
     pub(super) leading: [bool; 2],
     /// The load a pane makes to follow the other, and where to.
     pub(super) mirroring: Option<Mirroring>,
-    /// The local pane went somewhere since the tab opened, or since a
-    /// download's folder was last chosen here: downloads go where it is.
+    /// The local pane went somewhere since the tab opened: downloads go
+    /// where it is.
     local_moved: bool,
     _subscriptions: Vec<Subscription>,
     _events: Task<()>,
@@ -495,11 +495,10 @@ impl ExplorerPanel {
     pub fn local(&self) -> &Entity<FilePane> {
         &self.local
     }
-    /// Where a download is asked to go, unless dropped on a folder: the
-    /// latest the user said. That is the local pane's folder once it has
-    /// been taken somewhere, as in WinSCP; till then the folder last chosen
-    /// in the question, in any tab or before a restart; with none, the
-    /// local pane's.
+    /// Where a download goes, unless dropped on a folder: the local
+    /// pane's folder once it has been taken somewhere, as in WinSCP; till
+    /// then the folder downloads were last sent to, in any tab or before a
+    /// restart; with none, the local pane's.
     pub(super) fn download_target(&self, cx: &App) -> String {
         LocalFolders::current(cx)
             .download
@@ -846,7 +845,12 @@ impl ExplorerPanel {
     }
     /// Put a confirmed batch on the queue, at the end, where the list
     /// shows it; and start it if nothing runs.
-    fn enqueue(&mut self, job: TransferJob, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn enqueue(
+        &mut self,
+        job: TransferJob,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.state != ConnectionState::Connected {
             return;
         }
@@ -1383,7 +1387,7 @@ impl ExplorerPanel {
             ExplorerCommand::Transfer { remote: false } => {
                 let paths = self.local.read(cx).upload_sources(cx);
                 let target = self.remote.read(cx).path();
-                self.open_upload(paths, target, false, window, cx);
+                self.start_upload(paths, target, false, window, cx);
             }
             ExplorerCommand::Transfer { remote: true } => {
                 let remote = self.remote.read(cx);
@@ -1393,12 +1397,12 @@ impl ExplorerPanel {
                     .map(|name| remote.child_path_of(name))
                     .collect();
                 let target = self.download_target(cx);
-                self.open_download(paths, target, false, window, cx);
+                self.start_download(paths, target, false, window, cx);
             }
             ExplorerCommand::TransferAndDelete { remote: false } => {
                 let paths = self.local.read(cx).upload_sources(cx);
                 let target = self.remote.read(cx).path();
-                self.open_upload(paths, target, true, window, cx);
+                self.start_upload(paths, target, true, window, cx);
             }
             ExplorerCommand::TransferAndDelete { remote: true } => {
                 let remote = self.remote.read(cx);
@@ -1408,17 +1412,14 @@ impl ExplorerPanel {
                     .map(|name| remote.child_path_of(name))
                     .collect();
                 let target = self.download_target(cx);
-                self.open_download(paths, target, true, window, cx);
+                self.start_download(paths, target, true, window, cx);
             }
             ExplorerCommand::InstallPackage { remote } => self.install_package(*remote, window, cx),
             ExplorerCommand::DownloadPaths { paths, target } => {
-                self.open_download(paths.clone(), target.clone(), false, window, cx)
+                self.start_download(paths.clone(), target.clone(), false, window, cx)
             }
-            // The workspace keeps the folder; here it outdoes the pane's.
-            ExplorerCommand::RememberDownloadFolder { .. } => self.local_moved = false,
             // The workspace keeps it; this queue is already that tall.
             ExplorerCommand::RememberQueueHeight { .. } => {}
-            ExplorerCommand::Enqueue(job) => self.enqueue(job.clone(), window, cx),
             ExplorerCommand::Delete { remote } => self.confirm_delete(*remote, window, cx),
             ExplorerCommand::DeletePaths { paths } => self.delete_paths(paths.clone(), window, cx),
             ExplorerCommand::Rename { remote } => self.open_rename(*remote, window, cx),
@@ -1458,7 +1459,7 @@ impl ExplorerPanel {
                 .detach();
             }
             ExplorerCommand::UploadPaths { paths, target } => {
-                self.open_upload(paths.clone(), target.clone(), false, window, cx)
+                self.start_upload(paths.clone(), target.clone(), false, window, cx)
             }
             ExplorerCommand::PasteFiles => {
                 if self.state != ConnectionState::Connected {
@@ -1470,7 +1471,7 @@ impl ExplorerPanel {
                     return;
                 }
                 let target = self.remote.read(cx).path();
-                self.open_upload(paths, target, false, window, cx);
+                self.start_upload(paths, target, false, window, cx);
             }
             ExplorerCommand::Answer { request_id, answer } => {
                 if self
@@ -1552,6 +1553,10 @@ impl BasePanel for ExplorerPanel {
     /// Closing goes through `CloseExplorer`, which asks first while a transfer
     /// runs. The dock's own 「关闭」 would skip that question.
     fn closable(&self, _: &App) -> bool {
+        false
+    }
+
+    fn zoomable(&self, _: &App) -> bool {
         false
     }
     fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1673,8 +1678,7 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::DownloadPaths { .. }
         | C::ChooseFiles
         | C::UploadPaths { .. }
-        | C::PasteFiles
-        | C::Enqueue(_) => true,
+        | C::PasteFiles => true,
         _ => false,
     }
 }

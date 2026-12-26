@@ -8,7 +8,7 @@ use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, VirtualListScrollHandle,
     button::{Button, ButtonVariants as _},
-    dock::{BasePanel, Panel, PanelControl, PanelEvent},
+    dock::{BasePanel, Panel, PanelEvent},
     h_flex,
     input::{Input, InputEvent, InputState},
     list::ListItem,
@@ -619,10 +619,6 @@ impl Panel for HostPanel {
                 .tooltip(t!("host.menu.new_group"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(NewGroup), cx)),
         ])
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
     }
 
     fn inner_padding(&self, _: &App) -> bool {
