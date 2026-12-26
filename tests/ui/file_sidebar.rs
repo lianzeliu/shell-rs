@@ -821,14 +821,14 @@ async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
         // height, the same as a short name's row.
         let text = pane.find(ElementId::Name(format!("name-text:{name}").into()));
         assert!(
-            text.bounds().size.height >= px(28.),
+            text.bounds().size.height >= px(34.),
             "wrapped to two lines: {:?}",
             text.bounds()
         );
         let label = pane.find(ElementId::Name(format!("name:{name}").into()));
         let short = pane.find(ElementId::Name("name:etc".into()));
         assert!(
-            label.bounds().size.height <= px(32.),
+            label.bounds().size.height <= px(42.),
             "normal row height: {:?}",
             label.bounds()
         );
@@ -839,7 +839,7 @@ async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
         );
         let short_text = pane.find(ElementId::Name("name-text:etc".into()));
         assert!(
-            short_text.bounds().size.height <= px(16.),
+            short_text.bounds().size.height <= px(21.),
             "short name on one line: {:?}",
             short_text.bounds()
         );

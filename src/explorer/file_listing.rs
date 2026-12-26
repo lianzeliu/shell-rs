@@ -167,10 +167,10 @@ impl FileListing {
         // 大小 (`49,607 KB`) and 修改时间 (`2026/12/3 17:05:53`) keep
         // room for the whole text; the name column gives way and wraps
         // instead. The sidebar's default width fits all three.
-        // 108 + 84 + 164 = 356, inside the sidebar's 360 default and
+        // 128 + 84 + 164 = 376, inside the sidebar's 380 default and
         // minimum, so all three show whole with nothing dragged.
         self.columns = vec![
-            name_column(px(108.)),
+            name_column(px(128.)),
             Column::new("size", column_title("size"))
                 .width(px(84.))
                 .min_width(px(84.))
@@ -525,9 +525,12 @@ impl TableDelegate for FileListing {
                 // row instead of ellipsizing. The table's cells are
                 // `whitespace_nowrap`, which the name inherits unless it
                 // says otherwise — that, not the column width, was why
-                // names never wrapped. Two 15px lines fit the 32px row,
-                // so short names keep the normal height and only a long
-                // name takes the second line.
+                // names never wrapped. Two lines fit the row (see
+                // `file_pane`), so short names keep the normal height
+                // and only a long
+                // name takes the second line. The line height is 1.25rem
+                // against a 0.93rem font, so descenders (`g`, `y`, `p`)
+                // are not clipped by the line box, second line included.
                 let label = h_flex()
                     .id(ElementId::Name(format!("name:{}", entry.name).into()))
                     .h_full()
@@ -544,7 +547,8 @@ impl TableDelegate for FileListing {
                             .min_w_0()
                             .whitespace_normal()
                             .line_clamp(2)
-                            .line_height(px(15.))
+                            .text_size(rems(0.93))
+                            .line_height(rems(1.25))
                             .child(entry.name.clone()),
                     );
                 let label = if parent {
