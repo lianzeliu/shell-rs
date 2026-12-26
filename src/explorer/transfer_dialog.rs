@@ -10,7 +10,7 @@ use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
-    dialog::{DialogAction, DialogFooter},
+    dialog::DialogFooter,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -218,12 +218,25 @@ impl ExplorerPanel {
                             ))
                         })
                         .child(
-                            DialogAction::new().child(
-                                Button::new("transfer-question-confirm")
-                                    .primary()
-                                    .label(primary_label.clone())
-                                    .track_focus(&confirm_focus),
-                            ),
+                            Button::new("transfer-question-confirm")
+                                .primary()
+                                .label(primary_label.clone())
+                                .track_focus(&confirm_focus)
+                                .on_click({
+                                    let (answered, answer, form) =
+                                        (answered.clone(), answer.clone(), form.clone());
+                                    move |_, window, cx| {
+                                        if !answered.replace(true) {
+                                            answer(
+                                                primary_choice,
+                                                form.read(cx).apply_all,
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                        window.close_dialog(cx);
+                                    }
+                                }),
                         ),
                 )
                 .on_ok({

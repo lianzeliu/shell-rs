@@ -487,7 +487,8 @@ async fn sftp_internal_drag_conflict_and_close_confirmation(cx: &mut TestAppCont
     })
     .unwrap();
     cx.run_until_parked();
-    // Straight into 目录; a name already there still asks below.
+    // Dropped on 目录's row, but uploads go to the directory in front;
+    // a name already there still asks below.
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("upload-confirm").is_none());
@@ -496,13 +497,13 @@ async fn sftp_internal_drag_conflict_and_close_confirmation(cx: &mut TestAppCont
     wait_for_head_status(cx, handle, "正在扫描").await;
     assert_eq!(
         provider.requests.lock().unwrap()[0].destination().as_str(),
-        "/home/tester/目录"
+        "/home/tester"
     );
     provider.events.lock().unwrap()[0]
         .send_blocking(SftpEvent::Question(TransferQuestion::new(
             900,
             TransferQuestionKind::Conflict,
-            "/home/tester/目录/文件 甲.txt",
+            "/home/tester/文件 甲.txt",
             shellrs::sftp::Reason::from(anyhow::anyhow!("目标已存在")),
         )))
         .unwrap();

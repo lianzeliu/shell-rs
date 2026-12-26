@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, TitleBar, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    dialog::{DialogAction, DialogFooter},
+    dialog::DialogFooter,
     h_flex,
     input::{Editor, EditorState, InputEvent, Position, Rope, RopeExt as _},
     notification::Notification,
@@ -508,11 +508,21 @@ impl EditorPanel {
                                 }),
                         )
                         .child(
-                            DialogAction::new().child(
-                                Button::new("editor-close-save")
-                                    .primary()
-                                    .label(t!("common.save")),
-                            ),
+                            Button::new("editor-close-save")
+                                .primary()
+                                .label(t!("common.save"))
+                                .on_click({
+                                    let (editor, decided) = (editor.clone(), decided.clone());
+                                    move |_, window, cx| {
+                                        if decided.replace(true) {
+                                            return;
+                                        }
+                                        window.close_dialog(cx);
+                                        let _ = editor.update(cx, |editor, cx| {
+                                            editor.execute(EditorCommand::SaveAndClose, window, cx)
+                                        });
+                                    }
+                                }),
                         ),
                 )
                 .on_ok({
