@@ -9,7 +9,7 @@ use gpui_kit::component::{
     checkbox::Checkbox,
     collapsible::Collapsible,
     combobox::{Combobox, ComboboxEvent, ComboboxState},
-    dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
+    dialog::{DialogAction, DialogClose, DialogFooter},
     form::{Field, Form},
     h_flex,
     input::{Input, InputContentType, InputEvent, InputState, Textarea, TextareaState},
@@ -42,7 +42,7 @@ use super::{
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
-    Segment, SegmentedControl, confirm_danger, confirm_delete, dismiss_form_error,
+    Segment, SegmentedControl, confirm_danger, confirm_delete, confirm_focused, dismiss_form_error,
     form_error_notification, parse_port,
 };
 
@@ -3419,33 +3419,24 @@ fn ask_to_trust(
     cx: &mut App,
 ) {
     let description = crate::ssh::unknown_host_description(&prompt);
-    crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
-        let answer = |trusted: bool| {
-            let reply = reply.clone();
-            move || {
-                let _ = reply.send(trusted);
-            }
-        };
-        let (trust, decline, dismiss) = (answer(true), answer(false), answer(false));
-        alert
-            .title(t!("host.trust.title"))
-            .description(description.clone())
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text(t!("host.trust.trust"))
-                    .cancel_text(t!("common.cancel")),
-            )
-            .show_cancel(true)
-            .on_ok(move |_, _, _| {
-                trust();
-                true
-            })
-            .on_cancel(move |_, _, _| {
-                decline();
-                true
-            })
-            .on_close(move |_, _, _| dismiss())
-    });
+    let answer = |trusted: bool| {
+        let reply = reply.clone();
+        std::rc::Rc::new(move |_: &mut Window, _: &mut App| {
+            let _ = reply.send(trusted);
+        })
+    };
+    confirm_focused(
+        t!("host.trust.title"),
+        Some(description.into()),
+        t!("host.trust.trust"),
+        t!("common.cancel"),
+        ButtonVariant::Primary,
+        answer(true),
+        answer(false),
+        answer(false),
+        window,
+        cx,
+    );
 }
 
 /// A connection test has two outcomes: it connected, or it did not and the
@@ -3658,23 +3649,18 @@ pub fn confirm_connect_hosts(
     cx: &mut App,
 ) {
     let on_connect = Rc::new(on_connect);
-    crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
-        let on_connect = on_connect.clone();
-        alert
-            .title(tn!("host.connect_hosts.title", count))
-            .description(t!("host.connect_hosts.note"))
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text(t!("host.menu.connect"))
-                    .ok_variant(ButtonVariant::Primary)
-                    .cancel_text(t!("common.cancel")),
-            )
-            .show_cancel(true)
-            .on_ok(move |_, window, cx| {
-                on_connect(window, cx);
-                true
-            })
-    });
+    confirm_focused(
+        tn!("host.connect_hosts.title", count),
+        Some(t!("host.connect_hosts.note")),
+        t!("host.menu.connect"),
+        t!("common.cancel"),
+        ButtonVariant::Primary,
+        Rc::new(move |window, cx| on_connect(window, cx)),
+        Rc::new(|_, _| {}),
+        Rc::new(|_, _| {}),
+        window,
+        cx,
+    );
 }
 
 /// What the delete dialog says goes with the host. `None` for a host

@@ -593,7 +593,6 @@ impl FilePane {
             explorer: self.explorer,
             path: self.path.clone(),
             selection: Rc::new(self.selection.clone()),
-            transfer_enabled: self.transfer_enabled,
             dispatch: Some(self.dispatch.clone()),
             pane: Some(cx.entity().downgrade()),
             menu_hit: self.menu_hit.clone(),
@@ -1551,17 +1550,16 @@ impl Render for FilePane {
                 )
             })
             .child(
-                // Rows just tall enough for a name wrapped to two lines
-                // with descenders unclipped (2 × 1.25rem of line height
-                // plus a little air, at least 36px): a long name wraps
-                // inside its row (see `file_listing`), so no row stands
-                // taller than the rest, and short names are not given
-                // the old 44px.
+                // The slimmest rows that still hold the text whole: 24px
+                // against the 36px two-line rows and the table's own
+                // 32px. The name's 1.25rem line box (20px at the default
+                // interface size) sits inside with descenders unclipped,
+                // and the header is the same height.
                 DataTable::new(&self.table)
                     .stripe(false)
                     .bordered(false)
-                    .with_size(Size::Size((window.rem_size() * 2.6).max(px(36.))))
-                    .header_row_height(px(32.)),
+                    .with_size(Size::Size(px(24.)))
+                    .header_row_height(px(24.)),
             )
             .child(self.marquee.canvas())
             .children(self.marquee.rectangle(cx)),

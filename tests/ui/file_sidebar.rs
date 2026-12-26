@@ -787,7 +787,8 @@ async fn files_dropped_on_files_upload_directly(cx: &mut TestAppContext) {
 }
 
 /// At the default width the three columns are whole without dragging:
-/// the name wraps, 大小 and 修改时间 are not cut off by the terminal.
+/// the name ellipsizes on one slim line, 大小 and 修改时间 (seconds and
+/// all) are not cut off by the terminal.
 #[gpui_kit::test]
 async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
     // No spaces to break at, as router names are (`dnsmasq.cfg01411c`).
@@ -817,19 +818,18 @@ async fn files_columns_are_whole_at_the_default_width(cx: &mut TestAppContext) {
     in_frame(cx, fixture.handle, |window, _| {
         let edge = window.find("workspace-sidebar").bounds().right();
         let pane = window.within(("remote-pane", FILES));
-        // The name itself wraps to two lines; the row stays the normal
-        // height, the same as a short name's row.
+        // One slim line: the long name ellipsizes, the row is 24px.
         let text = pane.find(ElementId::Name(format!("name-text:{name}").into()));
         assert!(
-            text.bounds().size.height >= px(34.),
-            "wrapped to two lines: {:?}",
+            text.bounds().size.height <= px(21.),
+            "one line: {:?}",
             text.bounds()
         );
         let label = pane.find(ElementId::Name(format!("name:{name}").into()));
         let short = pane.find(ElementId::Name("name:etc".into()));
         assert!(
-            label.bounds().size.height <= px(42.),
-            "normal row height: {:?}",
+            label.bounds().size.height <= px(24.),
+            "slim row height: {:?}",
             label.bounds()
         );
         assert_eq!(
@@ -1385,4 +1385,74 @@ async fn files_open_remote_files_with_programs_as_sftp_tabs_do(cx: &mut TestAppC
     cx.run_until_parked();
     assert!(cx.update(|cx| sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).is_none()));
     assert!(!copy.parent().unwrap().exists());
+}
+
+/// 删除 asks with 取消 focused, and Enter runs the focused button: it
+/// cancels, it does not delete. Moving to 删除 first (arrow key) and
+/// pressing Enter deletes.
+#[gpui_kit::test]
+async fn files_delete_enter_runs_the_focused_button(cx: &mut TestAppContext) {
+    let fixture = open(cx, FakeSftpProvider::default());
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    let ask = |cx: &mut TestAppContext| {
+        in_frame(cx, fixture.handle, |window, cx| {
+            window
+                .within(("remote-pane", FILES))
+                .click(ElementId::Name("name:文件 甲.txt".into()), cx);
+            window.press("f8", cx);
+        });
+        cx.run_until_parked();
+    };
+    ask(cx);
+    in_frame(cx, fixture.handle, |window, cx| {
+        assert!(window.try_find("ok").is_some(), "the delete dialog is up");
+        window.press("enter", cx);
+    });
+    cx.run_until_parked();
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(window.try_find("ok").is_none(), "Enter closed the dialog");
+    });
+    assert!(
+        fixture.sftp.operations.lock().unwrap().is_empty(),
+        "Enter on the focused 取消 deleted nothing"
+    );
+    ask(cx);
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.press("right", cx);
+        window.press("enter", cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(fixture.sftp.operations.lock().unwrap().len(), 1);
+}
+
+/// A drop on a subfolder's row still uploads to the directory in front,
+/// never into the subfolder under the pointer.
+#[gpui_kit::test]
+async fn files_dropped_on_a_folder_upload_to_the_current_directory(cx: &mut TestAppContext) {
+    let fixture = open(cx, FakeSftpProvider::default());
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    in_frame(cx, fixture.handle, |window, cx| {
+        let position = window
+            .within(("remote-pane", FILES))
+            .find(ElementId::Name("name:目录".into()))
+            .bounds()
+            .center();
+        let paths =
+            gpui_kit::ExternalPaths(vec![std::path::PathBuf::from("/tmp/Finder 文件")].into());
+        window.dispatch_event(
+            gpui_kit::FileDropEvent::Entered { position, paths }.to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            gpui_kit::FileDropEvent::Submit { position }.to_platform_input(),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        fixture.sftp.requests.lock().unwrap()[0]
+            .destination()
+            .as_str(),
+        "/home/tester"
+    );
 }

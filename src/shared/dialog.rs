@@ -1,11 +1,11 @@
 //! The pieces every form dialog is put together from.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
-    dialog::{AlertDialog, Dialog, DialogAction, DialogButtonProps, DialogClose, DialogFooter},
+    dialog::{AlertDialog, Dialog, DialogAction, DialogClose, DialogFooter},
     notification::{Notification, NotificationType},
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -138,33 +138,138 @@ pub fn confirm_danger_with_cancel(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let verb = verb.into();
+    confirm_focused(
+        title,
+        description,
+        verb.into(),
+        t!("common.cancel"),
+        ButtonVariant::Danger,
+        on_ok,
+        on_cancel,
+        Rc::new(|_, _| {}),
+        window,
+        cx,
+    );
+}
+
+/// A confirmation whose verb is not red but still must not be what a stray
+/// Enter does — trusting a host key, connecting many hosts, stopping a
+/// transfer: Enter runs the focused button, as in [`confirm_danger`], and
+/// 取消 holds the focus when the dialog opens. `on_close` runs however the
+/// dialog closes, after the chosen side.
+#[allow(clippy::too_many_arguments)]
+pub fn confirm_focused(
+    title: SharedString,
+    description: Option<SharedString>,
+    verb: SharedString,
+    cancel: SharedString,
+    variant: ButtonVariant,
+    on_ok: DeleteHandler,
+    on_cancel: DeleteHandler,
+    on_close: DeleteHandler,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    // The dialog component binds Enter to its confirm action whatever
+    // holds focus, so a danger dialog built on its default footer
+    // deletes on Enter even with 取消 ringed as focused. Here the
+    // buttons are ours, each with its own focus handle, and the confirm
+    // action is gated on the verb button actually holding focus: Enter
+    // runs the focused button — 取消, which the focus trap lands on
+    // first, unless Tab or the arrow keys moved to the verb. A click
+    // runs its own button directly.
+    let cancel_focus = cx.focus_handle();
+    let verb_focus = cx.focus_handle();
+    // Enter can reach both the focused button's own activation and the
+    // dialog's confirm action; the chosen side runs once either way.
+    let decided = Rc::new(Cell::new(false));
+    let decide = {
+        let decided = decided.clone();
+        move |run: &DeleteHandler, window: &mut Window, cx: &mut App| {
+            if !decided.replace(true) {
+                run(window, cx);
+            }
+        }
+    };
     open_centered_alert_dialog(window, cx, move |alert, _, _| {
+        let arrow = |from: FocusHandle, to: FocusHandle| {
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if matches!(event.keystroke.key.as_str(), "left" | "right")
+                    && from.is_focused(window)
+                {
+                    to.focus(window, cx);
+                    cx.stop_propagation();
+                }
+            }
+        };
         alert
             .title(title.clone())
             .when_some(description.clone(), |alert, description| {
                 alert.description(description)
             })
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text(verb.clone())
-                    .ok_variant(ButtonVariant::Danger)
-                    .cancel_text(t!("common.cancel")),
+            .footer(
+                DialogFooter::new()
+                    .child(
+                        div()
+                            .on_key_down(arrow(cancel_focus.clone(), verb_focus.clone()))
+                            .child(
+                                Button::new("cancel")
+                                    .label(cancel.clone())
+                                    .track_focus(&cancel_focus)
+                                    .on_click({
+                                        let (on_cancel, decide) =
+                                            (on_cancel.clone(), decide.clone());
+                                        move |_, window, cx| {
+                                            decide(&on_cancel, window, cx);
+                                            window.close_dialog(cx);
+                                        }
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .on_key_down(arrow(verb_focus.clone(), cancel_focus.clone()))
+                            .child(
+                                Button::new("ok")
+                                    .label(verb.clone())
+                                    .with_variant(variant)
+                                    .track_focus(&verb_focus)
+                                    .on_click({
+                                        let (on_ok, decide) = (on_ok.clone(), decide.clone());
+                                        move |_, window, cx| {
+                                            decide(&on_ok, window, cx);
+                                            window.close_dialog(cx);
+                                        }
+                                    }),
+                            ),
+                    ),
             )
-            .show_cancel(true)
             .on_ok({
-                let on_ok = on_ok.clone();
+                let (on_ok, on_cancel, verb_focus, decide) = (
+                    on_ok.clone(),
+                    on_cancel.clone(),
+                    verb_focus.clone(),
+                    decide.clone(),
+                );
                 move |_, window, cx| {
-                    on_ok(window, cx);
+                    if verb_focus.is_focused(window) {
+                        decide(&on_ok, window, cx);
+                    } else {
+                        decide(&on_cancel, window, cx);
+                    }
                     true
                 }
             })
             .on_cancel({
-                let on_cancel = on_cancel.clone();
+                let (on_cancel, decide) = (on_cancel.clone(), decide.clone());
                 move |_, window, cx| {
-                    on_cancel(window, cx);
+                    decide(&on_cancel, window, cx);
                     true
                 }
+            })
+            .on_close({
+                let on_close = on_close.clone();
+                move |_, window, cx| on_close(window, cx)
             })
     });
 }

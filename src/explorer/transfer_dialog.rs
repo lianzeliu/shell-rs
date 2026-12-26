@@ -157,14 +157,29 @@ impl ExplorerPanel {
             t!("explorer.question.cancel_upload"),
             t!("explorer.question.cancel_download"),
         );
+        // Enter runs the focused button, never 覆盖 by default: the
+        // dialog component binds Enter to its confirm action whatever
+        // holds focus, so `on_ok` below is gated on the confirm button
+        // actually holding it. Focus elsewhere (the checkbox, the
+        // dialog itself) skips this one file.
+        let cancel_focus = cx.focus_handle();
+        let skip_focus = cx.focus_handle();
+        let confirm_focus = cx.focus_handle();
         crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
-            let answer_button = |id: &'static str, label: SharedString, choice: TransferChoice| {
+            let answer_button = |id: &'static str,
+                                 label: SharedString,
+                                 choice: TransferChoice,
+                                 focus: &FocusHandle| {
                 let (answered, answer, form) = (answered.clone(), answer.clone(), form.clone());
-                Button::new(id).label(label).on_click(move |_, window, cx| {
-                    answered.set(true);
-                    answer(choice, form.read(cx).apply_all, window, cx);
-                    window.close_dialog(cx);
-                })
+                Button::new(id)
+                    .label(label)
+                    .track_focus(focus)
+                    .on_click(move |_, window, cx| {
+                        if !answered.replace(true) {
+                            answer(choice, form.read(cx).apply_all, window, cx);
+                        }
+                        window.close_dialog(cx);
+                    })
             };
             dialog
                 .title(title.clone())
@@ -186,32 +201,50 @@ impl ExplorerPanel {
                             "transfer-question-cancel",
                             cancel_label.clone(),
                             TransferChoice::Cancel,
+                            &cancel_focus,
                         ))
                         .child(answer_button(
                             "transfer-question-skip",
                             t!("explorer.question.skip"),
                             TransferChoice::Skip,
+                            &skip_focus,
                         ))
                         .when(question.kind() == TransferQuestionKind::Resume, |footer| {
                             footer.child(answer_button(
                                 "transfer-question-restart",
                                 restart_label.clone(),
                                 TransferChoice::Restart,
+                                &skip_focus,
                             ))
                         })
                         .child(
                             DialogAction::new().child(
                                 Button::new("transfer-question-confirm")
                                     .primary()
-                                    .label(primary_label.clone()),
+                                    .label(primary_label.clone())
+                                    .track_focus(&confirm_focus),
                             ),
                         ),
                 )
                 .on_ok({
                     let (answered, answer, form) = (answered.clone(), answer.clone(), form.clone());
+                    let (cancel_focus, skip_focus, confirm_focus) = (
+                        cancel_focus.clone(),
+                        skip_focus.clone(),
+                        confirm_focus.clone(),
+                    );
                     move |_, window, cx| {
-                        answered.set(true);
-                        answer(primary_choice, form.read(cx).apply_all, window, cx);
+                        if !answered.replace(true) {
+                            if confirm_focus.is_focused(window) {
+                                answer(primary_choice, form.read(cx).apply_all, window, cx);
+                            } else if cancel_focus.is_focused(window) {
+                                answer(TransferChoice::Cancel, false, window, cx);
+                            } else if skip_focus.is_focused(window) {
+                                answer(TransferChoice::Skip, form.read(cx).apply_all, window, cx);
+                            } else {
+                                answer(TransferChoice::Skip, false, window, cx);
+                            }
+                        }
                         true
                     }
                 })
@@ -290,36 +323,28 @@ pub fn confirm_close_transfer(
         t!("explorer.close_transfer.keep_uploading"),
         t!("explorer.close_transfer.keep_downloading"),
     );
-    crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
-        dialog
-            .title(title.clone())
-            .description(description.clone())
-            .button_props(
-                gpui_kit::component::dialog::DialogButtonProps::default()
-                    .ok_text(ok.clone())
-                    .cancel_text(cancel.clone()),
-            )
-            .show_cancel(true)
-            .on_cancel({
-                let focus = focus.clone();
-                move |_, window, cx| {
-                    if let Some(focus) = &focus {
-                        window.focus(focus, cx);
-                    }
-                    true
-                }
-            })
-            .on_ok({
-                let dispatch = dispatch.clone();
-                move |_, window, cx| {
-                    dispatch.dispatch_explorer_action(
-                        &ExplorerAction::new(explorer, ExplorerCommand::CloseConfirmed)
-                            .with_generation(generation),
-                        window,
-                        cx,
-                    );
-                    true
-                }
-            })
-    });
+    let restore = move |window: &mut Window, cx: &mut App| {
+        if let Some(focus) = &focus {
+            window.focus(focus, cx);
+        }
+    };
+    crate::shared::confirm_focused(
+        title,
+        Some(description),
+        ok,
+        cancel,
+        gpui_kit::component::button::ButtonVariant::Primary,
+        Rc::new(move |window, cx| {
+            dispatch.dispatch_explorer_action(
+                &ExplorerAction::new(explorer, ExplorerCommand::CloseConfirmed)
+                    .with_generation(generation),
+                window,
+                cx,
+            );
+        }),
+        Rc::new(move |window, cx| restore(window, cx)),
+        Rc::new(|_, _| {}),
+        window,
+        cx,
+    );
 }

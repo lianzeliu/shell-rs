@@ -462,6 +462,10 @@ impl EditorPanel {
         let name = self.name();
         let editor = cx.weak_entity();
         let focus = self.state.read(cx).focus_handle(cx);
+        // Enter runs the focused button, not 保存 by default.
+        let cancel_focus = cx.focus_handle();
+        let discard_focus = cx.focus_handle();
+        let decided = std::rc::Rc::new(std::cell::Cell::new(false));
         crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("editor.close.title", name = name))
@@ -472,15 +476,26 @@ impl EditorPanel {
                         .child(
                             Button::new("editor-close-cancel")
                                 .label(t!("common.cancel"))
-                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                                .track_focus(&cancel_focus)
+                                .on_click({
+                                    let decided = decided.clone();
+                                    move |_, window, cx| {
+                                        decided.set(true);
+                                        window.close_dialog(cx);
+                                    }
+                                }),
                         )
                         .child(
                             Button::new("editor-close-discard")
                                 .danger()
                                 .label(t!("editor.close.discard"))
+                                .track_focus(&discard_focus)
                                 .on_click({
-                                    let editor = editor.clone();
+                                    let (editor, decided) = (editor.clone(), decided.clone());
                                     move |_, window, cx| {
+                                        if decided.replace(true) {
+                                            return;
+                                        }
                                         window.close_dialog(cx);
                                         let _ = editor.update(cx, |editor, cx| {
                                             editor.execute(
@@ -501,11 +516,26 @@ impl EditorPanel {
                         ),
                 )
                 .on_ok({
-                    let editor = editor.clone();
+                    let (editor, cancel_focus, discard_focus, decided) = (
+                        editor.clone(),
+                        cancel_focus.clone(),
+                        discard_focus.clone(),
+                        decided.clone(),
+                    );
                     move |_, window, cx| {
-                        let _ = editor.update(cx, |editor, cx| {
-                            editor.execute(EditorCommand::SaveAndClose, window, cx)
-                        });
+                        if !decided.replace(true) {
+                            let command = if discard_focus.is_focused(window) {
+                                Some(EditorCommand::CloseConfirmed)
+                            } else if cancel_focus.is_focused(window) {
+                                None
+                            } else {
+                                Some(EditorCommand::SaveAndClose)
+                            };
+                            if let Some(command) = command {
+                                let _ = editor
+                                    .update(cx, |editor, cx| editor.execute(command, window, cx));
+                            }
+                        }
                         true
                     }
                 })

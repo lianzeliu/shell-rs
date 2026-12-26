@@ -36,7 +36,8 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
     }
 }
 
-/// The custom title bar (issue #170). On the left the app name alone:
+/// The custom title bar (issue #170). On the left the app name and, after
+/// it, whose files the left sidebar shows (a dot and the host's address):
 /// the lists that used to sit there live in the right sidebar and its
 /// icon switch now. On the right the
 /// connections that need no saved host, the theme and 设置. Every button
@@ -51,7 +52,11 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// Linux included, is laid out at [`CHROME_REM`]: window chrome the same at
 /// every 界面字号, as the bar's height is.
 ///
-pub fn render_title_bar(target: &FocusHandle, cx: &App) -> impl IntoElement {
+pub fn render_title_bar(
+    target: &FocusHandle,
+    host: (Option<SharedString>, bool),
+    cx: &App,
+) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let compact = CompactMode::get(cx);
     let buttons = cx
@@ -68,10 +73,41 @@ pub fn render_title_bar(target: &FocusHandle, cx: &App) -> impl IntoElement {
             .when(compact, |bar| bar.h(COMPACT_TITLE_BAR_HEIGHT))
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child("ShellRS"),
+                h_flex()
+                    .id("title-bar-host")
+                    .test_support()
+                    .min_w_0()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("ShellRS"),
+                    )
+                    .when_some(host.0, |bar, name| {
+                        // Whose files the left sidebar shows: a status
+                        // dot and the address, no label.
+                        bar.child(
+                            h_flex()
+                                .id("file-sidebar-host")
+                                .test_support()
+                                .aria_label(name.clone())
+                                .min_w_0()
+                                .items_center()
+                                .gap_1p5()
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(div().size_2().flex_shrink_0().rounded_full().bg(
+                                    if host.1 {
+                                        cx.theme().success
+                                    } else {
+                                        cx.theme().muted_foreground
+                                    },
+                                ))
+                                .child(div().min_w_0().truncate().child(name)),
+                        )
+                    }),
             )
             .child(
                 h_flex()

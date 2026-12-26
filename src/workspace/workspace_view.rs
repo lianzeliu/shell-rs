@@ -8,8 +8,6 @@ use std::{
 
 use gpui_kit::component::{
     ActiveTheme as _, Root, Sizable as _, TitleBar, WindowExt as _,
-    button::ButtonVariant,
-    dialog::DialogButtonProps,
     dock::{
         DockArea, DockEvent, DockLayout, DockPlacement, InsertTarget, NodeId, PaneRef, PanelId,
         TabGroup, panel_handle,
@@ -68,7 +66,9 @@ use crate::sftp::{
     SftpRoute, SharedLocalDirectoryProvider, SharedSftpTransportProvider, SshSftpTransportProvider,
     SystemLocalDirectoryProvider,
 };
-use crate::shared::{TabStrip, commit_footer, confirm_danger, open_rename_tab_dialog};
+use crate::shared::{
+    TabStrip, commit_footer, confirm_danger, confirm_focused, open_rename_tab_dialog,
+};
 use crate::ssh::{
     authentication_fields, authentication_instructions, authentication_title,
     unknown_host_description,
@@ -536,6 +536,8 @@ impl Workspace {
             // Zoom and sidebar toggles only notify. Keep the permanent
             // broadcast control on the leading visible tab bar.
             cx.observe(&dock_area, |this, _, cx| this.sync_broadcast(cx)),
+            // The title bar names whose files the left sidebar shows.
+            cx.observe(&left_files, |_, _, cx| cx.notify()),
         ];
 
         // A fixture's hosts start with a terminal tab each.
@@ -953,35 +955,24 @@ impl Workspace {
         match prompt.kind().clone() {
             ConnectionPromptKind::UnknownHost(prompt) => {
                 let description = introduced(unknown_host_description(&prompt));
-                crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
-                    alert
-                        .title(t!("workspace.host_key.unknown_title"))
-                        .description(description.clone())
-                        .button_props(
-                            DialogButtonProps::default()
-                                .ok_text(t!("workspace.host_key.trust"))
-                                .cancel_text(t!("common.cancel")),
-                        )
-                        .show_cancel(true)
-                        .on_ok({
-                            let answer = answer.clone();
-                            move |_, _, cx| {
-                                answer(ConnectionPromptReply::TrustAndSave, cx);
-                                true
-                            }
-                        })
-                        .on_cancel({
-                            let answer = answer.clone();
-                            move |_, _, cx| {
-                                answer(ConnectionPromptReply::Cancel, cx);
-                                true
-                            }
-                        })
-                        .on_close({
-                            let answer = answer.clone();
-                            move |_, _, cx| answer(ConnectionPromptReply::Cancel, cx)
-                        })
-                });
+                confirm_focused(
+                    t!("workspace.host_key.unknown_title"),
+                    Some(description.into()),
+                    t!("workspace.host_key.trust"),
+                    t!("common.cancel"),
+                    gpui_kit::component::button::ButtonVariant::Primary,
+                    std::rc::Rc::new({
+                        let answer = answer.clone();
+                        move |_, cx| answer(ConnectionPromptReply::TrustAndSave, cx)
+                    }),
+                    std::rc::Rc::new({
+                        let answer = answer.clone();
+                        move |_, cx| answer(ConnectionPromptReply::Cancel, cx)
+                    }),
+                    std::rc::Rc::new(move |_, cx| answer(ConnectionPromptReply::Cancel, cx)),
+                    window,
+                    cx,
+                );
             }
             ConnectionPromptKind::HostKeyChanged(prompt) => {
                 let old = prompt.old_fingerprints().join(&t!("common.list.separator"));
@@ -1009,36 +1000,24 @@ impl Workspace {
                 );
                 // Updating is the risky answer: it trusts a key that may be
                 // someone posing as the server.
-                crate::shared::open_centered_alert_dialog(window, cx, move |alert, _, _| {
-                    alert
-                        .title(t!("workspace.host_key.changed_title"))
-                        .description(description.clone())
-                        .button_props(
-                            DialogButtonProps::default()
-                                .ok_text(t!("workspace.host_key.update"))
-                                .ok_variant(ButtonVariant::Danger)
-                                .cancel_text(t!("common.cancel")),
-                        )
-                        .show_cancel(true)
-                        .on_ok({
-                            let answer = answer.clone();
-                            move |_, _, cx| {
-                                answer(ConnectionPromptReply::TrustAndSave, cx);
-                                true
-                            }
-                        })
-                        .on_cancel({
-                            let answer = answer.clone();
-                            move |_, _, cx| {
-                                answer(ConnectionPromptReply::Cancel, cx);
-                                true
-                            }
-                        })
-                        .on_close({
-                            let answer = answer.clone();
-                            move |_, _, cx| answer(ConnectionPromptReply::Cancel, cx)
-                        })
-                });
+                confirm_focused(
+                    t!("workspace.host_key.changed_title"),
+                    Some(description.into()),
+                    t!("workspace.host_key.update"),
+                    t!("common.cancel"),
+                    gpui_kit::component::button::ButtonVariant::Danger,
+                    std::rc::Rc::new({
+                        let answer = answer.clone();
+                        move |_, cx| answer(ConnectionPromptReply::TrustAndSave, cx)
+                    }),
+                    std::rc::Rc::new({
+                        let answer = answer.clone();
+                        move |_, cx| answer(ConnectionPromptReply::Cancel, cx)
+                    }),
+                    std::rc::Rc::new(move |_, cx| answer(ConnectionPromptReply::Cancel, cx)),
+                    window,
+                    cx,
+                );
             }
             ConnectionPromptKind::Authentication(prompt) => {
                 let title = authentication_title(&prompt);
@@ -3082,7 +3061,11 @@ impl Render for Workspace {
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(render_title_bar(&self.focus_handle, cx))
+            .child(render_title_bar(
+                &self.focus_handle,
+                self.left_files.read(cx).host(),
+                cx,
+            ))
             .child(
                 h_flex()
                     .flex_1()

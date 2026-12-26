@@ -22,13 +22,12 @@ use crate::{
     host::ConnectionState,
     i18n::{UiLocale, t, tn},
     sftp::{DirectoryListing, RemotePath, SftpCommand, describe_sftp_error},
-    shared::{dismiss_form_error, form_error_notification},
+    shared::{confirm_danger, dismiss_form_error, form_error_notification},
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Root, Sizable as _, Theme, TitleBar,
     WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
-    dialog::DialogButtonProps,
+    button::{Button, ButtonVariants as _},
     form::{Field, Form},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -438,28 +437,19 @@ impl FindFiles {
         };
         let paths: Vec<String> = targets.iter().map(FoundFile::path).collect();
         let view = cx.weak_entity();
-        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
-            dialog
-                .title(title.clone())
-                .description(t!("explorer.delete.remote"))
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(t!("common.delete"))
-                        .ok_variant(ButtonVariant::Danger)
-                        .cancel_text(t!("common.cancel")),
-                )
-                .show_cancel(true)
-                .on_ok({
-                    let (view, paths) = (view.clone(), paths.clone());
-                    move |_, _, cx| {
-                        let paths = paths.clone();
-                        let _ = view.update(cx, |view, cx| {
-                            view.send(false, |_, _| ExplorerCommand::DeletePaths { paths }, cx)
-                        });
-                        true
-                    }
-                })
-        });
+        confirm_danger(
+            title,
+            Some(t!("explorer.delete.remote")),
+            t!("common.delete"),
+            std::rc::Rc::new(move |_, cx| {
+                let paths = paths.clone();
+                let _ = view.update(cx, |view, cx| {
+                    view.send(false, |_, _| ExplorerCommand::DeletePaths { paths }, cx)
+                });
+            }),
+            window,
+            cx,
+        );
     }
 
     /// The tab's answer to 删除.
@@ -702,8 +692,12 @@ impl Render for FindFiles {
             }
         })
         .child(
-            // Medium rows, as the file lists' are.
-            DataTable::new(&self.table).stripe(false).bordered(false),
+            // The file lists' slim 24px rows.
+            DataTable::new(&self.table)
+                .stripe(false)
+                .bordered(false)
+                .with_size(gpui_kit::component::Size::Size(px(24.)))
+                .header_row_height(px(24.)),
         )
         .child(self.marquee.canvas())
         .children(self.marquee.rectangle(cx));

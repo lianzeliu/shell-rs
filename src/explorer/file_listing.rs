@@ -30,7 +30,6 @@ pub(super) struct ListingContext {
     pub explorer: ExplorerId,
     pub path: String,
     pub selection: Rc<Selection>,
-    pub transfer_enabled: bool,
     pub dispatch: Option<FocusHandle>,
     pub pane: Option<WeakEntity<FilePane>>,
     /// What the last right-click landed on, read by the list's context menu.
@@ -165,8 +164,8 @@ impl FileListing {
     pub(super) fn set_compact(&mut self) {
         self.compact = true;
         // 大小 (`49,607 KB`) and 修改时间 (`2026/12/3 17:05:53`) keep
-        // room for the whole text; the name column gives way and wraps
-        // instead. The sidebar's default width fits all three.
+        // room for the whole text; the name column gives way and
+        // ellipsizes instead. The sidebar's default width fits all three.
         // 108 + 84 + 164 = 356, inside the sidebar's 360 default and
         // minimum, so all three show whole with nothing dragged.
         self.columns = vec![
@@ -478,7 +477,7 @@ impl TableDelegate for FileListing {
             .test_support()
             .size_full()
             .when(key.as_ref() == "size", |this| this.justify_end())
-            .when(key.as_ref() == "name", |this| this.px_1p5())
+            .when(key.as_ref() == "name", |this| this.px_0p5())
             // Noted as the press goes down, as on names.
             .capture_any_mouse_down(move |event, _, _| {
                 geometry.pressed.set(Pressed::Title);
@@ -521,23 +520,17 @@ impl TableDelegate for FileListing {
                 // cursor or not; the frame only finds the cursor on a name
                 // that is not selected: `..`, or one just taken out with ⌘.
                 let cursor = !selected && selection.cursor() == Some(entry.name.as_ref());
-                // A long name wraps to a second line inside the normal
-                // row instead of ellipsizing. The table's cells are
-                // `whitespace_nowrap`, which the name inherits unless it
-                // says otherwise — that, not the column width, was why
-                // names never wrapped. Two lines fit the row (see
-                // `file_pane`), so short names keep the normal height
-                // and only a long
-                // name takes the second line. The line height is 1.25rem
-                // against a 0.93rem font, so descenders (`g`, `y`, `p`)
-                // are not clipped by the line box, second line included.
+                // One slim line, as the table's rows are: a long name
+                // ellipsizes instead of wrapping. The line height is
+                // 1.25rem against a 0.93rem font, so descenders (`g`,
+                // `y`, `p`) are not clipped by the line box.
                 let label = h_flex()
                     .id(ElementId::Name(format!("name:{}", entry.name).into()))
                     .h_full()
                     .flex_1()
                     .min_w_0()
                     .items_center()
-                    .gap_2()
+                    .gap_1()
                     .child(FileIcon::entry(entry).dimmed(entry.is_hidden()))
                     .child(
                         div()
@@ -545,8 +538,7 @@ impl TableDelegate for FileListing {
                             .test_support()
                             .flex_1()
                             .min_w_0()
-                            .whitespace_normal()
-                            .line_clamp(2)
+                            .truncate()
                             .text_size(rems(0.93))
                             .line_height(rems(1.25))
                             .child(entry.name.clone()),
@@ -559,7 +551,7 @@ impl TableDelegate for FileListing {
                 let cell = h_flex()
                     .id(ElementId::Name(format!("name-cell:{}", entry.name).into()))
                     .size_full()
-                    .px_1p5()
+                    .px_0p5()
                     .border_1()
                     .border_color(if cursor {
                         cx.theme().table_active_border
@@ -660,26 +652,11 @@ impl TableDelegate for FileListing {
                 .left_0()
                 .size_full()
             });
-        let Some(dispatch) = context.dispatch.clone() else {
-            return row;
-        };
-        if entry.is_parent() || !entry.is_dir() {
-            return row;
-        }
-        // Dropping on a directory row puts the items in that directory, or
-        // in the one a shortcut points to.
-        let folder = entry
-            .target_path
-            .as_ref()
-            .map_or_else(|| self.child_path(&name), |target| target.to_string());
-        accept_drops(
-            row,
-            self.side,
-            context.transfer_enabled,
-            dispatch,
-            context.explorer,
-            folder,
-        )
+        // No drop target on the row itself, directory or not: a drop
+        // anywhere on the list lands in the pane's current directory
+        // (the list's own `accept_drops` in `file_pane`), never in the
+        // subfolder the pointer happens to be over.
+        row
     }
 
     /// A title dragged past another puts its column there. The table moves
@@ -760,20 +737,21 @@ impl TableDelegate for FileListing {
 }
 
 /// The table's own cell padding is 8px a side, which the columns here
-/// cannot spare: at 4px the stamp and the size fit whole in the widths
-/// above. Vertically 2px leaves the 32px row to the text.
+/// cannot spare: at 2px the stamp and the size fit whole in the widths
+/// above, with room to spare. No vertical padding: the 24px row is the
+/// text's.
 fn cell_paddings() -> Edges<Pixels> {
     Edges {
-        top: px(2.),
-        bottom: px(2.),
-        left: px(4.),
-        right: px(4.),
+        top: px(0.),
+        bottom: px(0.),
+        left: px(2.),
+        right: px(2.),
     }
 }
 
 /// The name column paints its selection across the whole cell, padding
 /// included, so it has none of the table's: the cell and the title pad
-/// themselves as the table would (`px_1p5`, the small table's 6 px).
+/// themselves at the same 2px the other cells keep (`px_0p5`).
 fn name_column(width: Pixels) -> Column {
     Column::new("name", column_title("name"))
         .width(width)

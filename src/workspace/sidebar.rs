@@ -74,6 +74,13 @@ impl FileSidebar {
         self.connected = connected;
         cx.notify();
     }
+
+    /// Whose files these are, for the window title bar: with the center
+    /// split, more than one terminal may show, and the files follow the
+    /// one in front.
+    pub fn host(&self) -> (Option<SharedString>, bool) {
+        (self.name.clone(), self.connected)
+    }
 }
 
 impl EventEmitter<PanelEvent> for FileSidebar {}
@@ -101,8 +108,12 @@ impl BasePanel for FileSidebar {
 }
 
 impl Panel for FileSidebar {
-    /// 文件管理, and whose: with the center split, more than one terminal
-    /// may show, and the files follow the one in front.
+    /// No title row of its own: whose files these are sits in the window
+    /// title bar after ShellRS, and the navigation row starts at the top.
+    fn title_bar(&self, _: &App) -> bool {
+        false
+    }
+
     fn title(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (success, muted) = (theme.success, theme.muted_foreground);

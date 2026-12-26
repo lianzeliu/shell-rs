@@ -41,6 +41,11 @@ impl Workspace {
             )
         };
         let this = cx.weak_entity();
+        // Enter runs the focused button: 取消 holds the focus first, and
+        // the dialog's confirm action is gated on 退出 holding it.
+        let tray_focus = cx.focus_handle();
+        let quit_focus = cx.focus_handle();
+        let decided = std::rc::Rc::new(std::cell::Cell::new(false));
         crate::shared::open_centered_dialog(window, cx, move |dialog, _, _| {
             dialog
                 .title(t!("workspace.unsaved.quit_title"))
@@ -60,28 +65,68 @@ impl Workspace {
                             footer.child(
                                 Button::new("minimize-to-tray")
                                     .label(t!("workspace.minimize_to_tray"))
-                                    .on_click(|_, window, cx| {
-                                        window.close_dialog(cx);
-                                        #[cfg(windows)]
-                                        crate::app::minimize_to_tray(window, cx);
+                                    .track_focus(&tray_focus)
+                                    .on_click({
+                                        let decided = decided.clone();
+                                        move |_, window, cx| {
+                                            if !decided.replace(true) {
+                                                window.close_dialog(cx);
+                                                #[cfg(windows)]
+                                                crate::app::minimize_to_tray(window, cx);
+                                            }
+                                        }
                                     }),
                             )
                         })
-                        .child(Button::new("ok").danger().label(verb.clone()).on_click({
-                            let this = this.clone();
-                            move |_, window, cx| {
-                                window.close_dialog(cx);
-                                // As without asking: a last round of
-                                // sync, then quit.
-                                let held = this
-                                    .update(cx, |this, cx| this.sync_before_quit(cx))
-                                    .unwrap_or(false);
-                                if !held {
-                                    cx.quit();
-                                }
-                            }
-                        })),
+                        .child(
+                            Button::new("ok")
+                                .danger()
+                                .label(verb.clone())
+                                .track_focus(&quit_focus)
+                                .on_click({
+                                    let (this, decided) = (this.clone(), decided.clone());
+                                    move |_, window, cx| {
+                                        if decided.replace(true) {
+                                            return;
+                                        }
+                                        window.close_dialog(cx);
+                                        // As without asking: a last round of
+                                        // sync, then quit.
+                                        let held = this
+                                            .update(cx, |this, cx| this.sync_before_quit(cx))
+                                            .unwrap_or(false);
+                                        if !held {
+                                            cx.quit();
+                                        }
+                                    }
+                                }),
+                        ),
                 )
+                .on_ok({
+                    let (this, tray_focus, quit_focus, decided) = (
+                        this.clone(),
+                        tray_focus.clone(),
+                        quit_focus.clone(),
+                        decided.clone(),
+                    );
+                    move |_, window, cx| {
+                        if decided.replace(true) {
+                            return true;
+                        }
+                        if quit_focus.is_focused(window) {
+                            let held = this
+                                .update(cx, |this, cx| this.sync_before_quit(cx))
+                                .unwrap_or(false);
+                            if !held {
+                                cx.quit();
+                            }
+                        } else if tray_focus.is_focused(window) {
+                            #[cfg(windows)]
+                            crate::app::minimize_to_tray(window, cx);
+                        }
+                        true
+                    }
+                })
         });
         true
     }

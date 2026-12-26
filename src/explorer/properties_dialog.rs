@@ -11,12 +11,11 @@ use super::{ExplorerPanel, FileEntry, PaneOperation, format_changed, format_size
 use crate::app::ExplorerCommand;
 use crate::i18n::{t, tn};
 use crate::sftp::{OwnerEdit, PermissionEdit};
-use crate::shared::{commit_footer, form_error_notification};
+use crate::shared::{commit_footer, confirm_danger_with_cancel, form_error_notification};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
-    dialog::DialogButtonProps,
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
@@ -736,37 +735,26 @@ fn confirm_owner_change(
     window: &mut Window,
     cx: &mut App,
 ) {
-    crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
-        dialog
-            .title(title.clone())
-            .description(description.clone())
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text(t!("explorer.properties.confirm_change"))
-                    .ok_variant(ButtonVariant::Danger)
-                    .cancel_text(t!("common.cancel")),
-            )
-            .show_cancel(true)
-            .on_cancel({
-                let focus = focus.clone();
-                move |_, window, cx| {
-                    if let Some(focus) = &focus {
-                        window.focus(focus, cx);
-                    }
-                    true
-                }
-            })
-            .on_ok({
-                let (sender, focus, command) = (sender.clone(), focus.clone(), command.clone());
-                move |_, window, cx| {
-                    sender.send(command.clone(), window, cx);
-                    if let Some(focus) = &focus {
-                        window.focus(focus, cx);
-                    }
-                    true
-                }
-            })
-    });
+    let restore = move |window: &mut Window, cx: &mut App| {
+        if let Some(focus) = &focus {
+            window.focus(focus, cx);
+        }
+    };
+    confirm_danger_with_cancel(
+        title,
+        Some(description),
+        t!("explorer.properties.confirm_change"),
+        Rc::new({
+            let restore = restore.clone();
+            move |window, cx| {
+                sender.send(command.clone(), window, cx);
+                restore(window, cx);
+            }
+        }),
+        Rc::new(move |window, cx| restore(window, cx)),
+        window,
+        cx,
+    );
 }
 
 #[cfg(test)]

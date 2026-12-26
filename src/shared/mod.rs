@@ -24,8 +24,8 @@ pub use connection_log::{ConnectionLog, LogLineKind, open_connection_log};
 pub use detail_row::detail_row;
 pub use dialog::{
     DeleteHandler, commit_footer, confirm_danger, confirm_danger_with_cancel, confirm_delete,
-    dismiss_form_error, form_error_notification, open_centered_alert_dialog, open_centered_dialog,
-    parse_port,
+    confirm_focused, dismiss_form_error, form_error_notification, open_centered_alert_dialog,
+    open_centered_dialog, parse_port,
 };
 pub use format::{format_bytes, format_duration, format_percent, format_rate};
 pub use host_mark::HostMark;

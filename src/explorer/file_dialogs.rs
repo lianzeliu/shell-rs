@@ -4,16 +4,17 @@
 use super::{ExplorerPanel, NewEntryKind, PaneOperation};
 use crate::app::ExplorerCommand;
 use crate::i18n::{t, tn};
-use crate::shared::{commit_footer, dismiss_form_error, form_error_notification};
+use crate::shared::{
+    commit_footer, confirm_danger_with_cancel, dismiss_form_error, form_error_notification,
+};
 use gpui_kit::component::{
     Sizable as _, WindowExt as _,
-    button::ButtonVariant,
-    dialog::DialogButtonProps,
     form::{Field, Form},
     input::{Input, InputState},
     v_flex,
 };
 use gpui_kit::*;
+use std::rc::Rc;
 
 /// Check a name typed for a new or renamed item. `existing` is the current
 /// listing; the server or file system still has the final word.
@@ -91,38 +92,30 @@ impl ExplorerPanel {
         };
         let sender = self.sender();
         let focus = window.focused(cx);
-        crate::shared::open_centered_alert_dialog(window, cx, move |dialog, _, _| {
-            dialog
-                .title(title.clone())
-                .description(description.clone())
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(t!("common.delete"))
-                        .ok_variant(ButtonVariant::Danger)
-                        .cancel_text(t!("common.cancel")),
-                )
-                .show_cancel(true)
-                .on_cancel({
-                    let focus = focus.clone();
-                    move |_, window, cx| {
-                        if let Some(focus) = &focus {
-                            window.focus(focus, cx);
-                        }
-                        true
-                    }
-                })
-                .on_ok({
-                    let (sender, focus, names) = (sender.clone(), focus.clone(), names.clone());
-                    move |_, window, cx| {
-                        let operation = PaneOperation::Delete(names.clone());
-                        sender.send(ExplorerCommand::Operate { remote, operation }, window, cx);
-                        if let Some(focus) = &focus {
-                            window.focus(focus, cx);
-                        }
-                        true
-                    }
-                })
-        });
+        let restore = {
+            let focus = focus.clone();
+            move |window: &mut Window, cx: &mut App| {
+                if let Some(focus) = &focus {
+                    window.focus(focus, cx);
+                }
+            }
+        };
+        confirm_danger_with_cancel(
+            title,
+            Some(description),
+            t!("common.delete"),
+            Rc::new({
+                let (restore, names) = (restore.clone(), names.clone());
+                move |window, cx| {
+                    let operation = PaneOperation::Delete(names.clone());
+                    sender.send(ExplorerCommand::Operate { remote, operation }, window, cx);
+                    restore(window, cx);
+                }
+            }),
+            Rc::new(move |window, cx| restore(window, cx)),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn open_rename(
