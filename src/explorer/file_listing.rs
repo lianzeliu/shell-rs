@@ -166,7 +166,7 @@ impl FileListing {
         // room for the whole text; the name column gives way and wraps
         // instead. The sidebar's default width fits all three.
         self.columns = vec![
-            name_column(px(96.)),
+            name_column(px(88.)),
             Column::new("size", column_title("size"))
                 .width(px(92.))
                 .min_width(px(92.))
