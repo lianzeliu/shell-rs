@@ -549,3 +549,75 @@ async fn the_sidebar_stays_chinese(cx: &mut TestAppContext) {
         );
     });
 }
+
+/// The quick bar under the terminal: a button is as wide as its whole
+/// label, and dragging one beside another reorders the snippets
+/// themselves (so the order is kept), without running the command.
+#[gpui_kit::test]
+async fn quick_bar_buttons_show_whole_labels_and_drag_into_order(cx: &mut TestAppContext) {
+    let mut store = HostStore::seed();
+    for command in [
+        "/etc/init.d/mosdns restart",
+        "iperf3 -c 192.168.1.1 -t 10",
+        "iperf3 -s",
+    ] {
+        store.insert_snippet_unnotified(SnippetDraft::new(command, command, None));
+    }
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let (handle, workspace) = open_workspace_with_remote_factory(cx, store, factory.clone());
+    let terminal = RemoteTerminalId(INITIAL_WEB_TERMINAL);
+    cx.wait_for(handle.into(), Duration::from_secs(5), |_, cx| {
+        remote_lifecycle(&workspace, terminal, cx).accepts_input()
+    })
+    .await;
+
+    in_frame(cx, handle, |window, _| {
+        let first = window.find(("quick-snippet", 1_u64));
+        assert_eq!(first.label(), Some("/etc/init.d/mosdns restart"));
+        // Wider than the old 10rem label cap: the whole label shows.
+        assert!(
+            first.bounds().size.width > px(190.),
+            "button is {:?} wide",
+            first.bounds().size.width
+        );
+        assert!(first.bounds().left() < window.find(("quick-snippet", 2_u64)).bounds().left());
+    });
+
+    // Drag the first button onto the second: it lands after it, the
+    // snippets' own order changes, and nothing is typed or run.
+    let before = factory.written_text().len();
+    in_frame(cx, handle, |window, cx| {
+        window.drag_to(("quick-snippet", 1_u64), ("quick-snippet", 2_u64), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(factory.written_text().len(), before);
+    cx.update(|cx| {
+        let store = workspace.read(cx).store().read(cx);
+        let names: Vec<_> = store
+            .snippets_of(None)
+            .iter()
+            .map(|snippet| snippet.name.to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "iperf3 -c 192.168.1.1 -t 10",
+                "/etc/init.d/mosdns restart",
+                "iperf3 -s"
+            ]
+        );
+    });
+    in_frame(cx, handle, |window, _| {
+        assert!(
+            window.find(("quick-snippet", 2_u64)).bounds().left()
+                < window.find(("quick-snippet", 1_u64)).bounds().left()
+        );
+    });
+
+    // A plain click still puts the command on the line.
+    let before = factory.written_text().len();
+    in_frame(cx, handle, |window, cx| {
+        window.click(("quick-snippet", 3_u64), cx)
+    });
+    assert_eq!(&factory.written_text()[before..], "\x05\x15iperf3 -s");
+}

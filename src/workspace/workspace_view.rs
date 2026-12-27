@@ -86,7 +86,7 @@ use super::{
     compose_pane::ComposePane,
     dock_skin::WorkspaceDockSkin,
     layout::{RightPage, activation_terminal},
-    quick_bar::{quick_bar_visible, render_quick_bar},
+    quick_bar::{QuickBarDrop, quick_bar_visible, render_quick_bar},
     recent_hosts::RecentHosts,
     sidebar::FileSidebar,
     sidebar_widths::opening_widths,
@@ -166,6 +166,8 @@ pub struct Workspace {
     pub(super) compose: Entity<ComposePane>,
     /// How tall 撰写窗格 was last: it opens again so.
     pub(super) compose_height: Pixels,
+    /// Where a 快捷命令栏 button being dragged would land.
+    pub(super) quick_bar_drop: QuickBarDrop,
     pub(super) store: Entity<HostStore>,
     pub(super) dock_area: Entity<DockArea>,
     pub(super) skin: Rc<WorkspaceDockSkin>,
@@ -651,6 +653,7 @@ impl Workspace {
             broadcast: Default::default(),
             compose,
             compose_height: COMPOSE_HEIGHT,
+            quick_bar_drop: Rc::new(std::cell::Cell::new(None)),
             tool_target_choice: None,
             deleted_host_tools: HashMap::new(),
             prompt_queue: VecDeque::new(),
@@ -2889,7 +2892,14 @@ impl Render for Workspace {
             self.settings.read(cx).settings().terminal_quick_bar.enabled,
             matches!(self.active_tab, Some(CenterTab::Terminal(_))),
         )
-        .then(|| render_quick_bar(self.store.read(cx), &self.focus_handle, cx));
+        .then(|| {
+            render_quick_bar(
+                self.store.read(cx),
+                &self.focus_handle,
+                &self.quick_bar_drop,
+                cx,
+            )
+        });
         let tool = self.tool_showing(cx);
         let offered_tools = self.offered_tools(cx);
 
