@@ -879,9 +879,14 @@ pub enum ExplorerCommand {
     InstallPackage {
         remote: bool,
     },
-    /// Download these remote paths into `target`, no questions asked
-    /// unless a name is already there.
+    /// Download these remote paths: the save dialog asks where (the
+    /// desktop first), and a name already there still asks.
     DownloadPaths {
+        paths: Vec<String>,
+    },
+    /// Download these remote paths into `target` straight away: the
+    /// user dragged them onto that local folder, so it is chosen.
+    DownloadPathsTo {
         paths: Vec<String>,
         target: String,
     },

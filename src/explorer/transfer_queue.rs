@@ -33,6 +33,9 @@ pub enum TransferJob {
     Download {
         paths: Vec<String>,
         target: String,
+        /// The save dialog's file name for a single item; `None` keeps
+        /// the remote name.
+        target_name: Option<String>,
         delete_source: bool,
     },
 }
@@ -619,12 +622,14 @@ mod tests {
         let download = TransferJob::Download {
             paths: vec!["/var/log".into(), "/var/tmp".into()],
             target: "/local".into(),
+            target_name: None,
             delete_source: false,
         };
         assert_eq!(download.source_label(), "/var");
         let root = TransferJob::Download {
             paths: vec!["/boot".into(), "/etc".into()],
             target: "/local".into(),
+            target_name: None,
             delete_source: false,
         };
         assert_eq!(root.source_label(), "/");

@@ -325,6 +325,8 @@ explorer.browse:
   zh-CN: 浏览…
 explorer.choose_upload:
   zh-CN: 上传
+explorer.choose_download_folder:
+  zh-CN: 选择下载到的文件夹
 
 explorer.tab.rename:
   zh-CN: 重命名标签…

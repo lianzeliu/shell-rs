@@ -74,6 +74,10 @@ pub trait LocalDirectoryProvider: Send + Sync + 'static {
     fn downloads(&self) -> PathBuf {
         self.home()
     }
+    /// The desktop, where the download save dialog opens.
+    fn desktop(&self) -> PathBuf {
+        self.home()
+    }
     /// Move items to the system trash. Links go as links.
     fn trash(&self, paths: &[PathBuf]) -> Result<()>;
     /// Rename without replacing an existing item.
@@ -185,6 +189,9 @@ impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
     }
     fn downloads(&self) -> PathBuf {
         dirs::download_dir().unwrap_or_else(|| self.home())
+    }
+    fn desktop(&self) -> PathBuf {
+        dirs::desktop_dir().unwrap_or_else(|| self.home())
     }
     fn places(&self) -> Vec<(Place, PathBuf)> {
         [

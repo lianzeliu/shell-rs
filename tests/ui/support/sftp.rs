@@ -400,6 +400,9 @@ impl LocalDirectoryProvider for FakeLocalDirectory {
     fn home(&self) -> std::path::PathBuf {
         "/local/tester".into()
     }
+    fn desktop(&self) -> std::path::PathBuf {
+        "/local/tester/Desktop".into()
+    }
     fn downloads(&self) -> std::path::PathBuf {
         if cfg!(windows) {
             r"C:\local\tester\Downloads".into()

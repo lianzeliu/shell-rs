@@ -386,6 +386,12 @@ impl DownloadRequest {
     }
     /// Delete each remote file once it is downloaded, unless it changed since
     /// the batch was scanned, and in the end the folders that leaves empty.
+    /// Save the one source under `name` instead of its own (the save
+    /// dialog's file name); `None` keeps its own.
+    pub fn with_target_name(mut self, name: Option<String>) -> Self {
+        self.target_name = name;
+        self
+    }
     pub fn with_delete_source(mut self, delete: bool) -> Self {
         self.delete_source = delete;
         self

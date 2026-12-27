@@ -449,11 +449,10 @@ impl ExplorerPanel {
     }
 
     /// 下载… for a remote file, starting from where downloads go.
-    fn download_action(&self, location: &FileLocation, cx: &App) -> Option<ExplorerCommand> {
+    fn download_action(&self, location: &FileLocation, _cx: &App) -> Option<ExplorerCommand> {
         match location {
             FileLocation::Remote(path) => Some(ExplorerCommand::DownloadPaths {
                 paths: vec![path.to_string()],
-                target: self.download_target(cx),
             }),
             FileLocation::Local(_) => None,
         }

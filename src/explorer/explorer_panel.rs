@@ -495,16 +495,6 @@ impl ExplorerPanel {
     pub fn local(&self) -> &Entity<FilePane> {
         &self.local
     }
-    /// Where a download goes, unless dropped on a folder: the local
-    /// pane's folder once it has been taken somewhere, as in WinSCP; till
-    /// then the folder downloads were last sent to, in any tab or before a
-    /// restart; with none, the local pane's.
-    pub(super) fn download_target(&self, cx: &App) -> String {
-        LocalFolders::current(cx)
-            .download
-            .filter(|_| !self.local_moved)
-            .unwrap_or_else(|| self.local.read(cx).path())
-    }
     pub fn remote(&self) -> &Entity<FilePane> {
         &self.remote
     }
@@ -1396,8 +1386,7 @@ impl ExplorerPanel {
                     .iter()
                     .map(|name| remote.child_path_of(name))
                     .collect();
-                let target = self.download_target(cx);
-                self.start_download(paths, target, false, window, cx);
+                self.start_download(paths, false, window, cx);
             }
             ExplorerCommand::TransferAndDelete { remote: false } => {
                 let paths = self.local.read(cx).upload_sources(cx);
@@ -1411,12 +1400,14 @@ impl ExplorerPanel {
                     .iter()
                     .map(|name| remote.child_path_of(name))
                     .collect();
-                let target = self.download_target(cx);
-                self.start_download(paths, target, true, window, cx);
+                self.start_download(paths, true, window, cx);
             }
             ExplorerCommand::InstallPackage { remote } => self.install_package(*remote, window, cx),
-            ExplorerCommand::DownloadPaths { paths, target } => {
-                self.start_download(paths.clone(), target.clone(), false, window, cx)
+            ExplorerCommand::DownloadPaths { paths } => {
+                self.start_download(paths.clone(), false, window, cx)
+            }
+            ExplorerCommand::DownloadPathsTo { paths, target } => {
+                self.start_download_to(paths.clone(), target.clone(), window, cx)
             }
             // The workspace keeps it; this queue is already that tall.
             ExplorerCommand::RememberQueueHeight { .. } => {}
@@ -1676,6 +1667,7 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::TransferAndDelete { .. }
         | C::InstallPackage { .. }
         | C::DownloadPaths { .. }
+        | C::DownloadPathsTo { .. }
         | C::ChooseFiles
         | C::UploadPaths { .. }
         | C::PasteFiles => true,
@@ -1969,13 +1961,20 @@ fn transfer_command(job: &TransferJob) -> anyhow::Result<SftpCommand> {
         TransferJob::Download {
             paths,
             target,
+            target_name,
             delete_source,
         } => paths
             .iter()
             .map(|path| RemotePath::new(path.clone()))
             .collect::<anyhow::Result<Vec<_>>>()
             .and_then(|paths| DownloadRequest::new(paths, target.into()))
-            .map(|request| SftpCommand::Download(request.with_delete_source(*delete_source))),
+            .map(|request| {
+                SftpCommand::Download(
+                    request
+                        .with_target_name(target_name.clone())
+                        .with_delete_source(*delete_source),
+                )
+            }),
     }
 }
 

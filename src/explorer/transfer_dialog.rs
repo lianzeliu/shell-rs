@@ -1,4 +1,4 @@
-use super::{ExplorerId, ExplorerPanel, LocalFolders, TransferJob};
+use super::{ExplorerId, ExplorerPanel, TransferJob};
 use crate::app::ExplorerDispatch as _;
 use crate::{
     app::{ExplorerAction, ExplorerCommand},
@@ -42,13 +42,13 @@ impl ExplorerPanel {
         );
     }
 
-    /// 下载: straight to `target` — the local directory in front, or the
-    /// folder downloads were last sent to — with no confirmation. A name
-    /// that is already there still asks (see `open_question`).
+    /// 下载: the save dialog asks where, opening on the desktop. One
+    /// item picks its save path (its name pre-filled, editable); several
+    /// pick the folder they land in. Cancelling downloads nothing; a
+    /// name that is already there still asks (see `open_question`).
     pub(super) fn start_download(
         &mut self,
         paths: Vec<String>,
-        target: String,
         delete_source: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -56,42 +56,84 @@ impl ExplorerPanel {
         if paths.is_empty() || self.connection_state() != ConnectionState::Connected {
             return;
         }
-        let job = TransferJob::Download {
-            paths,
-            target: target.clone(),
-            delete_source,
-        };
-        // The folder downloads last went to may be gone, or on a drive that is
-        // unplugged: fall back to the local side's folder then. Looked at
-        // in the background, since a network drive that went away can take
-        // long to say so; the queue holds the batch's place either way.
-        let local = self.local().read(cx).path();
-        if target == local || LocalFolders::current(cx).download.as_ref() != Some(&target) {
-            self.enqueue(job, window, cx);
+        let desktop = self.local_provider.desktop();
+        if let [path] = paths.as_slice() {
+            let name = path.rsplit('/').next().unwrap_or(path).to_string();
+            let chosen = cx.prompt_for_new_path(&desktop, Some(&name));
+            cx.spawn_in(window, async move |this, cx| {
+                let Some(chosen) = chosen.await.ok().and_then(Result::ok).flatten() else {
+                    return;
+                };
+                let (Some(folder), Some(name)) = (chosen.parent(), chosen.file_name()) else {
+                    return;
+                };
+                let target = folder.to_string_lossy().into_owned();
+                let target_name = Some(name.to_string_lossy().into_owned());
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.enqueue_download(paths, target, target_name, delete_source, window, cx);
+                });
+            })
+            .detach();
             return;
         }
-        let provider = self.local_provider.clone();
-        let path = PathBuf::from(&target);
-        let found = cx.background_spawn(async move { provider.is_dir(&path) });
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(t!("explorer.choose_download_folder")),
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let target = if found.await { target } else { local };
-            let job = match job {
-                TransferJob::Download {
-                    paths,
-                    delete_source,
-                    ..
-                } => TransferJob::Download {
-                    paths,
-                    target,
-                    delete_source,
-                },
-                job => job,
+            let Some(folder) = chosen
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .and_then(|paths| paths.into_iter().next())
+            else {
+                return;
             };
+            let target = folder.to_string_lossy().into_owned();
             let _ = this.update_in(cx, |this, window, cx| {
-                this.enqueue(job, window, cx);
+                this.enqueue_download(paths, target, None, delete_source, window, cx);
             });
         })
         .detach();
+    }
+
+    /// 下载 onto a local folder the user dragged the rows to: chosen
+    /// already, so no dialog.
+    pub(super) fn start_download_to(
+        &mut self,
+        paths: Vec<String>,
+        target: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() || self.connection_state() != ConnectionState::Connected {
+            return;
+        }
+        self.enqueue_download(paths, target, None, false, window, cx);
+    }
+
+    fn enqueue_download(
+        &mut self,
+        paths: Vec<String>,
+        target: String,
+        target_name: Option<String>,
+        delete_source: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.enqueue(
+            TransferJob::Download {
+                paths,
+                target,
+                target_name,
+                delete_source,
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn open_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {

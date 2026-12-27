@@ -2993,12 +2993,15 @@ async fn find_files_results_sort_select_several_and_delete(cx: &mut TestAppConte
     .unwrap();
     assert_eq!(selected(cx), [a, b, c]);
 
-    // 下载 takes them all, straight away.
+    // 下载 takes them all, after the folder picker.
     cx.update_window(find, |_, window, cx| {
         window.render_frame(cx);
         window.click("find-download", cx);
     })
     .unwrap();
+    cx.run_until_parked();
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|_| Some(vec!["/local/tester/Desktop".into()]));
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);

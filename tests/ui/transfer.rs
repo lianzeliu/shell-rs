@@ -552,8 +552,16 @@ async fn sftp_downloads_the_selection_with_f5_into_the_local_folder(cx: &mut Tes
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
-    // F5 in the remote list downloads the selection into the local directory.
+    // F5 in the remote list asks where to save, opening on the desktop
+    // with the file's name pre-filled; nothing downloads before that.
     press_on_row(cx, handle, "remote-pane", "文件 甲.txt", "f5");
+    assert!(cx.did_prompt_for_new_path());
+    assert!(provider.downloads.lock().unwrap().is_empty());
+    cx.simulate_new_path_selection(|offered| {
+        assert_eq!(offered, std::path::Path::new("/local/tester/Desktop"));
+        Some("/chosen/改名.txt".into())
+    });
+    cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("download-confirm").is_none());
@@ -567,10 +575,8 @@ async fn sftp_downloads_the_selection_with_f5_into_the_local_folder(cx: &mut Tes
             downloads[0].sources(),
             [RemotePath::new("/home/tester/文件 甲.txt").unwrap()]
         );
-        assert_eq!(
-            downloads[0].destination(),
-            std::path::Path::new("/local/tester")
-        );
+        assert_eq!(downloads[0].destination(), std::path::Path::new("/chosen"));
+        assert_eq!(downloads[0].target_name(), Some("改名.txt"));
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -1009,6 +1015,13 @@ async fn transfer_and_delete_downloads_directly_and_deletes_source(cx: &mut Test
     })
     .unwrap();
     cx.run_until_parked();
+    // 下载并删除 asks where to save too.
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|offered| {
+        assert_eq!(offered, std::path::Path::new("/local/tester/Desktop"));
+        Some("/local/tester/Desktop/文件 甲.txt".into())
+    });
+    cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("download-confirm").is_none());
@@ -1055,4 +1068,56 @@ async fn uploads_trash_their_sources_only_when_asked_to(cx: &mut TestAppContext)
         let requests = provider.requests.lock().unwrap();
         assert_eq!(requests[0].trash_sources().is_some(), expected);
     }
+}
+
+/// Several items ask for a folder instead of a save path, and cancelling
+/// either dialog downloads nothing.
+#[gpui_kit::test]
+async fn downloading_several_asks_for_a_folder_and_cancelling_downloads_nothing(
+    cx: &mut TestAppContext,
+) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand};
+    let provider = Arc::new(FakeSftpProvider::default());
+    let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
+    open_test_explorer(cx, handle).await;
+    let download = |cx: &mut TestAppContext, paths: Vec<String>| {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.dispatch_action(
+                Box::new(ExplorerAction::new(
+                    ExplorerId(SFTP_TAB),
+                    ExplorerCommand::DownloadPaths { paths },
+                )),
+                cx,
+            );
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    // Cancelled save dialog: nothing queued.
+    download(cx, vec!["/home/tester/文件 甲.txt".into()]);
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+    assert!(provider.downloads.lock().unwrap().is_empty());
+    // Several items: a folder picker, and they land in the folder chosen.
+    download(
+        cx,
+        vec![
+            "/home/tester/文件 甲.txt".into(),
+            "/home/tester/文件 乙.txt".into(),
+        ],
+    );
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && !options.files && !options.multiple);
+        Some(vec!["/chosen".into()])
+    });
+    cx.run_until_parked();
+    wait_for_head_status(cx, handle, "正在扫描").await;
+    let downloads = provider.downloads.lock().unwrap();
+    assert_eq!(downloads.len(), 1);
+    assert_eq!(downloads[0].sources().len(), 2);
+    assert_eq!(downloads[0].destination(), std::path::Path::new("/chosen"));
+    assert_eq!(downloads[0].target_name(), None);
 }

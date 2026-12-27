@@ -394,14 +394,7 @@ impl FindFiles {
     fn download(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let paths: Vec<String> = self.targets(cx).iter().map(FoundFile::path).collect();
         if !paths.is_empty() {
-            self.send(
-                true,
-                |explorer, cx| ExplorerCommand::DownloadPaths {
-                    paths,
-                    target: explorer.download_target(cx),
-                },
-                cx,
-            );
+            self.send(true, |_, _| ExplorerCommand::DownloadPaths { paths }, cx);
         }
     }
 

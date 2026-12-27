@@ -834,7 +834,11 @@ pub(super) fn accept_drops(
             }),
         PaneSide::Local => element.on_drop(move |drag: &RemoteFilesDrag, window, cx| {
             let (paths, target) = (drag.paths.clone(), target.clone());
-            send(ExplorerCommand::DownloadPaths { paths, target }, window, cx)
+            send(
+                ExplorerCommand::DownloadPathsTo { paths, target },
+                window,
+                cx,
+            )
         }),
     }
 }
