@@ -558,8 +558,15 @@ async fn sftp_downloads_the_selection_with_f5_into_the_local_folder(cx: &mut Tes
     assert!(cx.did_prompt_for_new_path());
     assert!(provider.downloads.lock().unwrap().is_empty());
     cx.simulate_new_path_selection(|offered| {
-        assert_eq!(offered, std::path::Path::new("/local/tester/Desktop"));
-        Some("/chosen/改名.txt".into())
+        assert_eq!(
+            offered,
+            std::path::Path::new(if cfg!(windows) {
+                r"C:\local\tester\Desktop"
+            } else {
+                "/local/tester/Desktop"
+            })
+        );
+        Some(offered.join("chosen").join("改名.txt"))
     });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
@@ -575,7 +582,10 @@ async fn sftp_downloads_the_selection_with_f5_into_the_local_folder(cx: &mut Tes
             downloads[0].sources(),
             [RemotePath::new("/home/tester/文件 甲.txt").unwrap()]
         );
-        assert_eq!(downloads[0].destination(), std::path::Path::new("/chosen"));
+        assert!(
+            downloads[0].destination().ends_with("Desktop/chosen")
+                || downloads[0].destination().ends_with(r"Desktop\chosen")
+        );
         assert_eq!(downloads[0].target_name(), Some("改名.txt"));
     }
     cx.update_window(handle.into(), |_, window, cx| {
@@ -1018,8 +1028,15 @@ async fn transfer_and_delete_downloads_directly_and_deletes_source(cx: &mut Test
     // 下载并删除 asks where to save too.
     assert!(cx.did_prompt_for_new_path());
     cx.simulate_new_path_selection(|offered| {
-        assert_eq!(offered, std::path::Path::new("/local/tester/Desktop"));
-        Some("/local/tester/Desktop/文件 甲.txt".into())
+        assert_eq!(
+            offered,
+            std::path::Path::new(if cfg!(windows) {
+                r"C:\local\tester\Desktop"
+            } else {
+                "/local/tester/Desktop"
+            })
+        );
+        Some(offered.join("文件 甲.txt"))
     });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
@@ -1111,13 +1128,24 @@ async fn downloading_several_asks_for_a_folder_and_cancelling_downloads_nothing(
     assert!(cx.did_prompt_for_paths());
     cx.simulate_path_prompt_response(|options| {
         assert!(options.directories && !options.files && !options.multiple);
-        Some(vec!["/chosen".into()])
+        Some(vec![if cfg!(windows) {
+            r"C:\chosen".into()
+        } else {
+            "/chosen".into()
+        }])
     });
     cx.run_until_parked();
     wait_for_head_status(cx, handle, "正在扫描").await;
     let downloads = provider.downloads.lock().unwrap();
     assert_eq!(downloads.len(), 1);
     assert_eq!(downloads[0].sources().len(), 2);
-    assert_eq!(downloads[0].destination(), std::path::Path::new("/chosen"));
+    assert_eq!(
+        downloads[0].destination(),
+        std::path::Path::new(if cfg!(windows) {
+            r"C:\chosen"
+        } else {
+            "/chosen"
+        })
+    );
     assert_eq!(downloads[0].target_name(), None);
 }

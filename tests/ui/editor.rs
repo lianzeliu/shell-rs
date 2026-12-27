@@ -626,7 +626,7 @@ async fn a_binary_file_to_edit_or_a_too_large_one_is_explained_not_opened(cx: &m
     in_frame(cx, handle, |window, cx| window.click("ok", cx));
     cx.run_until_parked();
     assert!(cx.did_prompt_for_new_path());
-    cx.simulate_new_path_selection(|_| Some("/local/tester/Desktop/file.bin".into()));
+    cx.simulate_new_path_selection(|offered| Some(offered.join("file.bin")));
     wait_for(cx, handle, "cancel-transfer").await;
 
     // Too large, a double-click keeps the refusal: it would be copied here
@@ -955,7 +955,7 @@ async fn markdown_is_edited_on_a_double_click_and_previewed_from_the_menu(cx: &m
     });
     cx.run_until_parked();
     assert!(cx.did_prompt_for_new_path());
-    cx.simulate_new_path_selection(|_| Some("/local/tester/Desktop/README.md".into()));
+    cx.simulate_new_path_selection(|offered| Some(offered.join("README.md")));
     wait_for(cx, handle, "cancel-transfer").await;
 }
 
@@ -971,7 +971,7 @@ async fn an_image_too_large_to_preview_offers_the_download(cx: &mut TestAppConte
     in_frame(cx, handle, |window, cx| window.click("ok", cx));
     cx.run_until_parked();
     assert!(cx.did_prompt_for_new_path());
-    cx.simulate_new_path_selection(|_| Some("/local/tester/Desktop/图.png".into()));
+    cx.simulate_new_path_selection(|offered| Some(offered.join("图.png")));
     wait_for(cx, handle, "cancel-transfer").await;
 }
 

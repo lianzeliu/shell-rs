@@ -3001,7 +3001,13 @@ async fn find_files_results_sort_select_several_and_delete(cx: &mut TestAppConte
     .unwrap();
     cx.run_until_parked();
     assert!(cx.did_prompt_for_paths());
-    cx.simulate_path_prompt_response(|_| Some(vec!["/local/tester/Desktop".into()]));
+    cx.simulate_path_prompt_response(|_| {
+        Some(vec![if cfg!(windows) {
+            r"C:\local\tester\Desktop".into()
+        } else {
+            "/local/tester/Desktop".into()
+        }])
+    });
     cx.run_until_parked();
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
