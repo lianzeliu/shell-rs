@@ -37,6 +37,9 @@ pub(super) enum TrayEvent {
 
 struct State {
     data: NOTIFYICONDATAW,
+    /// The current icon handle, replaceable when a long-lived handle
+    /// stops being accepted after idle time or an Explorer restart.
+    icon: Cell<HICON>,
     menu: HMENU,
     taskbar_created: u32,
     alive: Cell<bool>,
@@ -50,6 +53,7 @@ struct State {
 enum RegisterStep {
     Add,
     DeleteStale,
+    ReloadIcon,
     ModifyExisting,
 }
 
@@ -65,6 +69,7 @@ fn register_icon(mut step: impl FnMut(RegisterStep) -> bool) -> bool {
         return true;
     }
     step(RegisterStep::DeleteStale);
+    step(RegisterStep::ReloadIcon);
     if step(RegisterStep::Add) {
         return true;
     }
@@ -82,6 +87,20 @@ impl State {
         // SAFETY: the data names our live window and retained icon; both
         // remain valid until the subclass and notification icon are removed.
         let registered = register_icon(|step| {
+            if step == RegisterStep::ReloadIcon {
+                // A handle loaded hours ago may no longer be accepted
+                // (idle resource trimming, Explorer restart); load a
+                // fresh one for the retry and retire the old handle.
+                if let Some(icon) = load_icon() {
+                    let old = self.icon.replace(icon);
+                    data.hIcon = icon;
+                    if !old.is_null() && old != icon {
+                        unsafe { DestroyIcon(old) };
+                    }
+                    return true;
+                }
+                return false;
+            }
             let message = match step {
                 RegisterStep::Add => {
                     attempts += 1;
@@ -94,6 +113,7 @@ impl State {
                     NIM_ADD
                 }
                 RegisterStep::DeleteStale => NIM_DELETE,
+                RegisterStep::ReloadIcon => unreachable!(),
                 RegisterStep::ModifyExisting => NIM_MODIFY,
             };
             unsafe { Shell_NotifyIconW(message, &data) != 0 }
@@ -127,9 +147,25 @@ impl Drop for State {
         // SAFETY: these owned resources outlive any callback's Rc clone.
         unsafe {
             DestroyMenu(self.menu);
-            DestroyIcon(self.data.hIcon);
+            DestroyIcon(self.icon.get());
         }
     }
+}
+
+/// Load the embedded logo (resource 1) at the small-icon size.
+fn load_icon() -> Option<HICON> {
+    // SAFETY: loading a resource from our own executable image.
+    let icon = unsafe {
+        LoadImageW(
+            GetModuleHandleW(ptr::null()),
+            1_usize as _,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_DEFAULTCOLOR,
+        ) as HICON
+    };
+    (!icon.is_null()).then_some(icon)
 }
 
 pub(super) struct NativeTray(Rc<State>);
@@ -139,18 +175,9 @@ impl NativeTray {
         // SAFETY: called on the thread that owns hwnd, with live buffers
         // throughout each call. The executable embeds its logo as resource 1.
         let state = unsafe {
-            let instance = GetModuleHandleW(ptr::null());
-            let icon = LoadImageW(
-                instance,
-                1_usize as _,
-                IMAGE_ICON,
-                GetSystemMetrics(SM_CXSMICON),
-                GetSystemMetrics(SM_CYSMICON),
-                LR_DEFAULTCOLOR,
-            ) as HICON;
-            if icon.is_null() {
+            let Some(icon) = load_icon() else {
                 return Err(io::Error::last_os_error());
-            }
+            };
             let menu = CreatePopupMenu();
             if menu.is_null() {
                 let error = io::Error::last_os_error();
@@ -173,6 +200,7 @@ impl NativeTray {
             }
             let state = Rc::new(State {
                 data,
+                icon: Cell::new(icon),
                 menu,
                 taskbar_created,
                 alive: Cell::new(false),
@@ -343,7 +371,7 @@ mod tests {
 
     #[test]
     fn registering_the_icon_clears_a_stale_entry_and_retries_once() {
-        use RegisterStep::{Add, DeleteStale, ModifyExisting};
+        use RegisterStep::{Add, DeleteStale, ModifyExisting, ReloadIcon};
 
         // The plain path adds once and stops.
         let mut steps = Vec::new();
@@ -366,7 +394,7 @@ mod tests {
                 true
             }
         }));
-        assert_eq!(steps, [Add, DeleteStale, Add]);
+        assert_eq!(steps, [Add, DeleteStale, ReloadIcon, Add]);
 
         // If the add still fails, an existing entry is adopted.
         let mut steps = Vec::new();
@@ -374,7 +402,7 @@ mod tests {
             steps.push(step);
             step == ModifyExisting
         }));
-        assert_eq!(steps, [Add, DeleteStale, Add, ModifyExisting]);
+        assert_eq!(steps, [Add, DeleteStale, ReloadIcon, Add, ModifyExisting]);
 
         // Everything failing reports failure after exactly one retry.
         let mut steps = Vec::new();
@@ -382,7 +410,7 @@ mod tests {
             steps.push(step);
             false
         }));
-        assert_eq!(steps, [Add, DeleteStale, Add, ModifyExisting]);
+        assert_eq!(steps, [Add, DeleteStale, ReloadIcon, Add, ModifyExisting]);
     }
 
     /// Exercise the real subclass on a native, invisible window, without
@@ -410,6 +438,7 @@ mod tests {
             let callback = RegisterWindowMessageW(wide("ShellRS.TrayIcon.Test").as_ptr());
             assert_ne!(callback, 0);
             let state = Rc::new(State {
+                icon: Cell::new(ptr::null_mut()),
                 data: NOTIFYICONDATAW {
                     hWnd: hwnd,
                     uCallbackMessage: callback,
