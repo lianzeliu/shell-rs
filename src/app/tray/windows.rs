@@ -2,7 +2,7 @@
 //! thread. Native callbacks only record requests; GPUI polls and dispatches
 //! the application actions after the native callback has returned.
 
-use std::{cell::Cell, io, ptr, rc::Rc};
+use std::{cell::Cell, io, ptr, rc::Rc, thread, time::Duration};
 
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -10,7 +10,7 @@ use windows_sys::Win32::{
     UI::{
         Shell::{
             DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
-            NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
+            NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
             RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
         },
         WindowsAndMessaging::{
@@ -44,20 +44,73 @@ struct State {
     event: Cell<Option<TrayEvent>>,
 }
 
+/// One Shell_NotifyIcon step in registering the icon, so the retry
+/// sequence can be tested without Explorer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RegisterStep {
+    Add,
+    DeleteStale,
+    ModifyExisting,
+}
+
+/// Register the icon, recovering from the two ways NIM_ADD fails in
+/// practice: a stale icon for the same window and id that an earlier
+/// NIM_DELETE did not clear (Explorer busy or restarted), which makes
+/// every later NIM_ADD fail until the stale entry is deleted; and
+/// Explorer being momentarily unresponsive. Delete any stale entry and
+/// retry the add once, then adopt an existing entry with NIM_MODIFY
+/// rather than leaving the window with no usable icon.
+fn register_icon(mut step: impl FnMut(RegisterStep) -> bool) -> bool {
+    if step(RegisterStep::Add) {
+        return true;
+    }
+    step(RegisterStep::DeleteStale);
+    if step(RegisterStep::Add) {
+        return true;
+    }
+    step(RegisterStep::ModifyExisting)
+}
+
 impl State {
     fn add(&self) -> io::Result<()> {
+        // uVersion shares a union with uTimeout and is only meaningful
+        // for NIM_SETVERSION; the add/modify/delete calls get a zeroed
+        // copy, as the documentation specifies.
+        let mut data = self.data;
+        data.Anonymous.uVersion = 0;
+        let mut attempts = 0;
         // SAFETY: the data names our live window and retained icon; both
         // remain valid until the subclass and notification icon are removed.
-        unsafe {
-            if Shell_NotifyIconW(NIM_ADD, &self.data) == 0 {
-                return Err(io::Error::other("Windows could not create the tray icon"));
-            }
-            self.registered.set(true);
-            if Shell_NotifyIconW(NIM_SETVERSION, &self.data) == 0 {
-                self.remove();
-                return Err(io::Error::other("Windows refused the tray icon version"));
-            }
+        let registered = register_icon(|step| {
+            let message = match step {
+                RegisterStep::Add => {
+                    attempts += 1;
+                    if attempts > 1 {
+                        // Explorer may still be settling after a restart
+                        // or a burst of icon changes; give it a moment
+                        // before the one retry.
+                        thread::sleep(Duration::from_millis(200));
+                    }
+                    NIM_ADD
+                }
+                RegisterStep::DeleteStale => NIM_DELETE,
+                RegisterStep::ModifyExisting => NIM_MODIFY,
+            };
+            unsafe { Shell_NotifyIconW(message, &data) != 0 }
+        });
+        if !registered {
+            let error = io::Error::last_os_error();
+            return Err(io::Error::other(format!(
+                "Windows could not create the tray icon ({error})"
+            )));
         }
+        self.registered.set(true);
+        // Version 4 only changes callback semantics; if Explorer refuses
+        // it the icon still works with the legacy messages the callback
+        // also handles, so keep the icon instead of failing the hide.
+        let mut versioned = self.data;
+        versioned.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        unsafe { Shell_NotifyIconW(NIM_SETVERSION, &versioned) };
         Ok(())
     }
 
@@ -115,7 +168,6 @@ impl NativeTray {
                 hIcon: icon,
                 ..Default::default()
             };
-            data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
             for (slot, unit) in data.szTip.iter_mut().zip("ShellRS".encode_utf16()) {
                 *slot = unit;
             }
@@ -285,7 +337,53 @@ mod tests {
         },
     };
 
-    use super::{KEY_SELECT, NativeTray, State, TrayEvent, callback_proc, wide};
+    use super::{
+        KEY_SELECT, NativeTray, RegisterStep, State, TrayEvent, callback_proc, register_icon, wide,
+    };
+
+    #[test]
+    fn registering_the_icon_clears_a_stale_entry_and_retries_once() {
+        use RegisterStep::{Add, DeleteStale, ModifyExisting};
+
+        // The plain path adds once and stops.
+        let mut steps = Vec::new();
+        assert!(register_icon(|step| {
+            steps.push(step);
+            true
+        }));
+        assert_eq!(steps, [Add]);
+
+        // A stale icon makes the first add fail; deleting it lets the
+        // retry succeed.
+        let mut steps = Vec::new();
+        let mut adds = 0;
+        assert!(register_icon(|step| {
+            steps.push(step);
+            if step == Add {
+                adds += 1;
+                adds > 1
+            } else {
+                true
+            }
+        }));
+        assert_eq!(steps, [Add, DeleteStale, Add]);
+
+        // If the add still fails, an existing entry is adopted.
+        let mut steps = Vec::new();
+        assert!(register_icon(|step| {
+            steps.push(step);
+            step == ModifyExisting
+        }));
+        assert_eq!(steps, [Add, DeleteStale, Add, ModifyExisting]);
+
+        // Everything failing reports failure after exactly one retry.
+        let mut steps = Vec::new();
+        assert!(!register_icon(|step| {
+            steps.push(step);
+            false
+        }));
+        assert_eq!(steps, [Add, DeleteStale, Add, ModifyExisting]);
+    }
 
     /// Exercise the real subclass on a native, invisible window, without
     /// creating a tray icon or requiring Explorer on the CI worker.
